@@ -1,0 +1,10 @@
+All model data here is CC0 1.0 (public domain), https://creativecommons.org/publicdomain/zero/1.0/
+
+Meshes: Human Base Meshes bundle v1.4.1 - Blender Studio
+  "Body Male - Realistic", "Body Female - Realistic", author Dan Ulrich
+  https://www.blender.org/download/demo-files/
+
+Skeleton and body weights: MPFB2 / MakeHuman "game_engine" rig (CC0 asset data)
+  https://github.com/makehumancommunity/mpfb2
+  Fitted to the meshes above. Twist bones, finger weights and joint limits were added
+  by tools/export_bodies.py, tools/fit_rig.py and tools/joint_limits.py.

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prohlížeč těl</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="3D náhled modelu"></canvas>
+
+<form id="panel" onsubmit="return false">
+  <div class="seg" role="tablist" aria-label="Panel">
+    <button type="button" role="tab" id="tabModel" aria-controls="paneModel" aria-selected="true">Model</button>
+    <button type="button" role="tab" id="tabRig" aria-controls="paneRig" aria-selected="false">Kostra</button>
+  </div>
+  <div class="pane" id="paneModel" role="tabpanel" aria-labelledby="tabModel">
+  <fieldset><legend>Model</legend><div class="seg">
+    <label><input type="radio" name="model" value="male"><span>Muž</span></label>
+    <label><input type="radio" name="model" value="female"><span>Žena</span></label>
+    <label><input type="radio" name="model" value="both" checked><span>Oba</span></label>
+  </div></fieldset>
+  <fieldset><legend>Trojúhelníků na postavu</legend>
+    <div class="count">
+      <input type="range" id="trisRange" min="0" max="1" step="0.001" aria-label="Počet trojúhelníků na postavu, posuvník">
+      <input type="number" id="tris" step="any" aria-label="Počet trojúhelníků na postavu">
+    </div>
+    <div class="seg" role="group" aria-label="Původní úrovně modelu">
+      <button type="button" data-lod="0">Základ</button>
+      <button type="button" data-lod="1">1</button>
+      <button type="button" data-lod="2">2</button>
+      <button type="button" data-lod="3">Plný</button>
+    </div>
+  </fieldset>
+  <fieldset><legend>Povrch</legend><div class="seg">
+    <label><input type="radio" name="surface" value="clay" checked><span>Hlína</span></label>
+    <label><input type="radio" name="surface" value="normal"><span>Normály</span></label>
+    <label><input type="radio" name="surface" value="uv"><span>UV</span></label>
+  </div></fieldset>
+  <fieldset><legend>Pohled</legend><div class="seg">
+    <button type="button" data-view="front">Zepředu</button>
+    <button type="button" data-view="side">Z boku</button>
+    <button type="button" data-view="back">Zezadu</button>
+    <button type="button" data-view="head">Hlava</button>
+  </div></fieldset>
+  <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
+  <label class="row" id="wireRow"><span>Síť polygonů <small>(do 100 000 trojúhelníků)</small></span><input type="checkbox" id="wire"></label>
+  <label class="row">Otáčet <input type="checkbox" id="spin"></label>
+  </div>
+  <div class="pane" id="paneRig" role="tabpanel" aria-labelledby="tabRig" hidden>
+    <fieldset><legend>Póza</legend><div class="seg" id="poses"></div></fieldset>
+    <label class="field">Kloub <select id="joint"></select></label>
+    <div id="dofs"></div>
+    <label class="row">Zrcadlit na druhou stranu <input type="checkbox" id="mirror"></label>
+    <label class="row">Zobrazit kostru <input type="checkbox" id="bones" checked></label>
+    <div class="seg">
+      <button type="button" id="resetJoint">Vrátit kloub</button>
+      <button type="button" id="resetAll">Vrátit vše</button>
+    </div>
+    <p class="hint">Klouby můžete vybírat a táhnout i přímo na postavě.</p>
+  </div>
+</form>
+
+<form id="command" autocomplete="off">
+  <p id="reply" role="status"></p>
+  <div class="line">
+    <input id="commandText" type="text" placeholder="Např. muž 3 dřepy a pak mávni" aria-label="Příkaz pro postavy">
+    <button type="submit">Provést</button>
+  </div>
+  <div class="chips">
+    <button type="button" data-say="dřep">dřep</button>
+    <button type="button" data-say="krok">krok</button>
+    <button type="button" data-say="krok dozadu">krok dozadu</button>
+    <button type="button" data-say="krok doleva">krok doleva</button>
+    <button type="button" data-say="jdi">jdi</button>
+    <button type="button" data-say="stůj">stůj</button>
+    <button type="button" data-say="otoč se">otoč se</button>
+    <button type="button" data-say="vyskoč">vyskoč</button>
+    <button type="button" data-say="box">box</button>
+    <button type="button" data-say="mávni">mávni</button>
+    <button type="button" data-say="pokloň se">pokloň se</button>
+    <button type="button" data-say="pokrč rameny">pokrč rameny</button>
+    <button type="button" data-say="protáhni se">protáhni se</button>
+    <button type="button" data-say="rozhlédni se">rozhlédni se</button>
+    <button type="button" data-say="vrať se">vrať se</button>
+  </div>
+</form>
+
+<p id="status" role="status"></p>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
