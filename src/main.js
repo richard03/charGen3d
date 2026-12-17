@@ -364,19 +364,64 @@ async function refresh() {
   }
 }
 
+function facePoint(sex) {
+  const { root, rig, shape } = bySex[sex];
+  root.updateMatrixWorld(true);
+  const point = new THREE.Vector3().setFromMatrixPosition(rig.skin.skeleton.bones.find((b) => b.name === 'head').matrixWorld);
+  point.y += 0.04 * shape.metrics.size;
+  return point;
+}
+
+// Střed a vzdálenost kamery, při které je vidět celá scéna. Vysoké postavy potřebují větší záběr.
+function bodyFrame() {
+  const tall = Math.max(1, ...shown.map((b) => b.shape.metrics.height / 1.75));
+  const width = state().model === 'both' ? 2.3 : 1.1;
+  const distance = Math.max(2.35 * tall, width / camera.aspect) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return { point: new THREE.Vector3(0, MIDDLE * tall, 0).add(follow.position), distance };
+}
+
+// Při přibližování se střed pohledu plynule přesune na obličej, při oddalování zpátky na celou postavu.
+// Na kartě Kostra ne, tam je potřeba zblízka vidět kterýkoli kloub.
+const CLOSE = 0.8; // odtud blíž už kamera míří přesně na obličej
+const pointer = new THREE.Vector2();
+for (const type of ['pointermove', 'wheel']) canvas.addEventListener(type, (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), { passive: true });
+let lastDistance = null; // null = pohled nastavila aplikace, ne uživatel
+function aimZoom() {
+  const distance = controls.getDistance();
+  const from = lastDistance;
+  lastDistance = distance;
+  if (from === null || manual || !shown.length || Math.abs(distance - from) < 1e-4) return;
+  let goal;
+  let part; // kolik ze zbývající cesty k cíli tenhle krok ujel
+  if (distance < from) {
+    if (from <= CLOSE) return;
+    // U dvojice rozhodne ukazatel myši, ke komu má blíž.
+    const faces = targets().map(facePoint);
+    const away = (p) => Math.abs(p.clone().project(camera).x - pointer.x);
+    goal = faces.reduce((a, b) => (away(b) < away(a) ? b : a));
+    part = (from - distance) / (from - CLOSE);
+  } else {
+    const body = bodyFrame();
+    if (from >= body.distance) return;
+    goal = body.point;
+    part = (distance - from) / (body.distance - from);
+  }
+  const move = goal.sub(controls.target).multiplyScalar(Math.min(1, part));
+  controls.target.add(move);
+  camera.position.add(move);
+}
+
 // Přiblíží obličej postavy vybrané v panelu zepředu, ať stojí a kouká kamkoli. U dvojice jsou vidět obě hlavy.
 function viewFace() {
   const chosen = targets();
   if (chosen.length !== 1) { setView('head'); return; }
-  const { root, rig, shape } = bySex[chosen[0]];
-  root.updateMatrixWorld(true);
-  const head = new THREE.Vector3().setFromMatrixPosition(rig.skin.skeleton.bones.find((b) => b.name === 'head').matrixWorld);
-  head.y += 0.04 * shape.metrics.size;
-  const yaw = root.rotation.y + 0.45;
+  const head = facePoint(chosen[0]);
+  const yaw = bySex[chosen[0]].root.rotation.y + 0.45;
   const distance = 0.2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   controls.target.copy(head);
   camera.position.set(Math.sin(yaw), 0.05, Math.cos(yaw)).multiplyScalar(distance).add(head);
   controls.update();
+  lastDistance = null;
 }
 
 function setView(name) {
@@ -384,15 +429,16 @@ function setView(name) {
   const head = name === 'head';
   const both = state().model === 'both';
   const dir = { front: [0, 0, 1], side: [1, 0, 0], back: [0, 0, -1], head: [0.35, 0, 1] }[name];
-  const w = head ? (both ? 1.4 : 0.4) : both ? 2.3 : 1.1;
-  // Vysoké postavy potřebují větší záběr.
-  const tall = Math.max(1, ...shown.map((b) => b.shape.metrics.height / 1.75));
-  const h = head ? 0.5 : 2.35 * tall;
-  const fit = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dist = Math.max(h, w / camera.aspect) / 2 / fit;
-  controls.target.set(0, head ? 1.55 * (shown[0]?.shape.metrics.height / 1.68 || 1) : MIDDLE * tall, 0).add(follow.position);
+  const { point, distance } = bodyFrame();
+  let dist = distance;
+  if (head) {
+    dist = Math.max(0.5, (both ? 1.4 : 0.4) / camera.aspect) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    point.setY(1.55 * (shown[0]?.shape.metrics.height / 1.68 || 1));
+  }
+  controls.target.copy(point);
   camera.position.fromArray(dir).normalize().multiplyScalar(dist).add(controls.target);
   controls.update();
+  lastDistance = null;
 }
 
 function setLight() {
@@ -776,6 +822,7 @@ renderer.setAnimationLoop((now) => {
     if (active.length) moveFollow(mean('x'), mean('z'));
   }
   controls.update();
+  aimZoom();
   posing.update();
   renderer.render(scene, camera);
 });
