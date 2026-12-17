@@ -68,10 +68,10 @@ export function shade(hex, amount) {
   return `#${parts.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Rty bez vlastní barvy vycházejí z barvy kůže.
+// Rty bez vlastní barvy vycházejí z barvy kůže. Barva rtů se kreslí poloprůhledně, proto je tu o něco sytější.
 export function naturalLips(skin) {
   const at = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const red = [0.95, 0.79, 0.78];
+  const red = [0.9, 0.58, 0.56];
   return `#${at(skin).map((c, i) => Math.round(c * red[i]).toString(16).padStart(2, '0')).join('')}`;
 }
 

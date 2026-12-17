@@ -242,7 +242,9 @@ export class Hair {
           float bow = 1.0 - 0.12 * exp(-pow(vHead.x / 0.0035, 2.0));
           float inside = v > 0.0 ? lipShape.z * pow(curve, 0.8) * bow - v : lipShape.w * pow(curve, 0.7) + v;
           lipMask = smoothstep(-0.0006, 0.0008, inside) * smoothstep(0.0, 0.06, curve);
-          diffuseColor.rgb = mix(diffuseColor.rgb, lipColor * (1.0 - 0.35 * smoothstep(0.0012, 0.0, abs(v))), lipMask);
+          // Barva je poloprůhledná, kůže pod ní prosvítá. Míchá se v odmocnině, tedy zhruba tak, jak světlost vnímá oko.
+          vec3 tint = mix(sqrt(diffuseColor.rgb), sqrt(lipColor), 0.45);
+          diffuseColor.rgb = mix(diffuseColor.rgb, tint * tint * (1.0 - 0.35 * smoothstep(0.0012, 0.0, abs(v))), lipMask);
         }
         if (vHead.y > -0.165) {
           float row = acos(vHead.y / length(vHead)) / ${THETA.toFixed(5)};
