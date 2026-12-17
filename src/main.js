@@ -7,7 +7,9 @@ import { SkinnedLines, Rig, createPosing } from './rig.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
 import { BodyShape, PARAMS } from './shape/shape.js';
-import { applyOrder, parseShape } from './shape/adjectives.js';
+import { applyOrder, keepFace, parseShape } from './shape/adjectives.js';
+import { FACE, FACE_KEYS } from './face/face.js';
+import { parseFace } from './face/words.js';
 import { Hair } from './hair/hair.js';
 import { beardSize, emptyGroom, groomFor, hasBeard, hasHair, resizeBeard, NO_BEARD, BEARD, NO_HAIR, HAIR } from './hair/styles.js';
 import { parseGroom } from './hair/words.js';
@@ -168,8 +170,7 @@ function simplifyBody(body, tris, lod) {
   const eye = Math.min(EYE_TRIS, Math.round((tris * EYE_TRIS) / LOD_TRIS[0]));
   const parts = body.meshes.map(({ mesh, full }) => ({
     index: new Uint32Array(full.index.array),
-    position: full.attributes.position.array,
-    normal: full.attributes.normal.array,
+    ...body.shape.detailSource(mesh),
     uv: full.attributes.uv.array,
     triangles: body.skins.includes(mesh) ? tris - 2 * eye : eye,
   }));
@@ -293,7 +294,7 @@ function fromSlider(v) {
 
 function state() {
   const f = new FormData(panel);
-  return { model: f.get('model'), surface: f.get('surface'), shapeWho: f.get('shapeWho') ?? 'all', hairWho: f.get('hairWho') ?? 'all', tris };
+  return { model: f.get('model'), surface: f.get('surface'), shapeWho: f.get('shapeWho') ?? 'all', faceWho: f.get('faceWho') ?? 'all', hairWho: f.get('hairWho') ?? 'all', tris };
 }
 
 function applyLook() {
@@ -351,7 +352,23 @@ async function refresh() {
   }
 }
 
+// Přiblíží obličej postavy vybrané v panelu zepředu, ať stojí a kouká kamkoli. U dvojice jsou vidět obě hlavy.
+function viewFace() {
+  const chosen = faceTargets();
+  if (chosen.length !== 1) { setView('head'); return; }
+  const { root, rig, shape } = bySex[chosen[0]];
+  root.updateMatrixWorld(true);
+  const head = new THREE.Vector3().setFromMatrixPosition(rig.skin.skeleton.bones.find((b) => b.name === 'head').matrixWorld);
+  head.y += 0.04 * shape.metrics.size;
+  const yaw = root.rotation.y + 0.45;
+  const distance = 0.2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  controls.target.copy(head);
+  camera.position.set(Math.sin(yaw), 0.05, Math.cos(yaw)).multiplyScalar(distance).add(head);
+  controls.update();
+}
+
 function setView(name) {
+  if (name === 'face') { viewFace(); return; }
   const head = name === 'head';
   const both = state().model === 'both';
   const dir = { front: [0, 0, 1], side: [1, 0, 0], back: [0, 0, -1], head: [0.35, 0, 1] }[name];
@@ -383,7 +400,7 @@ function resize() {
 }
 
 panel.addEventListener('change', (e) => {
-  if (e.target.closest('#paneShape')) {
+  if (e.target.closest('#paneShape, #paneFace')) {
     syncShape();
     return;
   }
@@ -412,7 +429,7 @@ const posing = createPosing({ scene, camera, canvas });
 
 // Na kartě Kostra se pózuje ručně, jinak postavu řídí mozek.
 let manual = false;
-const TABS = ['Model', 'Shape', 'Hair', 'Rig'];
+const TABS = ['Model', 'Shape', 'Face', 'Hair', 'Rig'];
 function showTab(name) {
   manual = name === 'Rig';
   for (const t of TABS) {
@@ -423,26 +440,44 @@ function showTab(name) {
 }
 for (const t of TABS) $(`#tab${t}`).addEventListener('click', () => showTab(t));
 
-// --- tvar postavy ---
-const shapeRows = PARAMS.map(([key, label, hint]) => {
+// --- tvar postavy a obličeje ---
+function shapeRow([key, label, hint, min = -1], box, targets) {
   const row = document.createElement('label');
   row.className = 'dof';
   const title = document.createElement('span');
   title.append(`${label} `, Object.assign(document.createElement('small'), { textContent: hint }));
   const output = document.createElement('output');
-  const input = Object.assign(document.createElement('input'), { type: 'range', min: -1, max: 1, step: 0.01, value: 0 });
+  const input = Object.assign(document.createElement('input'), { type: 'range', min, max: 1, step: 0.01, value: 0 });
   input.addEventListener('input', () => {
     const value = Math.abs(input.value) < 0.04 ? 0 : Number(input.value); // střed se přichytí
-    for (const sex of shapeTargets()) shapes[sex] = { ...shapes[sex], [key]: value };
+    for (const sex of targets()) shapes[sex] = { ...shapes[sex], [key]: value };
     queueShape();
   });
   row.append(title, output, input);
-  $('#shapeParams').append(row);
-  return { key, input, output };
-});
+  box.append(row);
+  return { key, input, output, targets };
+}
 
 const targetsOf = (who) => ['male', 'female'].filter((sex) => bySex[sex] && (who === 'all' || who === sex));
 const shapeTargets = () => targetsOf(state().shapeWho);
+const faceTargets = () => targetsOf(state().faceWho);
+const shapeRows = PARAMS.map((param) => shapeRow(param, $('#shapeParams'), shapeTargets));
+// Části obličeje se rozbalují, aby byly nabídka slov a posuvníky přehledné.
+FACE.forEach(({ title, words, params }, i) => {
+  const part = Object.assign(document.createElement('details'), { open: i === 0 });
+  part.name = 'facePart'; // otevřená je vždy jen jedna
+  const chips = Object.assign(document.createElement('div'), { className: 'chips' });
+  chips.append(...words.map((word) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: word });
+    button.dataset.word = word;
+    return button;
+  }));
+  const box = document.createElement('div');
+  box.append(chips);
+  for (const param of params) shapeRows.push(shapeRow(param, box, faceTargets));
+  part.append(Object.assign(document.createElement('summary'), { textContent: title }), box);
+  $('#faceWords').append(part);
+});
 
 // Posuvník hlásí změny rychleji, než se kreslí. Tvar stačí přepočítat jednou za snímek.
 let shapeQueued = false;
@@ -464,11 +499,13 @@ function queueShape() {
 }
 
 function syncShape() {
-  for (const sex of ['male', 'female']) $(`#shapeWho [value=${sex}]`).disabled = !bySex[sex];
-  if (!shapeTargets().length) $('#shapeWho [value=all]').checked = true;
+  for (const [box, list] of [['#shapeWho', shapeTargets], ['#faceWho', faceTargets]]) {
+    for (const sex of ['male', 'female']) $(`${box} [value=${sex}]`).disabled = !bySex[sex];
+    if (!list().length) $(`${box} [value=all]`).checked = true;
+  }
   const targets = shapeTargets();
-  for (const { key, input, output } of shapeRows) {
-    const values = targets.map((sex) => shapes[sex][key] ?? 0);
+  for (const { key, input, output, targets: list } of shapeRows) {
+    const values = list().map((sex) => shapes[sex][key] ?? 0);
     input.value = values.reduce((a, b) => a + b, 0) / values.length;
     output.textContent = [...new Set(values.map((v) => Math.round(v * 100)))].map((v) => `${v > 0 ? '+' : ''}${v}`).join(' / ');
   }
@@ -521,8 +558,16 @@ wireWords('shape', (text) => describe(parseShape(text), shapeTargets, (sex, orde
   shapes[sex] = applyOrder(shapes[sex], order);
 }, $('#shapeReply')));
 $('#shapeReset').addEventListener('click', () => {
-  for (const sex of shapeTargets()) shapes[sex] = {};
+  for (const sex of shapeTargets()) shapes[sex] = keepFace(shapes[sex]);
   $('#shapeReply').textContent = '';
+  queueShape();
+});
+wireWords('face', (text) => describe(parseFace(text), faceTargets, (sex, order) => {
+  shapes[sex] = applyOrder(shapes[sex], order);
+}, $('#faceReply')));
+$('#faceReset').addEventListener('click', () => {
+  for (const sex of faceTargets()) shapes[sex] = Object.fromEntries(Object.entries(shapes[sex]).filter(([k]) => !FACE_KEYS.includes(k)));
+  $('#faceReply').textContent = '';
   queueShape();
 });
 

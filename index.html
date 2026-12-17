@@ -14,6 +14,7 @@
   <div class="seg" role="tablist" aria-label="Panel">
     <button type="button" role="tab" id="tabModel" aria-controls="paneModel" aria-selected="true">Model</button>
     <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="false">Postava</button>
+    <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
     <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
     <button type="button" role="tab" id="tabRig" aria-controls="paneRig" aria-selected="false">Kostra</button>
   </div>
@@ -76,6 +77,20 @@
     </div>
     <div id="shapeParams"></div>
     <div class="row"><span id="shapeSize"></span><span class="seg"><button type="button" id="shapeReset">Původní tvar</button></span></div>
+  </div>
+  <div class="pane" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
+    <fieldset id="faceWho"><legend>Upravit</legend><div class="seg">
+      <label><input type="radio" name="faceWho" value="male"><span>Muž</span></label>
+      <label><input type="radio" name="faceWho" value="female"><span>Žena</span></label>
+      <label><input type="radio" name="faceWho" value="all" checked><span>Oba</span></label>
+    </div></fieldset>
+    <label class="field">Popis obličeje
+      <span class="line"><input id="faceText" type="text" autocomplete="off" placeholder="Např. orlí nos a plné rty"><button type="button" id="faceSubmit">Použít</button></span>
+    </label>
+    <p class="hint" id="faceReply" role="status"></p>
+    <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
+    <div id="faceWords"></div>
+    <div class="seg"><button type="button" id="faceReset">Původní obličej</button></div>
   </div>
   <div class="pane" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
     <fieldset id="hairWho"><legend>Upravit</legend><div class="seg">

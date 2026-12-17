@@ -1,6 +1,7 @@
 // Překlad českých přídavných jmen na parametry postavy. Čistá funkce bez závislosti na scéně.
 // „malý“ nastaví hodnotu, „menší“ ji posune od současné, „nejmenší“ jde na doraz.
 // Nové slovo = nový řádek ve WORDS.
+import { FACE_KEYS } from '../face/face.js';
 
 const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const END = '(y|a|e|ej|i|ou|eho|emu|em|ym|ych|ymi|yma)?';
@@ -130,9 +131,12 @@ export function parseShape(input) {
   return { orders, unknown };
 }
 
+export const keepFace = (params) => Object.fromEntries(Object.entries(params).filter(([k]) => FACE_KEYS.includes(k)));
+
 const limit = (v) => Math.min(1, Math.max(-1, v));
+// reset vrátí tělo, rysy obličeje nechá být.
 export function applyOrder(params, { reset, set, add }) {
-  const out = reset ? {} : { ...params };
+  const out = reset ? keepFace(params) : { ...params };
   for (const [k, v] of Object.entries(set)) out[k] = limit(v);
   for (const [k, v] of Object.entries(add)) out[k] = limit((out[k] ?? 0) + v);
   return out;

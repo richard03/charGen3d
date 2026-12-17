@@ -8,6 +8,8 @@ import { parseCommand } from '../src/brain/commands.js';
 import { BodyShape } from '../src/shape/shape.js';
 import { applyOrder, parseShape } from '../src/shape/adjectives.js';
 import { parseGroom } from '../src/hair/words.js';
+import { parseFace } from '../src/face/words.js';
+import { FACE, FACE_KEYS } from '../src/face/face.js';
 import { emptyGroom, groomFor } from '../src/hair/styles.js';
 
 globalThis.document ??= { querySelector: () => null };
@@ -63,6 +65,34 @@ shape('malý muž s velkým břichem, žena větší', { male: { height: -0.6, b
 shape('obézní', { '-': { fat: 1, belly: 0.8 } });
 shape('muž a žena nejmenší', { all: { height: -1 } });
 assert.deepEqual(parseShape('modrý').unknown, ['modrý']);
+
+// Obličej
+const face = (text, expected) => {
+  const { orders, unknown } = parseFace(text);
+  assert.deepEqual(unknown, [], text);
+  const out = {};
+  for (const o of orders) out[o.who ?? '-'] = applyOrder(out[o.who ?? '-'] ?? {}, o);
+  assert.partialDeepStrictEqual(out, expected, text);
+};
+face('velké oči a uši', { '-': { eyeSize: 0.8, earSize: 0.9 } });
+face('široký, dlouhý nos', { '-': { noseWidth: 0.9, noseLength: 0.9 } });
+face('nos velký a široký, malé uši', { '-': { noseSize: 0.8, noseWidth: 0.9, earSize: -0.9 } });
+face('muž orlí nos a výrazná brada, žena plné rty', { male: { noseHump: 0.9, chinForward: 0.7 }, female: { lips: 0.9 } });
+face('oči blízko u sebe', { '-': { eyeSpacing: -0.9 } });
+face('velký nos má muž', { male: { noseSize: 0.8 } });
+face('menší nos', { '-': { noseLength: -0.35 } });
+face('orlí nos, normální nos', { '-': { noseHump: 0, noseTip: 0 } });
+face('tvar nosu špičatý', { '-': { noseBulb: -1 } });
+face('kulatý', { '-': { headWidth: 0.6 } });
+assert.deepEqual(parseFace('hranaté uši').unknown, ['hranaté']);
+for (const { title, words, params } of FACE) for (const word of words) {
+  const { orders, unknown } = parseFace(word);
+  assert.ok(orders.length && !unknown.length, word);
+  // Nabízené slovo musí hýbat něčím ze své části.
+  assert.ok(orders.some((o) => params.some(([k]) => o.set[k] || o.add[k])) || title === 'Tvar hlavy', word);
+}
+assert.equal(FACE_KEYS.length, new Set(FACE_KEYS).size);
+assert.deepEqual(applyOrder({ height: 1, noseHump: 1 }, { reset: true, set: {}, add: {} }), { noseHump: 1 });
 
 // Účes a vousy: u každé věty stačí zkontrolovat vlastnosti, o které v ní jde.
 const groom = (text, expected) => {

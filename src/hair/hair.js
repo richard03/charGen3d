@@ -571,8 +571,9 @@ export class Hair {
     const sections = stations.map(([x, u, half, out], i) => {
       const at = (du, gap) => {
         const dir = vec(x * reach, u + du - 0.03, Math.sqrt(Math.max(0, 0.107 ** 2 - (x * 0.75) ** 2)));
-        const r = surface.sample(surface.radius, 1, dir, [0])[0] + gap * s;
-        return dir.normalize().multiplyScalar(r).add(surface.center);
+        // Bod na kůži se hledá v klidovém tvaru, takže knír zůstane nad rty i po změně obličeje.
+        const skin = vec().fromArray(surface.sample(surface.point, 3, dir, [0, 0, 0]));
+        return skin.addScaledVector(dir.normalize(), gap * s);
       };
       const h = half * bulk;
       const depth = out * bulk;

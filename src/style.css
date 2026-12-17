@@ -3,7 +3,7 @@
 body { margin: 0; overflow: hidden; background: #2b2f33; color: var(--ink); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 #view:active { cursor: grabbing; }
-#panel { position: fixed; top: 16px; left: 16px; width: 284px; max-height: calc(100dvh - 72px); overflow: auto;
+#panel { position: fixed; top: 16px; left: 16px; width: 300px; max-height: calc(100dvh - 72px); overflow: auto;
   display: grid; gap: 14px; padding: 16px; background: #22262aee; border: 1px solid var(--line); border-radius: 8px; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0 0 5px; color: var(--dim); }
@@ -56,8 +56,14 @@ select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font
 #panel .chips { justify-content: flex-start; }
 #panel .line input { padding: 7px 10px; font-size: 14px; }
 #panel .line button { padding: 0 12px; }
-#shapeReply:empty, #hairReply:empty { display: none; }
+#shapeReply:empty, #faceReply:empty, #hairReply:empty { display: none; }
 #hairWords { display: grid; gap: 6px; }
+#faceWords details { border-top: 1px solid var(--line); }
+#faceWords details:last-child { border-bottom: 1px solid var(--line); }
+#faceWords summary { padding: 8px 2px; cursor: pointer; }
+#faceWords summary:hover { color: var(--on); }
+#faceWords summary:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+#faceWords details > div { display: grid; gap: 10px; padding: 2px 0 12px; }
 #hairWords .chips + .hint { margin-top: 6px; }
 .row input[type=color] { width: 48px; height: 26px; padding: 2px; background: none; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
 .seg input:disabled + span { opacity: .4; }
