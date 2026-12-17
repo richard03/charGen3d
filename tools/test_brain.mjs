@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Brain } from '../src/brain/brain.js';
 import { parseCommand } from '../src/brain/commands.js';
+import { BodyShape } from '../src/shape/shape.js';
+import { applyOrder, parseShape } from '../src/shape/adjectives.js';
 
 globalThis.document ??= { querySelector: () => null };
 const { Rig } = await import('../src/rig.js');
@@ -43,15 +45,38 @@ check('úklon vpravo', [['all', 'sideBend', 1, -1]]);
 check('běž doleva, stůj', [['all', 'turn', 90, 0], ['all', 'walk', null, 1], ['all', 'stop', null, 0]]);
 assert.deepEqual(parseCommand('blabla').unknown, ['blabla']);
 
+const shape = (text, expected) => {
+  const { orders, unknown } = parseShape(text);
+  assert.deepEqual(unknown, [], text);
+  const out = {};
+  for (const o of orders) out[o.who ?? '-'] = applyOrder(out[o.who ?? '-'] ?? {}, o);
+  assert.deepEqual(out, expected, text);
+};
+shape('menší', { '-': { height: -0.35 } });
+shape('méně svalnatý', { '-': Object.fromEntries(Object.entries({ muscle: 0.8, shoulders: 0.35, chest: 0.3, belly: -0.2 }).map(([k, v]) => [k, (v / 0.8) * -0.35])) });
+shape('silné paže', { '-': { muscle: 0.7 } });
+shape('dlouhé nohy a ruce', { '-': { legs: 0.7, arms: 0.7 } });
+shape('vysoká a štíhlá žena', { female: { height: 0.7, fat: -0.5, belly: -0.5, hips: -0.1 } });
+shape('malý muž s velkým břichem, žena větší', { male: { height: -0.6, belly: 0.7 }, female: { height: 0.35 } });
+shape('obézní', { '-': { fat: 1, belly: 0.8 } });
+shape('muž a žena nejmenší', { all: { height: -1 } });
+assert.deepEqual(parseShape('modrý').unknown, ['modrý']);
+
+const SHAPES = {
+  původní: {}, obr: { height: 1, muscle: 1, shoulders: 1, chest: 1, legs: 1, arms: 1 },
+  zavalitý: { height: -1, fat: 1, belly: 1, hips: 1, legs: -1, arms: -1 }, hubený: { height: 1, fat: -1, muscle: -1, belly: -1, legs: 1, hips: -1 },
+};
+
 const DT = 1 / 60;
 const COMMANDS = ['', 'dřep', '2 dřepy', 'vyskoč', 'box', 'krok', 'krok dozadu', 'krok vlevo', '2 kroky vpravo', 'jdi', 'jdi dozadu', 'otoč se',
   'otoč se doleva', 'mávni', 'pokloň se', 'předklon', 'úklon vlevo', 'kývni', 'zavrť hlavou', 'pokrč rameny', 'rozhlédni se',
   'protáhni se', 'vzpaž', 'rozpaž', 'předpaž', 'na špičky', '5 kroků, vrať se'];
 let failed = 0;
-for (const sex of ['male', 'female']) {
-  console.log(`\n${sex}: příkaz | čas s | chyba kotníku mm | natočení chodidla ° | zanoření mm | skok kloubu °/snímek (kde) | těžiště mimo oporu mm | auto pata ° | pánev m | posun m`);
+for (const sex of ['male', 'female']) for (const [shapeName, params] of Object.entries(SHAPES)) {
+  console.log(`\n${sex}, ${shapeName}: příkaz | čas s | chyba kotníku mm | natočení chodidla ° | zanoření mm | skok kloubu °/snímek (kde) | těžiště mimo oporu mm | auto pata ° | pánev m | posun m`);
   for (const text of COMMANDS) {
     const rig = loadRig(sex);
+    if (Object.keys(params).length) new BodyShape(rig, []).apply(params);
     const ballHeight = Object.fromEntries(['l', 'r'].map((f) => [f, rig.joints.get(`ball_${f}`).bone.matrixWorld.elements[13]]));
     const brain = new Brain();
     brain.setRig(rig);
@@ -94,7 +119,7 @@ for (const sex of ['male', 'female']) {
       if (text && !brain.busy && !brain.move) break;
     }
     const f = (n) => n.toFixed(1);
-    const bad = m.ankle > 8 || m.jump > 14 || t >= 29.9 && text;
+    const bad = m.ankle > 8 || m.jump > 14 / Math.sqrt(rig.build.size) || t >= 29.9 && text;
     if (bad) failed++;
     console.log(`${bad ? '!!' : 'ok'} ${(text || 'klid 2 min').padEnd(16)} | ${t.toFixed(1)} | ${f(m.ankle)} | ${f(m.tilt)} | ${f(m.sink)} | ${f(m.jump)} (${m.where}) | ${f(m.com)} | ${f(m.auto)} | ${m.low.toFixed(2)}–${m.high.toFixed(2)} | ${(brain.body.x - start.x).toFixed(2)}, ${(brain.body.z - start.z).toFixed(2)}, ${Math.round(THREE.MathUtils.radToDeg(brain.body.yaw - start.yaw))}°`);
   }

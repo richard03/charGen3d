@@ -46,7 +46,7 @@ export class Leg {
     this.toeAxis = ball.dofs[0].axis.clone().applyQuaternion(r.clone().multiply(ball.rest)).setY(0).normalize();
     const forward = new THREE.Vector3().crossVectors(UP, this.toeAxis);
     this.restToe = Math.atan2(forward.x, forward.z);
-    this.heelRel = forward.multiplyScalar(-0.055).setY(-p.y);
+    this.heelRel = forward.multiplyScalar(-0.055 * rig.build.size).setY(-p.y);
 
     // Druhá mocnina vzdálenosti kyčel–kotník podle ohnutí kolena: C + A cos φ + B sin φ.
     const shin = this.foot.bone.position;

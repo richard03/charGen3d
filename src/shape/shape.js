@@ -1,0 +1,313 @@
+import * as THREE from 'three';
+
+const { clamp, radToDeg } = THREE.MathUtils;
+
+// Parametry postavy, každý v rozsahu −1 až 1, 0 = původní model.
+export const PARAMS = [
+  ['height', 'Výška', 'Celková velikost'],
+  ['fat', 'Tloušťka', 'Hubený – tlustý'],
+  ['muscle', 'Svaly', 'Slabý – svalnatý'],
+  ['belly', 'Břicho a pas', 'Úzký pas – velké břicho'],
+  ['chest', 'Hrudník', 'Plochý – mohutný'],
+  ['shoulders', 'Ramena', 'Úzká – široká'],
+  ['hips', 'Boky', 'Úzké – široké'],
+  ['legs', 'Délka nohou', 'Krátké – dlouhé'],
+  ['arms', 'Délka paží', 'Krátké – dlouhé'],
+  ['head', 'Velikost hlavy', 'Malá – velká'],
+];
+
+// Váha kladné a záporné půlky parametru: hubnout jde míň než tloustnout.
+const pick = (v, plus, minus) => (v > 0 ? v * plus : v * minus);
+
+// Trup: měřítko do šířky (x) a do hloubky (z). Končetiny: tloušťka na začátku, uprostřed a na konci kosti.
+function bonePlan(name, p) {
+  const { fat, muscle, belly, chest, shoulders, hips } = p;
+  const base = name.replace(/_[lr]$/, '').replace(/_twist_\d+$/, '');
+  const waist = Math.min(0, belly);
+  const limb = (f, fMinus, m, length = 1) => ({
+    length, radius: [0, 1, 2].map((i) => Math.max(0.5, 1 + pick(fat, f[i], fMinus[i]) + pick(muscle, m[i], m[i] * 0.6))),
+  });
+  const trunk = (x, z) => ({ trunk: [Math.max(0.6, x), Math.max(0.6, z)] });
+  const legLength = 1 + p.legs * 0.14;
+  const armLength = 1 + p.arms * 0.14;
+  switch (base) {
+    case 'pelvis': return trunk(1 + pick(fat, 0.24, 0.08) + hips * 0.16, 1 + pick(fat, 0.3, 0.1) + hips * 0.08);
+    case 'spine_01': return trunk(1 + pick(fat, 0.38, 0.12) + hips * 0.06 + waist * 0.12, 1 + pick(fat, 0.42, 0.13) + waist * 0.1);
+    case 'spine_02': return trunk(1 + pick(fat, 0.38, 0.12) + waist * 0.13 + muscle * 0.03, 1 + pick(fat, 0.4, 0.13) + waist * 0.1 + muscle * 0.03);
+    case 'spine_03': return trunk(1 + pick(fat, 0.2, 0.09) + pick(muscle, 0.11, 0.07) + chest * 0.1 + shoulders * 0.09,
+      1 + pick(fat, 0.26, 0.1) + pick(muscle, 0.14, 0.08) + chest * 0.2);
+    case 'neck_01': return limb([0.3, 0.32, 0.22], [0.1, 0.13, 0.08], [0.2, 0.2, 0.1]);
+    case 'head': return { uniform: 1 + p.head * 0.14 };
+    case 'clavicle': return limb([0.22, 0.28, 0.32], [0.08, 0.1, 0.14], [0.14, 0.2, 0.22], 1 + shoulders * 0.2 + pick(muscle, 0.06, 0.03));
+    case 'upperarm': return limb([0.36, 0.46, 0.24], [0.16, 0.2, 0.08], [0.22, 0.32, 0.1], armLength);
+    case 'lowerarm': return limb([0.24, 0.28, 0.08], [0.08, 0.14, 0.05], [0.12, 0.22, 0.03], armLength);
+    case 'thigh': {
+      const plan = limb([0.36, 0.4, 0.2], [0.14, 0.18, 0.07], [0.15, 0.2, 0.06], legLength);
+      plan.radius[0] += hips * 0.12;
+      plan.radius[1] += hips * 0.06;
+      return plan;
+    }
+    case 'calf': return limb([0.2, 0.28, 0.1], [0.07, 0.15, 0.05], [0.06, 0.2, 0.03], legLength);
+    case 'foot': case 'ball': return { uniform: 1 + p.legs * 0.04 };
+    case 'root': return { uniform: 1 };
+    default: return { uniform: 1 + pick(fat, 0.07, 0.04) + pick(muscle, 0.04, 0.02) }; // ruka a prsty
+  }
+}
+
+// Přetvaruje jednu postavu: posune klouby kostry a podle stejných vah i povrch.
+// Rotace kostí v klidu se nemění, takže všechny pózy a pohyby platí dál.
+export class BodyShape {
+  constructor(rig, meshes) {
+    this.rig = rig;
+    this.params = Object.fromEntries(PARAMS.map(([k]) => [k, 0]));
+    const { bones } = rig.skin.skeleton;
+    this.index = new Map(bones.map((b, i) => [b, i]));
+    this.bones = bones.map((bone) => {
+      const { pos, quat, scale } = rig.restWorld.get(bone);
+      return { bone, name: bone.name, pos, quat, scale, length: bone.userData.length, parent: this.index.get(bone.parent) ?? -1 };
+    });
+    // Od kořene ke konečkům; pořadí v souboru to nezaručuje.
+    const depth = (b) => (b.parent < 0 ? 0 : 1 + depth(this.bones[b.parent]));
+    this.ordered = [...this.bones].sort((a, b) => depth(a) - depth(b));
+    this.byName = new Map(this.bones.map((b) => [b.name, b]));
+    // Pomocné kosti sledují tloušťku celé paže, proto se měří podél své hlavní kosti.
+    for (const b of this.bones) {
+      const main = this.byName.get(b.name.replace(/_twist_\d+/, ''));
+      b.main = main;
+      const next = { clavicle: 'upperarm', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot', neck_01: 'head' }[main.name.replace(/_[lr]$/, '')];
+      const end = next && this.byName.get(`${next}${main.name.match(/_[lr]$/)?.[0] ?? ''}`);
+      b.axis = end ? end.pos.clone().sub(main.pos) : new THREE.Vector3(0, 1, 0).applyQuaternion(main.quat).multiplyScalar(main.length ?? 0.1);
+      b.span = b.axis.length();
+      b.axis.divideScalar(b.span);
+    }
+    this.ankle = this.byName.get('foot_l').pos.y;
+    this.meshes = meshes.map((mesh) => this.prepare(mesh));
+    this.top = Math.max(...this.meshes.map((m) => m.top));
+    this.metrics = { height: this.top, size: 1, stance: 0, arms: 0 };
+  }
+
+  prepare(mesh) {
+    const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes;
+    const n = position.count;
+    const weights = new Float32Array(n * 4);
+    const bones = new Uint16Array(n * 4);
+    let top = 0;
+    // Kosti meshe můžou mít jiné pořadí než hlavní kostra.
+    const map = mesh.skeleton.bones.map((b) => this.index.get(b));
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum += weights[i * 4 + k] = skinWeight.getComponent(i, k);
+      for (let k = 0; k < 4; k++) {
+        weights[i * 4 + k] /= sum || 1;
+        bones[i * 4 + k] = map[skinIndex.getComponent(i, k)];
+      }
+      top = Math.max(top, position.getY(i));
+    }
+    return { mesh, position, normal, index: mesh.geometry.index, bones, weights, top, position0: position.array.slice(), normal0: normal.array.slice(), weld: null };
+  }
+
+  // Nové klidové polohy kloubů (v souřadnicích postavy, chodidla na zemi).
+  layout(p) {
+    const size = 1 + pick(p.height, 0.17, 0.16);
+    for (const b of this.ordered) {
+      b.plan = bonePlan(b.name, p);
+      b.next = b.pos.clone();
+      const parent = this.bones[b.parent];
+      if (!parent) continue;
+      const d = b.pos.clone().sub(parent.pos);
+      if (/^thigh/.test(b.name)) d.x *= 1 + p.hips * 0.12 + pick(p.fat, 0.1, 0.02);
+      else if (parent.plan.length !== undefined) d.addScaledVector(parent.axis, d.dot(parent.axis) * (parent.plan.length - 1));
+      else if (parent.plan.uniform) d.multiplyScalar(parent.plan.uniform);
+      b.next = parent.next.clone().add(d);
+    }
+    const foot = this.byName.get('foot_l');
+    const lift = this.ankle * foot.plan.uniform - foot.next.y;
+    for (const b of this.bones) {
+      if (b.parent >= 0 && b.name !== 'root') b.next.y += lift;
+      b.next.multiplyScalar(size);
+    }
+    return size;
+  }
+
+  apply(params) {
+    const p = this.params = Object.fromEntries(PARAMS.map(([k]) => [k, clamp(params[k] ?? 0, -1, 1)]));
+    const neutral = Object.values(p).every((v) => v === 0);
+    const size = this.layout(p);
+
+    // Kostra: posuny kostí a výchozí matice, vůči kterým se povrch ohýbá.
+    const rest = this.bones.map((b) => new THREE.Matrix4().compose(b.next, b.quat, b.scale));
+    this.bones.forEach((b) => {
+      const parent = rest[b.parent];
+      if (parent) b.bone.position.copy(b.next).applyMatrix4(parent.clone().invert());
+      const joint = this.rig.joints.get(b.name);
+      if (joint && b.length) joint.length = b.length * size * (b.plan.length ?? b.plan.uniform ?? 1);
+    });
+    for (const { mesh } of this.meshes) {
+      mesh.skeleton.bones.forEach((bone, i) => mesh.skeleton.boneInverses[i].copy(rest[this.index.get(bone)]).invert());
+    }
+
+    let top = 0;
+    for (const m of this.meshes) {
+      if (neutral) {
+        m.position.array.set(m.position0);
+        m.normal.array.set(m.normal0);
+      } else {
+        this.deform(m, p, size);
+        this.updateNormals(m);
+      }
+      m.position.needsUpdate = m.normal.needsUpdate = true;
+      for (let i = 1; i < m.position.array.length; i += 3) top = Math.max(top, m.position.array[i]);
+    }
+
+    this.metrics = { height: top, size, ...this.posture(size) };
+    this.rig.build = this.metrics;
+    this.rig.root.updateMatrixWorld(true);
+  }
+
+  // O kolik se musí rozkročit nohy a odtáhnout paže, aby objemnější tělo mělo místo.
+  posture(size) {
+    const get = (n) => this.byName.get(n);
+    const thigh = get('thigh_l');
+    const hipShift = thigh.next.x / size - thigh.pos.x;
+    const thighGrowth = 0.08 * (thigh.plan.radius[0] + thigh.plan.radius[1] - 2) / 2;
+    const widths = [['pelvis', 0.17], ['spine_01', 0.15]].map(([n, half]) => half * (get(n).plan.trunk[0] - 1));
+    const hip = Math.max(...widths, hipShift + thighGrowth);
+    const shoulder = get('upperarm_l').next.x / size - get('upperarm_l').pos.x;
+    const arm = 0.028 * (get('lowerarm_l').plan.radius[1] - 1) + 0.04 * (get('upperarm_l').plan.radius[1] - 1);
+    return {
+      stance: Math.max(-0.015, hipShift * 0.6 + thighGrowth * 0.8) * size,
+      arms: clamp(radToDeg(Math.atan((hip + arm - shoulder) / 0.42)), -3, 24),
+    };
+  }
+
+  deform({ position, position0, bones, weights }, p, size) {
+    const out = position.array;
+    // Břicho: vyklenutí dopředu kolem pupku.
+    const navel = this.byName.get('spine_01').pos;
+    const bulge = Math.max(0, p.belly) * 0.12 + Math.max(0, p.fat) * 0.055;
+    const face = this.byName.get('head').pos;
+    const cheeks = pick(p.fat, 0.014, 0.004);
+    const lift = this.bones.map((b) => b.next.clone().divideScalar(size));
+    const plans = this.bones.map((b) => b.plan);
+
+    for (let i = 0; i < position0.length; i += 3) {
+      const x = position0[i];
+      const y = position0[i + 1];
+      const z = position0[i + 2];
+      let nx = 0;
+      let ny = 0;
+      let nz = 0;
+      let trunk = 0;
+      let head = 0;
+      for (let k = 0; k < 4; k++) {
+        const o = (i / 3) * 4 + k;
+        const w = weights[o];
+        if (!w) continue;
+        const id = bones[o];
+        const b = this.bones[id];
+        const plan = plans[id];
+        let dx = x - b.pos.x;
+        let dy = y - b.pos.y;
+        let dz = z - b.pos.z;
+        if (plan.trunk) {
+          dx *= plan.trunk[0];
+          dz *= plan.trunk[1];
+          trunk += w;
+        } else if (plan.uniform) {
+          dx *= plan.uniform;
+          dy *= plan.uniform;
+          dz *= plan.uniform;
+          if (b.name === 'head') head = w;
+        } else {
+          const { axis, main, span } = b;
+          // Poloha podél hlavní kosti určuje tloušťku; mezi třemi hodnotami se plynule přechází.
+          const t = clamp(((x - main.pos.x) * axis.x + (y - main.pos.y) * axis.y + (z - main.pos.z) * axis.z) / span, 0, 1);
+          const [r0, r1, r2] = plan.radius;
+          const bell = Math.sin(Math.PI * t) ** 2;
+          const r = (r0 * (1 - t) + r2 * t) * (1 - bell) + r1 * bell;
+          const along = dx * axis.x + dy * axis.y + dz * axis.z;
+          const stretch = along * (plan.length - r);
+          dx = dx * r + axis.x * stretch;
+          dy = dy * r + axis.y * stretch;
+          dz = dz * r + axis.z * stretch;
+        }
+        nx += w * (lift[id].x + dx);
+        ny += w * (lift[id].y + dy);
+        nz += w * (lift[id].z + dz);
+      }
+      if (bulge && trunk) {
+        const front = clamp((z - navel.z + 0.02) / 0.1, 0, 1);
+        const u = (y - navel.y - 0.02) / (y > navel.y + 0.02 ? 0.15 : 0.1);
+        const side = x / 0.15;
+        const g = bulge * trunk * front * front * (3 - 2 * front) * Math.exp(-u * u - side * side * 0.9);
+        nz += g;
+        ny -= g * 0.12;
+        nx += g * side * 0.35;
+      }
+      if (head && cheeks) {
+        // Tváře a čelist, oči a čelo zůstávají.
+        const low = clamp((face.y + 0.075 - y) / 0.05, 0, 1);
+        const wide = clamp((Math.abs(x) - 0.012) / 0.04, 0, 1);
+        nx += Math.sign(x) * cheeks * low * wide * head;
+      }
+      out[i] = nx * size;
+      out[i + 1] = ny * size;
+      out[i + 2] = nz * size;
+    }
+  }
+
+  // Normály z trojúhelníků. Vrcholy rozdělené švem UV mapy se počítají společně, aby šev nebyl vidět.
+  updateNormals(m) {
+    m.weld ??= weldMap(m.position0);
+    const { weld, index, position, normal } = m;
+    const pos = position.array;
+    const idx = index.array;
+    const sum = new Float32Array(pos.length);
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i] * 3;
+      const b = idx[i + 1] * 3;
+      const c = idx[i + 2] * 3;
+      const ux = pos[b] - pos[a];
+      const uy = pos[b + 1] - pos[a + 1];
+      const uz = pos[b + 2] - pos[a + 2];
+      const vx = pos[c] - pos[a];
+      const vy = pos[c + 1] - pos[a + 1];
+      const vz = pos[c + 2] - pos[a + 2];
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      for (const v of [a, b, c]) {
+        const o = weld[v / 3] * 3;
+        sum[o] += nx;
+        sum[o + 1] += ny;
+        sum[o + 2] += nz;
+      }
+    }
+    for (let i = 0; i < weld.length; i++) {
+      const o = weld[i] * 3;
+      const l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]) || 1;
+      normal.setXYZ(i, sum[o] / l, sum[o + 1] / l, sum[o + 2] / l);
+    }
+  }
+}
+
+// Pro každý vrchol index prvního vrcholu na stejném místě.
+function weldMap(pos) {
+  const n = pos.length / 3;
+  const bits = new Int32Array(pos.buffer, pos.byteOffset, pos.length);
+  const size = 2 ** Math.ceil(Math.log2(n * 2));
+  const table = new Int32Array(size).fill(-1);
+  const out = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const [a, b, c] = [bits[i * 3], bits[i * 3 + 1], bits[i * 3 + 2]];
+    let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) >>> 0;
+    h = (h ^ (h >>> 15)) & (size - 1);
+    for (;;) {
+      const j = table[h];
+      if (j < 0) { table[h] = i; out[i] = i; break; }
+      if (bits[j * 3] === a && bits[j * 3 + 1] === b && bits[j * 3 + 2] === c) { out[i] = j; break; }
+      h = (h + 1) & (size - 1);
+    }
+  }
+  return out;
+}

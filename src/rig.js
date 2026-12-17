@@ -47,6 +47,17 @@ export class Rig {
         this.twists.push({ ...t, target: bone, rest, axis: new THREE.Vector3(...t.axis) });
       }
     }
+    // Klidová poloha kostí v souřadnicích postavy, z ní vychází změny tvaru.
+    root.updateMatrixWorld(true);
+    const inverse = root.matrixWorld.clone().invert();
+    this.restWorld = new Map(skin.skeleton.bones.map((bone) => {
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      inverse.clone().multiply(bone.matrixWorld).decompose(pos, quat, scale);
+      return [bone, { pos, quat, scale }];
+    }));
+    this.build = { size: 1, stance: 0, arms: 0 }; // rozměry postavy pro mozek, mění je tvarování
     for (const side of ['l', 'r']) {
       this.calibrateArm(side);
       this.calibrateHand(side);

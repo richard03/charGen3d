@@ -13,6 +13,7 @@
 <form id="panel" onsubmit="return false">
   <div class="seg" role="tablist" aria-label="Panel">
     <button type="button" role="tab" id="tabModel" aria-controls="paneModel" aria-selected="true">Model</button>
+    <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="false">Postava</button>
     <button type="button" role="tab" id="tabRig" aria-controls="paneRig" aria-selected="false">Kostra</button>
   </div>
   <div class="pane" id="paneModel" role="tabpanel" aria-labelledby="tabModel">
@@ -47,6 +48,33 @@
   <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
   <label class="row" id="wireRow"><span>Síť polygonů <small>(do 100 000 trojúhelníků)</small></span><input type="checkbox" id="wire"></label>
   <label class="row">Otáčet <input type="checkbox" id="spin"></label>
+  </div>
+  <div class="pane" id="paneShape" role="tabpanel" aria-labelledby="tabShape" hidden>
+    <fieldset id="shapeWho"><legend>Upravit</legend><div class="seg">
+      <label><input type="radio" name="shapeWho" value="male"><span>Muž</span></label>
+      <label><input type="radio" name="shapeWho" value="female"><span>Žena</span></label>
+      <label><input type="radio" name="shapeWho" value="all" checked><span>Oba</span></label>
+    </div></fieldset>
+    <label class="field">Popis postavy
+      <span class="line"><input id="shapeText" type="text" autocomplete="off" placeholder="Např. malý a zavalitý"><button type="button" id="shapeSubmit">Použít</button></span>
+    </label>
+    <p class="hint" id="shapeReply" role="status"></p>
+    <div class="chips" id="shapeWords">
+      <button type="button" data-word="menší">menší</button>
+      <button type="button" data-word="větší">větší</button>
+      <button type="button" data-word="tlustší">tlustší</button>
+      <button type="button" data-word="hubenější">hubenější</button>
+      <button type="button" data-word="zavalitý">zavalitý</button>
+      <button type="button" data-word="svalnatý">svalnatý</button>
+      <button type="button" data-word="štíhlý">štíhlý</button>
+      <button type="button" data-word="statný">statný</button>
+      <button type="button" data-word="delší nohy">delší nohy</button>
+      <button type="button" data-word="širší ramena">širší ramena</button>
+      <button type="button" data-word="větší břicho">větší břicho</button>
+      <button type="button" data-word="normální">normální</button>
+    </div>
+    <div id="shapeParams"></div>
+    <div class="row"><span id="shapeSize"></span><span class="seg"><button type="button" id="shapeReset">Původní tvar</button></span></div>
   </div>
   <div class="pane" id="paneRig" role="tabpanel" aria-labelledby="tabRig" hidden>
     <fieldset><legend>Póza</legend><div class="seg" id="poses"></div></fieldset>

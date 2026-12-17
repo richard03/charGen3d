@@ -6,6 +6,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SkinnedLines, Rig, createPosing } from './rig.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
+import { BodyShape, PARAMS } from './shape/shape.js';
+import { applyOrder, parseShape } from './shape/adjectives.js';
 
 const BASE = import.meta.env.BASE_URL;
 const MAX_WIRE_LOD = 1; // hrany se exportují jen pro úrovně 0 a 1
@@ -13,9 +15,11 @@ const MAX_WIRE_TRIS = 100_000;
 // Trojúhelníky celé postavy včetně očí v úrovních exportovaných z Blenderu.
 const LOD_TRIS = [23_336, 86_856, 340_896, 1_357_056];
 const MIN_TRIS = 500;
+const DEFAULT_TRIS = 7000;
 const MAX_TRIS = LOD_TRIS[3];
 const EYE_TRIS = 1088;
 const MIDDLE = 0.86;
+const NAMES = { male: 'Muž', female: 'Žena' };
 const $ = (s) => document.querySelector(s);
 const canvas = $('#view');
 const panel = $('#panel');
@@ -125,6 +129,7 @@ async function loadBody(sex, lod) {
     body.skins[0].add(body.wire);
   }
   body.rig = new Rig(root, body.skins[0]);
+  body.shape = new BodyShape(body.rig, body.meshes.map((m) => m.mesh));
   return body;
 }
 
@@ -213,6 +218,17 @@ function applyIndices(body, indices) {
   if (body.wire === body.quadWire && body.wire) body.skins[0].add(body.wire);
 }
 
+// Tvar patří postavě, ne modelu, takže platí pro všechny úrovně detailu.
+const shapes = { male: {}, female: {} };
+const bySex = { male: null, female: null }; // právě zobrazené modely
+function reshape(sex) {
+  const body = bySex[sex];
+  if (!body || body.shapeUsed === shapes[sex]) return;
+  body.shape.apply(shapes[sex]);
+  body.shapeUsed = shapes[sex];
+  brains.get(sex)?.setRig(body.rig);
+}
+
 // Mozky patří postavám, ne modelům: změna počtu trojúhelníků je nechá pokračovat.
 let brains = new Map();
 let brainsFor = null;
@@ -241,7 +257,7 @@ const stage = new THREE.Group();
 scene.add(stage);
 let shown = [];
 let request = 0;
-let tris = LOD_TRIS[2];
+let tris = DEFAULT_TRIS;
 
 const SPAN = Math.log(MAX_TRIS / MIN_TRIS);
 const toSlider = (n) => Math.log(n / MIN_TRIS) / SPAN;
@@ -262,7 +278,7 @@ function fromSlider(v) {
 
 function state() {
   const f = new FormData(panel);
-  return { model: f.get('model'), surface: f.get('surface'), tris };
+  return { model: f.get('model'), surface: f.get('surface'), shapeWho: f.get('shapeWho') ?? 'all', tris };
 }
 
 function applyLook() {
@@ -288,15 +304,20 @@ async function refresh() {
     bodies.forEach((b, i) => applyIndices(b, indices[i]));
     stage.clear();
     ensureBrains(model, sexes);
+    bySex.male = bySex.female = null;
     bodies.forEach((b, i) => {
       const brain = brains.get(sexes[i]);
       b.root.position.set(brain.body.x, 0, brain.body.z);
       b.root.rotation.set(0, brain.body.yaw, 0);
       stage.add(b.root);
+      bySex[sexes[i]] = b;
+      if (!b.shapeUsed && !Object.keys(shapes[sexes[i]]).length) b.shapeUsed = shapes[sexes[i]];
+      reshape(sexes[i]);
       brain.setRig(b.rig);
     });
     shown = bodies;
     posing.setRigs(bodies.map((b) => b.rig));
+    syncShape();
     applyLook();
     const n = bodies.reduce((sum, b) => sum + b.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0), 0);
     statusEl.textContent = `${n.toLocaleString('cs-CZ')} trojúhelníků ve scéně`;
@@ -311,10 +332,12 @@ function setView(name) {
   const both = state().model === 'both';
   const dir = { front: [0, 0, 1], side: [1, 0, 0], back: [0, 0, -1], head: [0.35, 0, 1] }[name];
   const w = head ? (both ? 1.4 : 0.4) : both ? 2.3 : 1.1;
-  const h = head ? 0.5 : 2.35;
+  // Vysoké postavy potřebují větší záběr.
+  const tall = Math.max(1, ...shown.map((b) => b.shape.metrics.height / 1.75));
+  const h = head ? 0.5 : 2.35 * tall;
   const fit = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const dist = Math.max(h, w / camera.aspect) / 2 / fit;
-  controls.target.set(0, head ? 1.55 : MIDDLE, 0).add(follow.position);
+  controls.target.set(0, head ? 1.55 * (shown[0]?.shape.metrics.height / 1.68 || 1) : MIDDLE * tall, 0).add(follow.position);
   camera.position.fromArray(dir).normalize().multiplyScalar(dist).add(controls.target);
   controls.update();
 }
@@ -336,6 +359,10 @@ function resize() {
 }
 
 panel.addEventListener('change', (e) => {
+  if (e.target.closest('#paneShape')) {
+    syncShape();
+    return;
+  }
   if (e.target.name === 'model') setView('front');
   if (e.target.id === 'tris') setTris(Number(e.target.value));
   if (e.target.name === 'model' || e.target.id === 'tris' || e.target.id === 'trisRange') refresh();
@@ -357,18 +384,108 @@ const posing = createPosing({ scene, camera, canvas });
 
 // Na kartě Kostra se pózuje ručně, jinak postavu řídí mozek.
 let manual = false;
-function showTab(rig) {
-  manual = rig;
-  $('#paneRig').hidden = !rig;
-  $('#paneModel').hidden = rig;
-  $('#tabRig').setAttribute('aria-selected', rig);
-  $('#tabModel').setAttribute('aria-selected', !rig);
-  posing.setActive(rig);
+const TABS = ['Model', 'Shape', 'Rig'];
+function showTab(name) {
+  manual = name === 'Rig';
+  for (const t of TABS) {
+    $(`#pane${t}`).hidden = t !== name;
+    $(`#tab${t}`).setAttribute('aria-selected', t === name);
+  }
+  posing.setActive(manual);
 }
-$('#tabModel').addEventListener('click', () => showTab(false));
-$('#tabRig').addEventListener('click', () => showTab(true));
+for (const t of TABS) $(`#tab${t}`).addEventListener('click', () => showTab(t));
 
-const NAMES = { male: 'Muž', female: 'Žena' };
+// --- tvar postavy ---
+const shapeRows = PARAMS.map(([key, label, hint]) => {
+  const row = document.createElement('label');
+  row.className = 'dof';
+  const title = document.createElement('span');
+  title.append(`${label} `, Object.assign(document.createElement('small'), { textContent: hint }));
+  const output = document.createElement('output');
+  const input = Object.assign(document.createElement('input'), { type: 'range', min: -1, max: 1, step: 0.01, value: 0 });
+  input.addEventListener('input', () => {
+    const value = Math.abs(input.value) < 0.04 ? 0 : Number(input.value); // střed se přichytí
+    for (const sex of shapeTargets()) shapes[sex] = { ...shapes[sex], [key]: value };
+    queueShape();
+  });
+  row.append(title, output, input);
+  $('#shapeParams').append(row);
+  return { key, input, output };
+});
+
+const shapeTargets = () => {
+  const who = state().shapeWho;
+  return ['male', 'female'].filter((sex) => bySex[sex] && (who === 'all' || who === sex));
+};
+
+// Posuvník hlásí změny rychleji, než se kreslí. Tvar stačí přepočítat jednou za snímek.
+let shapeQueued = false;
+function queueShape() {
+  if (shapeQueued) return;
+  shapeQueued = true;
+  requestAnimationFrame(() => {
+    shapeQueued = false;
+    for (const sex of ['male', 'female']) reshape(sex);
+    if (manual) posing.setActive(true); // ruční póza se srovná s novou kostrou
+    syncShape();
+  });
+}
+
+function syncShape() {
+  for (const sex of ['male', 'female']) $(`#shapeWho [value=${sex}]`).disabled = !bySex[sex];
+  if (!shapeTargets().length) $('#shapeWho [value=all]').checked = true;
+  const targets = shapeTargets();
+  for (const { key, input, output } of shapeRows) {
+    const values = targets.map((sex) => shapes[sex][key] ?? 0);
+    input.value = values.reduce((a, b) => a + b, 0) / values.length;
+    output.textContent = [...new Set(values.map((v) => Math.round(v * 100)))].map((v) => `${v > 0 ? '+' : ''}${v}`).join(' / ');
+  }
+  $('#shapeSize').textContent = targets.map((sex) => `${NAMES[sex]} ${Math.round(bySex[sex].shape.metrics.height * 100)} cm`).join(' · ');
+}
+
+// Vrátí true, když textu porozumí celému.
+function describeShape(text) {
+  const { orders, unknown } = parseShape(text);
+  const changed = new Set();
+  const missing = new Set();
+  for (const order of orders) {
+    // Bez oslovení platí slova pro postavu vybranou v panelu.
+    const list = order.who ? (order.who === 'all' ? ['male', 'female'].filter((s) => bySex[s]) : [order.who]) : shapeTargets();
+    for (const sex of list) {
+      if (!bySex[sex]) { missing.add(NAMES[sex]); continue; }
+      shapes[sex] = applyOrder(shapes[sex], order);
+      changed.add(NAMES[sex]);
+    }
+  }
+  queueShape();
+  const parts = [];
+  if (changed.size) parts.push(`Upraveno: ${[...changed].join(' a ')}.`);
+  if (missing.size) parts.push(`${[...missing].join(' a ')} teď není ve scéně.`);
+  if (unknown.length) parts.push(`Neznám „${unknown.join('“, „')}“.`);
+  $('#shapeReply').textContent = parts.join(' ');
+  return unknown.length === 0;
+}
+function submitShape() {
+  const input = $('#shapeText');
+  if (!input.value.trim()) return;
+  if (describeShape(input.value)) input.value = '';
+  else input.select();
+}
+$('#shapeSubmit').addEventListener('click', submitShape);
+$('#shapeText').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  submitShape();
+});
+$('#shapeWords').addEventListener('click', (e) => {
+  if (e.target.dataset.word) describeShape(e.target.dataset.word);
+});
+$('#shapeReset').addEventListener('click', () => {
+  for (const sex of shapeTargets()) shapes[sex] = {};
+  $('#shapeReply').textContent = '';
+  queueShape();
+});
+
 const reply = $('#reply');
 function sendCommand(text) {
   const { orders, unknown } = parseCommand(text);
@@ -382,7 +499,7 @@ function sendCommand(text) {
       told.add(NAMES[sex]);
     }
   }
-  if (told.size && manual) showTab(false);
+  if (told.size && manual) showTab('Model');
   const parts = [];
   if (told.size) parts.push(`${[...told].join(' a ')}: rozumím.`);
   if (missing.size) parts.push(`${[...missing].join(' a ')} teď není ve scéně.`);

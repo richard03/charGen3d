@@ -5,6 +5,7 @@ import { Leg } from './leg.js';
 const { clamp, lerp, degToRad, radToDeg } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
 const GRAVITY = 9.81;
+const LEG = 0.79; // délka nohy původní postavy, pro kterou jsou zadané délky kroků
 const SIDES = ['l', 'r'];
 const IDLE_STANCE = { width: 0.105, toe: 11 };
 const WALK_STANCE = { width: 0.065, toe: 7 };
@@ -52,6 +53,8 @@ const speedOf = (channel) => (channel === 'root.drop' || channel === 'root.heel'
 export class Brain {
   // isBlocked(x, z, odkudX, odkudZ) → stojí v cestě něco jiného?
   constructor({ x = 0, z = 0, isBlocked = () => false } = {}) {
+    this.build = { size: 1, stance: 0, arms: 0 };
+    this.stride = 1;
     this.home = { x, z, yaw: 0 };
     this.isBlocked = isBlocked;
     this.queue = [];
@@ -64,6 +67,7 @@ export class Brain {
     this.load = new Spring();
     this.loadGain = new Spring(0.6);
     this.gait = new Spring();
+    this.soft = new Spring(0); // 1 = právě přešlapuje, kolena zůstávají mírně pokrčená
     this.height = null;
     this.comOffset = null;
     this.pose = new Map();
@@ -77,8 +81,11 @@ export class Brain {
   }
 
   setRig(rig) {
-    if (this.rig === rig) return;
+    if (this.rig === rig && this.build === rig.build) return;
+    const first = !this.rig;
+    const before = `${this.stride} ${this.build.stance}`;
     this.rig = rig;
+    this.build = rig.build;
     const pelvis = rig.joints.get('pelvis');
     rig.root.updateMatrixWorld(true);
     const toBody = rig.root.matrixWorld.clone().invert().multiply(pelvis.bone.parent.matrixWorld);
@@ -87,6 +94,10 @@ export class Brain {
       quat: new THREE.Quaternion().setFromRotationMatrix(toBody).multiply(pelvis.rest),
     };
     this.legs = Object.fromEntries(SIDES.map((s) => [s, new Leg(rig, s, this.pelvisRest)]));
+    // Měřítko kroků: řídí se délkou nohou, ale dlouhé nohy krok nad poměr výšky nenatahují.
+    this.stride = Math.min(rig.build.size, this.legs.l.reach / LEG);
+    if (first) for (const f of SIDES) Object.assign(this.feet[f], this.footAt(this.body, f, IDLE_STANCE));
+    else if (before !== `${this.stride} ${this.build.stance}`) this.stance = null; // s novými proporcemi si přešlápne
     this.base = {};
     for (const [ch, v] of Object.entries(RELAXED)) for (const c of this.channels(ch)) this.base[c] = v;
   }
@@ -137,7 +148,7 @@ export class Brain {
     const tasks = [];
     let { yaw } = this.body;
     if (dist > 0.12) {
-      const count = Math.ceil(dist / 0.58);
+      const count = Math.ceil(dist / (0.58 * this.stride));
       tasks.push({ type: 'turn', angle: wrap(Math.atan2(dx, dz) - yaw) }, { type: 'walk', dir: 1, count, length: dist / count });
       yaw = Math.atan2(dx, dz);
     }
@@ -148,6 +159,8 @@ export class Brain {
   // --- kroky ---
   footAt({ x, z, yaw }, f, { width, toe, ahead = 0 }) {
     const s = sign(f);
+    width = width * this.stride + this.build.stance;
+    ahead *= this.stride;
     return { x: x + (Math.cos(yaw) * width + Math.sin(yaw) * ahead) * s, z: z + (Math.cos(yaw) * ahead - Math.sin(yaw) * width) * s, yaw, toe };
   }
 
@@ -160,10 +173,11 @@ export class Brain {
   *walkSteps({ dir, count, length }) {
     const c = this.center();
     const single = count === 1;
-    const step = length ?? (dir < 0 ? 0.45 : single ? 0.62 : 0.74) * this.legs.l.reach;
+    const step = length ?? (dir < 0 ? 0.45 : single ? 0.62 : 0.74) * LEG * this.stride;
+    const reach = step / (0.58 * this.stride); // náklon chodidla roste s délkou kroku vůči noze
     const time = dir < 0 ? 0.66 : single ? 0.72 : 0.56;
     const gait = dir < 0 ? { time, push: 12, strike: 16, pre: 0, swing: 0.6, gain: 0.6 }
-      : { time, push: step * 72, strike: step * -30, pre: step * 34, swing: 1, gain: single ? 0.75 : 0.5 };
+      : { time, push: 42 * reach, strike: -17.5 * reach, pre: 20 * reach, swing: 1, gain: single ? 0.75 : 0.5 };
     let f = this.load.x >= 0 ? 'r' : 'l'; // vykročí odlehčená noha
     const at = { ...c };
     let made = 0;
@@ -183,8 +197,8 @@ export class Brain {
     const c = this.center();
     const lead = side > 0 ? 'l' : 'r';
     for (let i = 0; i < count && !this.move.stop; i++) {
-      const x = c.x + Math.cos(c.yaw) * 0.27 * side;
-      const z = c.z - Math.sin(c.yaw) * 0.27 * side;
+      const x = c.x + Math.cos(c.yaw) * 0.27 * this.stride * side;
+      const z = c.z - Math.sin(c.yaw) * 0.27 * this.stride * side;
       if (this.isBlocked(x, z, c.x, c.z)) return;
       Object.assign(c, { x, z });
       yield { f: lead, ...this.footAt(c, lead, IDLE_STANCE), time: 0.56, push: 12, strike: 6, gain: 0.7 };
@@ -209,11 +223,17 @@ export class Brain {
     for (const f of SIDES) yield { f, ...this.footAt(c, f, stance), time: 0.4, push: 10, strike: 0, gain: 0.6 };
   }
 
+  // Menší postava dělá kratší, ale rychlejší kroky.
+  nextStep(steps) {
+    const step = steps.next().value;
+    return step && { ...step, time: step.time * Math.sqrt(this.build.size) };
+  }
+
   startMove(steps, opts = {}) {
     this.move = { steps, count: 0, ...opts, from: this.center(), slope: { x: 0, z: 0, yaw: 0 }, t: 0, prep: PREP };
-    this.move.cur = steps.next().value;
+    this.move.cur = this.nextStep(steps);
     if (!this.move.cur) { this.move = null; return; } // cesta je hned zablokovaná
-    this.move.next = steps.next().value;
+    this.move.next = this.nextStep(steps);
     this.beginStep();
   }
 
@@ -221,7 +241,7 @@ export class Brain {
     const m = this.move;
     const { x, z, yaw, toe, pitch } = this.feet[m.cur.f];
     m.start = { x, z, yaw, toe, pitch };
-    m.lift = 0.018 + 0.03 * Math.min(1, (Math.hypot(m.cur.x - x, m.cur.z - z) + Math.abs(m.cur.yaw - yaw) * 0.2) / 0.5);
+    m.lift = this.stride * (0.018 + 0.03 * Math.min(1, (Math.hypot(m.cur.x - x, m.cur.z - z) + Math.abs(m.cur.yaw - yaw) * 0.2) / 0.5));
     m.settle = this.feet[other(m.cur.f)].pitch; // noha, která právě došlápla
     const after = { ...this.feet, [m.cur.f]: m.cur };
     m.to = this.center(after);
@@ -267,7 +287,7 @@ export class Brain {
     m.t -= T;
     m.cur = m.next;
     if (m.cur) {
-      m.next = m.steps.next().value;
+      m.next = this.nextStep(m.steps);
       this.beginStep();
     } else {
       this.move = null;
@@ -440,6 +460,7 @@ export class Brain {
     this.updateHands(dt);
     const step = this.move?.cur;
     this.gait.to(step?.swing ?? 0, 6, dt);
+    this.soft.to(step ? 1 : 0, 10, dt);
 
     const targets = this.idleTargets(this.time);
     const air = this.applyGesture(targets, dt);
@@ -459,6 +480,12 @@ export class Brain {
     for (const [ch, part] of [['head', 0.5], ['neck_01', 0.32], ['spine_03', 0.18]]) add(`${ch}.turn`, value('look.turn') * part);
     for (const [ch, part] of [['head', 0.6], ['neck_01', 0.4]]) add(`${ch}.flex`, value('look.tilt') * part);
 
+    // Objemnější tělo potřebuje svěšené paže dál od boků. Zvednutých paží se to netýká.
+    for (const f of SIDES) {
+      const raised = Math.max(Math.abs(pose.get(`upperarm_${f}.flex`)) / 70, pose.get(`upperarm_${f}.abduct`) / 80);
+      add(`upperarm_${f}.abduct`, this.build.arms * (1 - smooth(raised)));
+    }
+
     this.place(dt, value('root.drop'), Math.max(0, value('root.heel')), air);
     this.rig.apply(pose);
     this.measureBalance(dt);
@@ -472,7 +499,7 @@ export class Brain {
     const half = Math.abs((this.feet.l.x - this.feet.r.x) * cos - (this.feet.l.z - this.feet.r.z) * sin) / 2;
     const still = 1 - this.gait.x;
     const side = this.load.x * this.loadGain.x * half + this.noise.swayX(this.time) * 0.005 * still;
-    const ahead = COM_AHEAD + this.noise.swayZ(this.time) * 0.008 * still + Math.sin(degToRad(heel)) * 0.1;
+    const ahead = COM_AHEAD * this.build.size + this.noise.swayZ(this.time) * 0.008 * still + Math.sin(degToRad(heel)) * 0.1 * this.build.size;
 
     const rootQuat = new THREE.Quaternion().setFromAxisAngle(UP, body.yaw);
     const pelvisQuat = rootQuat.clone().multiply(this.pelvisRest.quat);
@@ -494,7 +521,7 @@ export class Brain {
       const rise = Math.sqrt(Math.max(0.01, reach ** 2 - (hip.x - goal.pos.x) ** 2 - (hip.z - goal.pos.z) ** 2));
       limit = Math.min(limit, goal.pos.y + rise - hip.y);
     }
-    const want = limit - (drop + 0.006 * this.gait.x) * this.legs.l.reach;
+    const want = limit - (drop + 0.014 * this.soft.x) * this.legs.l.reach;
     this.height ??= new Spring(want);
     pos.y = Math.min(limit, this.height.to(want, 55, dt)) + air;
     for (const f of SIDES) {

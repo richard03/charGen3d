@@ -22,7 +22,7 @@ legend { padding: 0 0 5px; color: var(--dim); }
 [hidden] { display: none !important; }
 .field { display: grid; gap: 5px; color: var(--dim); }
 select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font: inherit; border: 1px solid var(--line); border-radius: 5px; }
-#dofs { display: grid; gap: 10px; }
+#dofs, #shapeParams { display: grid; gap: 10px; }
 .dof { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
 .dof input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--on); }
 .dof output, .dof small { font-variant-numeric: tabular-nums; }
@@ -53,6 +53,11 @@ select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font
 .chips button { padding: 4px 10px; background: #22262acc; color: inherit; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
 .chips button:hover { border-color: var(--on); }
 #command button:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+#paneShape .chips { justify-content: flex-start; }
+#paneShape .line input { padding: 7px 10px; font-size: 14px; }
+#paneShape .line button { padding: 0 12px; }
+#shapeReply:empty { display: none; }
+.seg input:disabled + span { opacity: .4; }
 @media (max-width: 640px) {
   #command { top: 34px; bottom: auto; left: 10px; right: 10px; }
   #reply { order: 3; }
