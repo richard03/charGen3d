@@ -11,7 +11,7 @@ import { applyOrder, keepFace, parseShape } from './shape/adjectives.js';
 import { FACE, FACE_KEYS } from './face/face.js';
 import { parseFace } from './face/words.js';
 import { Hair } from './hair/hair.js';
-import { beardSize, emptyGroom, groomFor, hasBeard, hasHair, resizeBeard, NO_BEARD, BEARD, NO_HAIR, HAIR } from './hair/styles.js';
+import { beardSize, emptyGroom, groomFor, hasBeard, hasHair, resizeBeard, NO_BEARD, BEARD, NO_HAIR, HAIR, GROOM_MENU, TRAIT_NOUN, COLOR_WORDS } from './hair/styles.js';
 import { parseGroom } from './hair/words.js';
 
 const BASE = import.meta.env.BASE_URL;
@@ -354,7 +354,7 @@ async function refresh() {
 
 // Přiblíží obličej postavy vybrané v panelu zepředu, ať stojí a kouká kamkoli. U dvojice jsou vidět obě hlavy.
 function viewFace() {
-  const chosen = faceTargets();
+  const chosen = $('#paneHair').hidden ? faceTargets() : hairTargets();
   if (chosen.length !== 1) { setView('head'); return; }
   const { root, rig, shape } = bySex[chosen[0]];
   root.updateMatrixWorld(true);
@@ -463,21 +463,29 @@ const shapeTargets = () => targetsOf(state().shapeWho);
 const faceTargets = () => targetsOf(state().faceWho);
 const shapeRows = PARAMS.map((param) => shapeRow(param, $('#shapeParams'), shapeTargets));
 // Části obličeje se rozbalují, aby byly nabídka slov a posuvníky přehledné.
-FACE.forEach(({ title, words, params }, i) => {
-  const part = Object.assign(document.createElement('details'), { open: i === 0 });
-  part.name = 'facePart'; // otevřená je vždy jen jedna
+function wordChips(words) {
   const chips = Object.assign(document.createElement('div'), { className: 'chips' });
-  chips.append(...words.map((word) => {
-    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: word });
+  chips.append(...words.map(([text, word = text]) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
     button.dataset.word = word;
     return button;
   }));
-  const box = document.createElement('div');
-  box.append(chips);
-  for (const param of params) shapeRows.push(shapeRow(param, box, faceTargets));
-  part.append(Object.assign(document.createElement('summary'), { textContent: title }), box);
-  $('#faceWords').append(part);
-});
+  return chips;
+}
+function partOf(box, title, content) {
+  const part = document.createElement('details');
+  part.name = `${box.id}Part`; // otevřená je vždy jen jedna
+  part.open = !box.children.length;
+  const inner = document.createElement('div');
+  inner.append(...content);
+  part.append(Object.assign(document.createElement('summary'), { textContent: title }), inner);
+  box.append(part);
+  return inner;
+}
+for (const { title, words, params } of FACE) {
+  const inner = partOf($('#faceWords'), title, [wordChips(words.map((word) => [word]))]);
+  for (const param of params) shapeRows.push(shapeRow(param, inner, faceTargets));
+}
 
 // Posuvník hlásí změny rychleji, než se kreslí. Tvar stačí přepočítat jednou za snímek.
 let shapeQueued = false;
@@ -576,27 +584,43 @@ const hairTargets = () => targetsOf(state().hairWho);
 const beardTargets = () => hairTargets().filter((sex) => sex === 'male');
 const withHair = (g) => (hasHair(g.hair) ? g.hair : { ...NO_HAIR, ...HAIR.short });
 const withBeard = (g) => (hasBeard(g.beard) ? g.beard : { ...NO_BEARD, ...BEARD.short });
-const HAIR_ROWS = [
-  ['Délka vlasů', (g) => g.hair.length, (g, v) => ({ ...g, hair: v < 0.03 ? { ...NO_HAIR } : { ...withHair(g), length: v } })],
-  ['Objem', (g) => g.hair.volume, (g, v) => ({ ...g, hair: { ...g.hair, volume: v } })],
-  ['Vlny a kudrny', (g) => g.hair.curl, (g, v) => ({ ...g, hair: { ...g.hair, curl: v } })],
-  ['Rozcuchání', (g) => g.hair.messy, (g, v) => ({ ...g, hair: { ...g.hair, messy: v } })],
-  ['Délka vousů', (g) => beardSize(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) }), true],
-  ['Hustota vousů', (g) => g.beard.density, (g, v) => ({ ...g, beard: { ...g.beard, density: v } }), true],
-].map(([label, get, set, beard = false]) => {
-  const row = document.createElement('label');
-  row.className = 'dof';
-  const title = Object.assign(document.createElement('span'), { textContent: label });
-  const output = document.createElement('output');
-  const input = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1, step: 0.01 });
-  input.addEventListener('input', () => {
-    for (const sex of beard ? beardTargets() : hairTargets()) setGroom(sex, set(grooms[sex], Number(input.value)));
-    queueShape();
+const inHair = (key) => [(g) => g.hair[key], (g, v) => ({ ...g, hair: { ...g.hair, [key]: v } })];
+const inBrow = (key) => [(g) => g.brow[key], (g, v) => ({ ...g, brow: { ...g.brow, [key]: v } })];
+const GROOM_ROWS = {
+  hair: [
+    ['Délka', (g) => g.hair.length, (g, v) => ({ ...g, hair: v < 0.03 ? { ...NO_HAIR } : { ...withHair(g), length: v } })],
+    ['Objem', ...inHair('volume')], ['Vlny a kudrny', ...inHair('curl')], ['Rozcuchání', ...inHair('messy')],
+  ],
+  beard: [
+    ['Délka', (g) => beardSize(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) })],
+    ['Hustota', (g) => g.beard.density, (g, v) => ({ ...g, beard: { ...g.beard, density: v } })],
+  ],
+  brow: [['Tloušťka', ...inBrow('thick')], ['Hustota', ...inBrow('density')], ['Délka', ...inBrow('length')], ['Klenutí', ...inBrow('arch')]],
+};
+const hint = (textContent) => Object.assign(document.createElement('p'), { className: 'hint', textContent });
+const HAIR_ROWS = GROOM_MENU.flatMap(({ key, title, shapes: kinds, traits }) => {
+  const beard = key === 'beard';
+  const inner = partOf($('#hairWords'), title, [
+    hint('Tvar'), wordChips(kinds.map((word) => [word])),
+    hint('Vlastnosti'), wordChips(traits.map(([word]) => [word, `${word} ${TRAIT_NOUN[key]}`])),
+  ]);
+  if (beard) inner.id = 'beardWords';
+  return GROOM_ROWS[key].map(([label, get, set]) => {
+    const row = Object.assign(document.createElement('label'), { className: 'dof' });
+    const output = document.createElement('output');
+    const input = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1, step: 0.01 });
+    input.addEventListener('input', () => {
+      for (const sex of beard ? beardTargets() : hairTargets()) setGroom(sex, set(grooms[sex], Number(input.value)));
+      queueShape();
+    });
+    row.append(Object.assign(document.createElement('span'), { textContent: label }), output, input);
+    inner.append(row);
+    return { get, input, output, beard };
   });
-  row.append(title, output, input);
-  $('#hairParams').append(row);
-  return { get, input, output, beard };
 });
+const ownColor = Object.assign(document.createElement('label'), { className: 'row', textContent: 'Vlastní barva ' });
+ownColor.append(Object.assign(document.createElement('input'), { type: 'color', id: 'hairColor' }));
+partOf($('#hairWords'), 'Barva', [wordChips(COLOR_WORDS.map((word) => [word])), ownColor]);
 $('#hairColor').addEventListener('input', (e) => {
   for (const sex of hairTargets()) setGroom(sex, { ...grooms[sex], color: e.target.value });
   queueShape();
@@ -607,7 +631,7 @@ function syncHair() {
   if (!hairTargets().length) $('#hairWho [value=all]').checked = true;
   const targets = hairTargets();
   const bearded = beardTargets();
-  for (const button of $('#beardWords').children) button.disabled = !bearded.length;
+  for (const button of $('#beardWords').querySelectorAll('button')) button.disabled = !bearded.length;
   for (const { get, input, output, beard } of HAIR_ROWS) {
     input.disabled = beard && !bearded.length;
     const values = (beard && bearded.length ? bearded : targets).map((sex) => get(grooms[sex]));

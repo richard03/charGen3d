@@ -57,14 +57,13 @@ select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font
 #panel .line input { padding: 7px 10px; font-size: 14px; }
 #panel .line button { padding: 0 12px; }
 #shapeReply:empty, #faceReply:empty, #hairReply:empty { display: none; }
-#hairWords { display: grid; gap: 6px; }
-#faceWords details { border-top: 1px solid var(--line); }
-#faceWords details:last-child { border-bottom: 1px solid var(--line); }
-#faceWords summary { padding: 8px 2px; cursor: pointer; }
-#faceWords summary:hover { color: var(--on); }
-#faceWords summary:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-#faceWords details > div { display: grid; gap: 10px; padding: 2px 0 12px; }
-#hairWords .chips + .hint { margin-top: 6px; }
+.parts details { border-top: 1px solid var(--line); }
+.parts details:last-child { border-bottom: 1px solid var(--line); }
+.parts summary { padding: 8px 2px; cursor: pointer; }
+.parts summary:hover { color: var(--on); }
+.parts summary:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.parts .hint { margin-bottom: -4px; }
+.parts details > div { display: grid; gap: 10px; padding: 2px 0 12px; }
 .row input[type=color] { width: 48px; height: 26px; padding: 2px; background: none; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
 .seg input:disabled + span { opacity: .4; }
 @media (max-width: 640px) {

@@ -36,7 +36,7 @@ const TOPICS = {
     ['sirok', 'sirsi', { headWidth: 0.4, foreheadHeight: 0.2 }],
     ['uzk', 'uzsi', { headWidth: -0.4, foreheadHeight: -0.2 }],
   ]],
-  brow: ['nadocnicov\\w*(?: oblouk\\w*)?|oblouk\\w*|oboc\\w*', [
+  brow: ['nadocnicov\\w*(?: oblouk\\w*)?|oblouk\\w*', [
     ['vyrazn|vystoupl|mohutn|siln|velk|husty?', 'vyraznejsi|vystouplejsi|mohutnejsi|silnejsi|vetsi', { brow: 0.9 }],
     ['jemn|nevyrazn|mal|slab|ploch|tenk', 'jemnejsi|mensi|slabsi|plossi|tensi', { brow: -0.9 }],
   ]],

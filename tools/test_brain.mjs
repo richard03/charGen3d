@@ -10,7 +10,7 @@ import { applyOrder, parseShape } from '../src/shape/adjectives.js';
 import { parseGroom } from '../src/hair/words.js';
 import { parseFace } from '../src/face/words.js';
 import { FACE, FACE_KEYS } from '../src/face/face.js';
-import { emptyGroom, groomFor } from '../src/hair/styles.js';
+import { COLOR_WORDS, GROOM_MENU, TRAIT_NOUN, emptyGroom, groomFor } from '../src/hair/styles.js';
 
 globalThis.document ??= { querySelector: () => null };
 const { Rig } = await import('../src/rig.js');
@@ -108,7 +108,23 @@ const groom = (text, expected) => {
 groom('dlouhé rovné blond vlasy', { '-': { hair: { length: 0.8, curl: 0, sides: 1 }, color: '#bf9c68' } });
 groom('vlasy a vousy černé', { '-': { color: '#120f0e', beard: { join: true } } });
 groom('krátké vlasy a plnovous, rezavé', { '-': { color: '#87451f', hair: { length: 0.28 }, beard: { chin: 0.42 } } });
-for (const word of ['blond', 'hnědé', 'kaštanové', 'rezavé', 'černé', 'šedivé', 'bílé', 'červené', 'modré', 'zelené', 'světlejší', 'tmavší']) assert.deepEqual(parseGroom(word).unknown, [], word);
+for (const word of COLOR_WORDS) assert.deepEqual(parseGroom(word).unknown, [], word);
+for (const { key, shapes: kinds, traits } of GROOM_MENU) for (const word of [...kinds, ...traits.map(([t]) => `${t} ${TRAIT_NOUN[key]}`)]) {
+  const { orders, unknown } = parseGroom(word);
+  assert.deepEqual(unknown, [], word);
+  assert.equal(orders.length, 1, word);
+  const before = emptyGroom();
+  const after = orders[0].change(before);
+  // Slovo mění jen svou část: obočí nesmí přidat vlasy a naopak.
+  for (const other of ['hair', 'beard', 'brow']) if (other !== key) assert.deepEqual(after[other], before[other], `${word}: ${other}`);
+}
+// Přídavné jméno mění míru, tvar zůstane.
+groom('cop, delší vlasy', { '-': { hair: { tie: 'braid', length: 0.89 } } });
+groom('plnovous, dlouhé vousy', { '-': { beard: { join: true, chin: 0.8 } } });
+groom('rovné vlasy s ofinou', { '-': { hair: { fringe: 0.85, curl: 0 } } });
+groom('plnovous a řídítka', { '-': { beard: { jaw: 0.34, tip: 'curled' } } });
+groom('husté srostlé obočí', { '-': { brow: { join: 1, density: 0.85 } } });
+groom('obočí tenčí', { '-': { brow: { density: 0.6 } } });
 assert.equal(parseGroom('šedivé vousy').orders[0].beard, true);
 assert.equal(parseGroom('vlasy a vousy černé').orders.at(-1).beard, false);
 assert.equal(groomFor('female', parseGroom('plnovous').orders[0].change(emptyGroom())).beard.chin, 0);

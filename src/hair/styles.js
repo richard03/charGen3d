@@ -16,7 +16,7 @@ export const HAIR = {
   medium: { length: 0.5, part: 'left', messy: 0.3 },
   long: { length: 0.78, part: 'center' },
   bob: { length: 0.64, part: 'left', messy: 0.05, volume: 0.5 },
-  afro: { length: 0.42, comb: 'up', curl: 1, volume: 0.8, messy: 0.5 },
+  afro: { length: 0.5, comb: 'up', curl: 1, volume: 0.6, messy: 0.3 },
   ponytail: { length: 0.68, tie: 'ponytail', comb: 'back', messy: 0.1 },
   lowtail: { length: 0.62, tie: 'low', comb: 'back', messy: 0.1 },
   twintails: { length: 0.62, tie: 'twintails', part: 'center', messy: 0.1 },
@@ -32,7 +32,8 @@ export const HAIR = {
   tonsure: { length: 0.28, crown: 'tonsure', comb: 'forward', fringe: 0.3 },
   balding: { length: 0.22, crown: 'balding' },
   receding: { length: 0.26, sides: 0.5, crown: 'receding', comb: 'back' },
-  fringe: { length: 0.5, fringe: 0.8, comb: 'forward' },
+  fringe: { length: 0.66, fringe: 0.85, comb: 'forward', messy: 0.05 },
+  loose: { length: 0.74, part: 'center' },
 };
 
 // Délky 0–1 podle části obličeje: mustache knír, chin brada, jaw tváře a čelist, burns kotlety, soul pod rtem.
@@ -56,13 +57,24 @@ export const BEARD = {
   braided: { mustache: 0.45, chin: 0.75, jaw: 0.34, burns: 0.22, soul: 0.4, join: true, braid: true },
 };
 
+// Obočí: length délka, thick výška, density hustota, arch klenutí, angle 0 oblé – 1 zalomené, join srostlé nad nosem.
+const BROW = { length: 0.6, thick: 0.4, density: 0.6, arch: 0.45, angle: 0.2, join: 0 };
+export const BROWS = {
+  natural: BROW,
+  straight: { ...BROW, arch: 0.05, angle: 0 },
+  arched: { ...BROW, arch: 0.95, angle: 0 },
+  angled: { ...BROW, arch: 0.9, angle: 1 },
+  joined: { ...BROW, join: 1, thick: 0.55, arch: 0.3 },
+  none: { ...BROW, thick: 0 },
+};
+
 export const DEFAULT_COLOR = '#4a3020';
 
 // Délka v metrech: první půlka rozsahu jsou krátké střihy, druhá sahá až k pasu.
 export const hairLength = (v) => 0.1 * v + 0.55 * v ** 3.2;
 export const beardLength = (v) => 0.05 * v + 0.27 * v ** 3;
 
-export const emptyGroom = () => ({ hair: { ...NO_HAIR }, beard: { ...NO_BEARD }, color: DEFAULT_COLOR }); // vlasy a vousy mají společnou barvu
+export const emptyGroom = () => ({ hair: { ...NO_HAIR }, beard: { ...NO_BEARD }, brow: { ...BROWS.natural }, color: DEFAULT_COLOR }); // vlasy a vousy mají společnou barvu
 
 // Žena vousy nikdy nemá, ať už o ně řekne kdokoli.
 export const groomFor = (sex, groom) => (sex === 'female' && hasBeard(groom.beard) ? { ...groom, beard: { ...NO_BEARD } } : groom);
@@ -78,3 +90,18 @@ export function resizeBeard(beard, size) {
   if (!now) return beard;
   return { ...beard, ...Object.fromEntries(BEARD_PARTS.map((k) => [k, Math.min(1, (beard[k] * size) / now)])) };
 }
+
+// Nabídka v panelu. Podstatné jméno určuje tvar, přídavné jméno míru některé vlastnosti.
+export const GROOM_MENU = [
+  { key: 'hair', title: 'Účes',
+    shapes: ['ježek', 'sestřih', 'patka', 'undercut', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'dva copy', 'drdol', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura', 'pleš'],
+    traits: [['delší'], ['kratší'], ['hustší'], ['řidší'], ['vlnité'], ['kudrnaté'], ['rovné'], ['rozcuchané'], ['uhlazené']] },
+  { key: 'beard', title: 'Vousy',
+    shapes: ['strniště', 'plnovous', 'knír', 'řídítka', 'kozí bradka', 'kruhová bradka', 'licousy', 'kotlety', 'vousy do copu', 'bez vousů'],
+    traits: [['delší'], ['kratší'], ['hustší'], ['řidší'], ['kudrnaté'], ['rovné']] },
+  { key: 'brow', title: 'Obočí',
+    shapes: ['přirozené obočí', 'rovné obočí', 'obloukové obočí', 'zalomené obočí', 'srostlé obočí', 'bez obočí'],
+    traits: [['hustší'], ['řidší'], ['tlustší'], ['tenčí'], ['delší'], ['kratší'], ['klenutější']] },
+];
+export const TRAIT_NOUN = { hair: 'vlasy', beard: 'vousy', brow: 'obočí' };
+export const COLOR_WORDS = ['blond', 'hnědé', 'kaštanové', 'rezavé', 'černé', 'šedivé', 'bílé', 'červené', 'modré', 'zelené', 'světlejší', 'tmavší'];
