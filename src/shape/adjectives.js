@@ -1,143 +1,81 @@
-// Překlad českých přídavných jmen na parametry postavy. Čistá funkce bez závislosti na scéně.
-// „malý“ nastaví hodnotu, „menší“ ji posune od současné, „nejmenší“ jde na doraz.
-// Nové slovo = nový řádek ve WORDS.
-import { FACE_KEYS } from '../face/face.js';
+// Česká slova pro tvar postavy. Každé znamená konkrétní hodnotu (viz grades.js), text čte character/read.js.
+// Téma: [podstatná jména, [[kmeny přídavných jmen, nepravidelný druhý stupeň, parametry], …]]. Nové slovo = kmen do správného řádku.
+import { PARAMS } from './shape.js';
 
-const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const END = '(y|a|e|ej|i|ou|eho|emu|em|ym|ych|ymi|yma)?';
-const STEP = 0.35; // o kolik posune druhý stupeň
-
-// [kmen, druhý stupeň, parametry]
-const WORDS = [
-  ['mal', 'mensi', { height: -0.6 }],
-  ['drobn', 'drobnejsi', { height: -0.6, fat: -0.3, shoulders: -0.3 }],
-  ['nizk|kratk|prck', 'nizsi|kratsi', { height: -0.7 }],
-  ['velk', 'vetsi', { height: 0.6 }],
-  ['vysok', 'vyssi', { height: 0.7 }],
-  ['obrovsk|obr', 'obrovitejsi', { height: 1, muscle: 0.4, shoulders: 0.4, chest: 0.3 }],
-  ['tlust|tucn|vypasen', 'tlustsi|tucnejsi', { fat: 0.75, belly: 0.4 }],
-  ['obezn', 'obeznejsi', { fat: 1, belly: 0.8 }],
-  ['baculat|boubelat|oplacan|kulat|kypr', 'baculatejsi|boubelatejsi|oplacanejsi|kulatejsi|kyprejsi', { fat: 0.45, belly: 0.15, hips: 0.3 }],
-  ['siln', 'silnejsi', { muscle: 0.6, shoulders: 0.2 }],
-  ['tezk', 'tezsi', { fat: 0.5, muscle: 0.2 }],
-  ['lehk', 'lehci', { fat: -0.5, muscle: -0.2 }],
-  ['huben', 'hubenejsi', { fat: -0.7, muscle: -0.3, belly: -0.2 }],
-  ['vychrtl|vyzabl|kostnat', 'vychrtlejsi|vyzablejsi|kostnatejsi', { fat: -1, muscle: -0.8, belly: -0.3 }],
-  ['stihl|tenk|slank|utl', 'stihlejsi|tensi|slankejsi|utlejsi', { fat: -0.5, belly: -0.5, hips: -0.1 }],
-  ['svalnat|namakan|vypracovan', 'svalnatejsi|namakanejsi|vypracovanejsi', { muscle: 0.8, shoulders: 0.35, chest: 0.3, belly: -0.2 }],
-  ['atletick|sportovn', 'atletictejsi|sportovnejsi', { muscle: 0.4, fat: -0.2, shoulders: 0.2, belly: -0.4, legs: 0.15 }],
-  ['slab|chabl', 'slabsi|chablejsi', { muscle: -0.7, shoulders: -0.2 }],
-  ['zavalit', 'zavalitejsi', { height: -0.45, fat: 0.6, belly: 0.4, shoulders: 0.3, chest: 0.3, legs: -0.4 }],
-  ['podsadit', 'podsaditejsi', { height: -0.4, muscle: 0.5, fat: 0.25, shoulders: 0.5, chest: 0.5, legs: -0.4 }],
-  ['statn|robustn|mohutn|rozlozit', 'statnejsi|robustnejsi|mohutnejsi|rozlozitejsi', { height: 0.35, muscle: 0.5, fat: 0.25, shoulders: 0.5, chest: 0.5 }],
-  ['urostl', 'urostlejsi', { height: 0.5, muscle: 0.4, shoulders: 0.4, legs: 0.2 }],
-  ['vytahl|cahoun', 'vytahlejsi', { height: 0.8, fat: -0.6, legs: 0.4, arms: 0.2 }],
-  ['ramenat|plecit', 'ramenatejsi|plecitejsi', { shoulders: 0.8 }],
-  ['bricha?t', 'brichatejsi', { belly: 0.9 }],
-  ['bokat', 'bokatejsi', { hips: 0.8 }],
-  ['dlouhonoh', 'dlouhonohejsi', { legs: 0.8 }],
-  ['kratkonoh', 'kratkonohejsi', { legs: -0.8 }],
-  ['dlouhoruk', 'dlouhorukejsi', { arms: 0.8 }],
-  ['hlavat', 'hlavatejsi', { head: 0.8 }],
-  ['sirok', 'sirsi', { shoulders: 0.5, hips: 0.3, chest: 0.4 }],
-  ['uzk', 'uzsi', { shoulders: -0.5, hips: -0.4, chest: -0.3 }],
-  ['dlouh', 'delsi', { height: 0.5, legs: 0.4 }],
-].map(([stem, comparative, change]) => ({
-  base: new RegExp(`^(${stem})${END}$`), comparative: new RegExp(`^(${comparative})(ho|mu|m|ch|mi|ma|iho|imu)?$`), change,
-}));
-
-// „dlouhé nohy“, „velké břicho“: podstatné jméno určí parametr, přídavné jméno směr.
-const PARTS = [
-  [/^(noh|noz)/, 'legs'], [/^(ruk|ruc|paz)/, 'arms'], [/^(ramen|plec)/, 'shoulders'], [/^(brich|bris|pas(u|em)?$|pupek)/, 'belly'],
-  [/^(bok|zadek|zadk|panev|panv)/, 'hips'], [/^hlav/, 'head'], [/^(hrud|prs)/, 'chest'], [/^sval/, 'muscle'],
+const V = 0.7;
+const limb = (key) => [
+  ['dlouh|velk|nekonecn|obrovsk|lopat', 'delsi|vetsi', { [key]: V }], ['kratk|kratick|mal|kratouck', 'kratsi|mensi', { [key]: -V }],
+  ['siln|mohutn|vypracovan|svalnat|pevn|osvalen|slachovit|vyrysovan|namakan', '', { muscle: V }], ['slab|ochabl|chab', '', { muscle: -V }],
+  ['tlust|baculat|kypr|buclat|spekat|sirok|sloni|oplacan|pln', 'tlustsi|sirsi', { fat: V }], ['tenk|huben|stihl|utl|uzk|parat|hulkov|kostnat|vychrtl', 'tensi|tenci|uzsi', { fat: -V }],
 ];
-const BIG = /^(velk|vetsi|sirok|sirsi|dlouh|delsi|mohutn|siln|tlust|objemn|obrovsk|vypracovan|kulat)/;
-const SMALL = /^(mal|mensi|uzk|uzsi|kratk|kratsi|tenk|tensi|stihl|huben|ploch|plossi|slab|drobn)/;
 
-const AMOUNTS = [[/^(trochu|mirne|lehce|trosku|malinko)$/, 0.5], [/^(dost|celkem|docela)$/, 1.15], [/^(velmi|velice|hodne|moc|mnohem)$/, 1.45], [/^(extremne|maximalne|uplne|strasne)$/, 3]];
-const FILLER = /^(je|bude|byt|bud|at|ma|mit|udelej|postav\w*|tel\w*|s|se|z|na|jako|clovek|jeho|jeji|chci|aby|byl\w?|o|i)$/;
-const NEUTRAL = /^(normaln\w*|prumern\w*|puvodn\w*|obycejn\w*|reset|vychoz\w*)$/;
+export const SHAPE_TOPICS = {
+  // Postava jako celek. Sem patří i člověk sám: „vysoký muž“, „je štíhlá“.
+  body: ['postav(?:a|y|u|ou|e|ami)?|postavick\\w*|tel(?:o|a|e|em|u)|telesn\\w*|teles\\w*|figur\\w*|vzrust\\w*|vzhled\\w*|zjev\\w*|konstituc\\w*|stavb\\w*|muz(?:e|i|em|ovi|u|u?m)?|zen(?:a|y|u|ou|e|o|am|ach|ami|stin\\w*)|chlap(?:a|i|em|ovi|ik\\w*)?|clovek\\w*|clovic\\w*|osob\\w*|tvor\\w*|hrdin\\w*|dam(?:a|y|u|ou|e)|pan(?:a|i|em|ovi)?|tip(?:ek|ka)|chlapik\\w*|bytost\\w*|jedin(?:ec|ce|cem|ci)|samec|samice|fesak\\w*', [
+    ['mal|malick|malink|malilink|mrnav|titern|miniaturn|mensin', 'mensi', { height: -0.6 }],
+    ['drobn|drobounk|drobouck|subtiln|krehk|gracil|gracilni|utlouck', '', { height: -0.6, fat: -0.3, shoulders: -0.3 }],
+    ['nizk|nizouck|kratk|prck|zakrsl|prtav', 'nizsi|kratsi', { height: -0.7 }],
+    ['velk|velik', 'vetsi', { height: 0.6 }],
+    ['vysok|vysokansk|vzrostl', 'vyssi', { height: 0.7 }],
+    ['obrovsk|obrovit|gigantick|kolosaln|obrisk|monstrozn|ohromn|obri', '', { height: 1, muscle: 0.4, shoulders: 0.4, chest: 0.3 }],
+    ['tlust|tucn|telnat|vypasen|tlustouck|spekat|korpulentn|obtloustl|vykrmen|sadelnat|bachrat|objemn', 'tlustsi', { fat: 0.75, belly: 0.4 }],
+    ['obezn|otyl|presobezn', '', { fat: 1, belly: 0.8 }],
+    ['baculat|boubelat|oplacan|kulat|kypr|zaoblen|macat|buclat|prikulat|kulatouck', '', { fat: 0.45, belly: 0.15, hips: 0.3 }],
+    ['plnostihl', '', { fat: 0.25, hips: 0.3, chest: 0.2 }],
+    ['siln|silack|krepk|bytel|pevn|tuh', '', { muscle: 0.6, shoulders: 0.2 }],
+    ['tezk|tezkopadn|hmotn', 'tezsi', { fat: 0.5, muscle: 0.2 }],
+    ['lehk|lehouck|vzdusn', 'lehci', { fat: -0.5, muscle: -0.2 }],
+    ['huben|asketick|hubenouck|pohubl|vyhubl|zhubl', '', { fat: -0.7, muscle: -0.3, belly: -0.2 }],
+    ['vychrtl|vyzabl|kostnat|vychudl|podvyziven|anorektick|vyhladovel|zubozen|vycouhl|vysusen|seschl', '', { fat: -1, muscle: -0.8, belly: -0.3 }],
+    ['stihl|stihlouck|tenk|slank|utl|elegantn|ladn|prout(?:en)?|stepil|soumern', 'tensi|tenci', { fat: -0.5, belly: -0.5, hips: -0.1 }],
+    ['slachovit|slachat|vyzil|zilnat|houzevnat', '', { fat: -0.6, muscle: 0.3, belly: -0.4 }],
+    ['svalnat|namakan|vypracovan|osvalen|muskulozn|nabusen|napumpovan|vyrysovan|nabouchan|nadupan|kulturistick|vymakan', '', { muscle: 0.8, shoulders: 0.35, chest: 0.3, belly: -0.2 }],
+    ['atletick|sportovn|vysportovan|trenovan|mrstn|zdatn|gymnastick|pruzn|hbit|cil', '', { muscle: 0.4, fat: -0.2, shoulders: 0.2, belly: -0.4, legs: 0.15 }],
+    ['slab|chabl|slabouck|ochabl|netrenovan|neduziv|slabosk', '', { muscle: -0.7, shoulders: -0.2 }],
+    ['zavalit|sudovit|soudkovit', '', { height: -0.45, fat: 0.6, belly: 0.4, shoulders: 0.3, chest: 0.3, legs: -0.4 }],
+    ['podsadit|rozpleskl|hranat|ctverhrann|skrcen|pokrcen', '', { height: -0.4, muscle: 0.5, fat: 0.25, shoulders: 0.5, chest: 0.5, legs: -0.4 }],
+    ['statn|robustn|mohutn|rozlozit|masivn|mocn|hrmotn|hromotluck|medvedi|impozantn', '', { height: 0.35, muscle: 0.5, fat: 0.25, shoulders: 0.5, chest: 0.5 }],
+    ['urostl', '', { height: 0.5, muscle: 0.4, shoulders: 0.4, legs: 0.2 }],
+    ['vytahl|cahounsk|dlouhansk|protahl', '', { height: 0.8, fat: -0.6, legs: 0.4, arms: 0.2 }],
+    ['ramenat|plecit', '', { shoulders: 0.8 }],
+    ['bricha?t|pupkat|panderat|tlustobrich', '', { belly: 0.9 }],
+    ['bokat|zadkat|prdelat|zadnat', '', { hips: 0.8 }],
+    ['prsat|prsnat|hrudnat|poprsnat', '', { chest: 0.8 }],
+    ['nohat|dlouhonoh', '', { legs: V }],
+    ['hlavat', '', { head: 0.8 }],
+    ['sirok', 'sirsi', { shoulders: 0.5, hips: 0.3, chest: 0.4 }],
+    ['uzk|uzouck', 'uzsi', { shoulders: -0.5, hips: -0.4, chest: -0.3 }],
+    ['dlouh', 'delsi', { height: 0.5, legs: 0.4 }],
+    ['zensk|zenstejsi|smysln|svudn|krivk', '', { hips: 0.5, chest: 0.4, belly: -0.4 }],
+    ['muzn|chlapsk|muzsk', '', { shoulders: 0.45, muscle: 0.3, chest: 0.2 }],
+  ]],
+  legs: ['noh(?:y|a|u|ou|ama|ami|am|ach)|noz(?:e|ky|icky|kama|kami|icka)|nohou|stehn(?:a|y|o|em)|stehen|lytk(?:a|y|o)|lytek|koncetin\\w*|dolni\\w* koncetin\\w*', limb('legs')],
+  arms: ['ruk(?:a|y|u|ou|ama|am|ach)|ruce|rukou|ruc(?:icky|kami|e)|paz(?:e|i|emi|ich|ema|im)|pazour\\w*', limb('arms')],
+  shoulders: ['ramen(?:a|o|y|em|ech|ama|um|ou)?|rameny|plec(?:e|i|emi|ich|ema)|zad(?:a|y|ama|ech)', [
+    ['sirok|velk|mohutn|siln|hranat|statn|svalnat|ohromn|obrovsk|vypracovan|pevn|medvedi', 'sirsi|vetsi', { shoulders: V }], ['uzk|mal|svesen|drobn|slab|spadl|huben|stihl|poklesl|jemn', 'uzsi|mensi', { shoulders: -V }],
+  ]],
+  belly: ['brich(?:o|a|em|u)|brich|brisk\\w*|bris(?:e|ni\\w*)|pas(?:u|em|e)?|pupek|pupk\\w*|pandero|panderem|panderk\\w*|panderek|teric\\w*|bachor\\w*|mozol\\w*|pneumatik\\w*', [
+    ['velk|tlust|kulat|pivn|vypoukl|vystoupl|objemn|mohutn|sirok|povisl|previsl|vypasen|obrovsk|poradn|siln|tucn|visic|vydut|mekk|tezk', 'vetsi|tlustsi|sirsi', { belly: V }],
+    ['ploch|mal|pevn|vypracovan|uzk|stihl|huben|vosi|tenk|vyrysovan|svalnat|propadl|vtazen|utl|hubenouck', 'plossi|mensi|uzsi|tensi|tenci', { belly: -V }],
+  ]],
+  hips: ['bok(?:y|u|em|ama|ech|um)?|zad(?:ek|ku|kem|nice|nici)|zadecek|prdel\\w*|panev|panv\\w*|hyzd\\w*|pozadi\\w*', [
+    ['sirok|velk|kulat|plodn|mohutn|pln|kypr|obl|zaoblen|siln|vyrazn|tlust|bujn|obrovsk|pevn|vystoupl|zensk', 'sirsi|vetsi|tlustsi', { hips: V }], ['uzk|mal|ploch|stihl|huben|drobn|utl|chlapeck|tenk', 'uzsi|mensi|plossi', { hips: -V }],
+  ]],
+  chest: ['hrud(?:nik\\w*|i|e|ni\\w*)?|hrudnick\\w*|prs(?:a|ou|ama|y|u|ech)|prsnat\\w* svaly|nadr\\w*|nader|poprs\\w*|vnad\\w*|dekolt\\w*|koz(?:y|icky|ama)|trup\\w*', [
+    ['mohutn|velk|sirok|siln|objemn|pln|bujn|kypr|vypracovan|klenut|vyklenut|vyrazn|vypnut|svalnat|obrovsk|bohat|sudovit|statn|pevn|medvedi', 'vetsi|sirsi', { chest: V }],
+    ['uzk|mal|ploch|drobn|propadl|vpadl|slab|huben|zadn', 'uzsi|mensi|plossi', { chest: -V }],
+  ]],
+  muscle: ['sval(?:y|u|ech|ama|stvo\\w*|ovin\\w*)?|svalnatost|muskl\\w*|muskulatur\\w*|biceps\\w*|triceps\\w*', [
+    ['velk|mohutn|vyrazn|vyrysovan|siln|objemn|pevn|vypracovan|obrovsk|poradn|ocelov|bohat|tvrd|zelezn', 'vetsi', { muscle: V }], ['slab|mal|ochabl|zadn|chab|povol', 'mensi', { muscle: -V }],
+  ]],
+};
+export const BODY_KEYS = PARAMS.map(([k]) => k);
 
-const bareWord = (word) => word.replace(/^nej/, '');
-const findWord = (word) => WORDS.find((w) => w.base.test(bareWord(word)) || w.comparative.test(bareWord(word)));
-
-// Vrátí [{ who, reset, set: {param: hodnota}, add: {param: posun} }] v pořadí, jak se mají použít.
-export function parseShape(input) {
-  const clauses = input.replace(/mu[žz]\S*\s+a\s+[žz]en\S*/gi, 'oba').split(/[,;.!?\n]+|\s(?:a|ale|s|se|pak)(?=\s)/i).map((s) => s.trim().replace(/^(a|ale|s|se|pak)\s+/i, '')).filter(Boolean);
-  const orders = [];
-  const unknown = [];
-  let who = null; // bez oslovení rozhodne panel
-  let lastDirection = null; // „dlouhé nohy a ruce“
-  for (const clause of clauses) {
-    const words = clause.split(/\s+/).map((raw) => ({ raw, word: normalize(raw).replace(/[^a-z]/g, '') })).filter((w) => w.word);
-    let amount = 1;
-    let sign = 1;
-    let relative = false;
-    let part = null;
-    const adjectives = [];
-    let reset = false;
-    for (const { raw, word } of words) {
-      if (/^(muz|zen|oba$|obe$|obema$|vsichni)/.test(word)) {
-        who = word.startsWith('muz') ? 'male' : word.startsWith('zen') ? 'female' : 'all';
-        // „vysoká a hubená žena“: oslovení na konci platí i pro přídavná jména před ním.
-        if (adjectives.length) for (const o of orders) o.who ??= who;
-      }
-      else if (NEUTRAL.test(word)) reset = true;
-      else if (word === 'mene' || word === 'min') { sign = -1; relative = true; }
-      else if (word === 'vic' || word === 'vice') relative = true;
-      else if (AMOUNTS.some(([re]) => re.test(word))) amount = AMOUNTS.find(([re]) => re.test(word))[1];
-      else if (!findWord(word) && PARTS.some(([re]) => re.test(word))) part = PARTS.find(([re]) => re.test(word))[1];
-      else if (!FILLER.test(word)) adjectives.push({ raw, word });
-    }
-
-    const order = { who, reset, set: {}, add: {} };
-    if (part) {
-      const found = adjectives.filter(({ word }) => BIG.test(bareWord(word)) || SMALL.test(bareWord(word)));
-      for (const a of adjectives) if (!found.includes(a)) unknown.push(a.raw);
-      const word = found[0]?.word;
-      // Jednotlivé končetiny mají jen délku, „silné paže“ proto znamenají víc svalů a „tenké nohy“ méně tuku.
-      if ((part === 'legs' || part === 'arms') && word) {
-        if (/^(siln|slab|vypracovan|mohutn)/.test(bareWord(word))) part = 'muscle';
-        else if (/^(tlust|tenk|tensi|huben|stihl)/.test(bareWord(word))) part = 'fat';
-      }
-      const direction = word
-        ? { value: BIG.test(bareWord(word)) ? 1 : -1, most: word.startsWith('nej'), comparative: /s[sc]?i(ho|mu|m|ch|mi|ma)?$/.test(word) }
-        : lastDirection;
-      if (reset) order.set[part] = 0;
-      else if (direction) {
-        lastDirection = direction;
-        if (direction.most) order.set[part] = direction.value;
-        else if (direction.comparative || relative) order.add[part] = direction.value * sign * STEP * amount;
-        else order.set[part] = direction.value * 0.7 * amount;
-      } else if (!adjectives.length) unknown.push(clause);
-      order.reset = false;
-    } else {
-      for (const { raw, word } of adjectives) {
-        const most = word.startsWith('nej');
-        const bare = bareWord(word);
-        const rule = findWord(word);
-        if (!rule) { unknown.push(raw); continue; }
-        const comparative = !rule.base.test(bare);
-        const peak = Math.max(...Object.values(rule.change).map(Math.abs));
-        for (const [k, v] of Object.entries(rule.change)) {
-          if (most) order.set[k] = v / peak;
-          else if (comparative || relative) order.add[k] = (order.add[k] ?? 0) + (v / peak) * sign * STEP * amount;
-          else order.set[k] = v * amount;
-        }
-      }
-    }
-    if (order.reset || Object.keys(order.set).length || Object.keys(order.add).length) orders.push(order);
-  }
-  return { orders, unknown };
-}
-
-export const keepFace = (params) => Object.fromEntries(Object.entries(params).filter(([k]) => FACE_KEYS.includes(k)));
-
-const limit = (v) => Math.min(1, Math.max(-1, v));
-// reset vrátí tělo, rysy obličeje nechá být.
-export function applyOrder(params, { reset, set, add }) {
-  const out = reset ? keepFace(params) : { ...params };
-  for (const [k, v] of Object.entries(set)) out[k] = limit(v);
-  for (const [k, v] of Object.entries(add)) out[k] = limit((out[k] ?? 0) + v);
-  return out;
-}
+// Nabídka v panelu. Slova se shodují s podstatným jménem v rodě, aby z nich šla složit věta.
+// more = další tvary, které umí použít popis postavy, ale v panelu by zabíraly místo.
+export const SHAPE_MENU = [
+  { title: 'Postava', noun: 'postava', words: ['průměrná', 'malá', 'vysoká', 'obrovská', 'hubená', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní', 'vychrtlá'],
+    more: ['drobná', 'nízká', 'velká', 'silná', 'těžká', 'lehká', 'slabá', 'urostlá', 'šlachovitá', 'plnoštíhlá', 'vytáhlá', 'ramenatá', 'břichatá', 'bokatá', 'prsatá', 'hlavatá', 'široká', 'úzká', 'dlouhá'] },
+  { title: 'Části těla', words: ['dlouhé nohy', 'krátké nohy', 'dlouhé ruce', 'krátké ruce', 'široká ramena', 'úzká ramena', 'velké břicho', 'ploché břicho', 'široké boky', 'úzké boky', 'mohutný hrudník', 'úzký hrudník', 'velká hlava', 'malá hlava'],
+    more: ['velké svaly', 'slabé svaly'] },
+];

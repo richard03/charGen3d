@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Brain } from '../src/brain/brain.js';
 import { parseCommand } from '../src/brain/commands.js';
-import { BodyShape } from '../src/shape/shape.js';
-import { applyOrder, parseShape } from '../src/shape/adjectives.js';
-import { parseGroom } from '../src/hair/words.js';
-import { parseFace } from '../src/face/words.js';
+import { BodyShape, PARAMS } from '../src/shape/shape.js';
+import { SHAPE_MENU } from '../src/shape/adjectives.js';
 import { FACE, FACE_KEYS } from '../src/face/face.js';
-import { COLOR_MENU, parseColors } from '../src/color/colors.js';
-import { GROOM_MENU, TRAIT_NOUN, emptyGroom, groomFor } from '../src/hair/styles.js';
+import { COLOR_MENU } from '../src/color/colors.js';
+import { GROOM_MENU, groomFor } from '../src/hair/styles.js';
+import { describe, difference, hasTag, newCharacter, readDescription, toggleTag } from '../src/character/describe.js';
+import { GROOM_ROWS } from '../src/character/numbers.js';
 
 globalThis.document ??= { querySelector: () => null };
 const { Rig } = await import('../src/rig.js');
@@ -50,128 +50,88 @@ check('úklon vpravo', [['all', 'sideBend', 1, -1]]);
 check('běž doleva, stůj', [['all', 'turn', 90, 0], ['all', 'walk', null, 1], ['all', 'stop', null, 0]]);
 assert.deepEqual(parseCommand('blabla').unknown, ['blabla']);
 
-const shape = (text, expected) => {
-  const { orders, unknown } = parseShape(text);
-  assert.deepEqual(unknown, [], text);
-  const out = {};
-  for (const o of orders) out[o.who ?? '-'] = applyOrder(out[o.who ?? '-'] ?? {}, o);
-  assert.deepEqual(out, expected, text);
+// Popis postavy. Slova znamenají konkrétní hodnoty, nikdy posun od současné.
+const read = (text) => {
+  const [{ character, unknown, unseen, guessed }, ...others] = readDescription(text);
+  assert.deepEqual([unknown, unseen, guessed, others], [[], [], [], []], text);
+  return character;
 };
-shape('menší', { '-': { height: -0.35 } });
-shape('méně svalnatý', { '-': Object.fromEntries(Object.entries({ muscle: 0.8, shoulders: 0.35, chest: 0.3, belly: -0.2 }).map(([k, v]) => [k, (v / 0.8) * -0.35])) });
-shape('silné paže', { '-': { muscle: 0.7 } });
-shape('dlouhé nohy a ruce', { '-': { legs: 0.7, arms: 0.7 } });
-shape('vysoká a štíhlá žena', { female: { height: 0.7, fat: -0.5, belly: -0.5, hips: -0.1 } });
-shape('malý muž s velkým břichem, žena větší', { male: { height: -0.6, belly: 0.7 }, female: { height: 0.35 } });
-shape('obézní', { '-': { fat: 1, belly: 0.8 } });
-shape('muž a žena nejmenší', { all: { height: -1 } });
-assert.deepEqual(parseShape('modrý').unknown, ['modrý']);
-
-// Obličej
-const face = (text, expected) => {
-  const { orders, unknown } = parseFace(text);
-  assert.deepEqual(unknown, [], text);
-  const out = {};
-  for (const o of orders) out[o.who ?? '-'] = applyOrder(out[o.who ?? '-'] ?? {}, o);
-  assert.partialDeepStrictEqual(out, expected, text);
-};
-face('velké oči a uši', { '-': { eyeSize: 0.8, earSize: 0.9 } });
-face('široký, dlouhý nos', { '-': { noseWidth: 0.9, noseLength: 0.9 } });
-face('nos velký a široký, malé uši', { '-': { noseSize: 0.8, noseWidth: 0.9, earSize: -0.9 } });
-face('muž orlí nos a výrazná brada, žena plné rty', { male: { noseHump: 0.9, chinForward: 0.7 }, female: { lips: 0.9 } });
-face('oči blízko u sebe', { '-': { eyeSpacing: -0.9 } });
-face('velký nos má muž', { male: { noseSize: 0.8 } });
-face('menší nos', { '-': { noseLength: -0.35 } });
-face('orlí nos, normální nos', { '-': { noseHump: 0, noseTip: 0 } });
-face('tvar nosu špičatý', { '-': { noseBulb: -1 } });
-face('kulatý', { '-': { headWidth: 0.6 } });
-const eyeColor = (text) => parseFace(text).orders.filter((o) => o.color?.part === 'eyes').map((o) => [o.who, o.color.change('#808080')]);
-assert.deepEqual(eyeColor('muž velké zelené oči, žena hnědooká'), [['male', '#5c7548'], ['female', '#5d3a1d']]);
-assert.deepEqual(eyeColor('oči modré a velké, malý nos'), [[null, '#56809f']]);
-assert.notDeepEqual(eyeColor('tmavě modré oči'), eyeColor('modré oči'));
-face('velké zelené oči', { '-': { eyeSize: 0.8 } });
-assert.deepEqual(eyeColor('tmavější oči'), eyeColor('tmavší oči'));
-assert.equal(parseFace('plné červené rty').orders.at(-1).color.change(''), '#a81c22');
-assert.deepEqual(parseFace('modrý nos').unknown, ['modrý']);
-assert.deepEqual(parseFace('hranaté uši').unknown, ['hranaté']);
-for (const { title, words, params } of FACE) for (const word of words) {
-  const { orders, unknown } = parseFace(word);
-  assert.ok(orders.length && !unknown.length, word);
-  // Nabízené slovo musí hýbat něčím ze své části.
-  assert.ok(orders.some((o) => params.some(([k]) => o.set[k] || o.add[k])) || title === 'Tvar hlavy', word);
-}
+const shape = (text, expected) => assert.deepEqual(read(text).shape, expected, text);
+shape('menší', { height: -0.3 });
+shape('silné paže', { muscle: 0.7 });
+shape('dlouhé nohy a ruce', { legs: 0.7, arms: 0.7 });
+shape('vysoká a štíhlá', { height: 0.7, fat: -0.5, belly: -0.5, hips: -0.1 });
+shape('trochu malá postava s velkým břichem', { height: -0.3, belly: 0.7 });
+shape('nejmenší', { height: -1 });
+shape('velké oči a uši', { eyeSize: 0.8, eyeOpen: 0.25, earSize: 0.9 });
+shape('oči blízko u sebe', { eyeSpacing: -0.9 });
+shape('muž 190 cm', { height: 0.77 });
+shape('není tlustý a nemá velký nos', {});
 assert.equal(FACE_KEYS.length, new Set(FACE_KEYS).size);
-assert.deepEqual(applyOrder({ height: 1, noseHump: 1 }, { reset: true, set: {}, add: {} }), { noseHump: 1 });
+const groom = (text, expected) => assert.partialDeepStrictEqual(read(text).groom, expected, text);
+groom('cop, delší vlasy', { hair: { tie: 'braid', length: 0.65 } });
+groom('husté srostlé obočí', { brow: { join: 1, density: 0.85 } });
+groom('knír a kozí bradka', { beard: { mustache: 0.35, chin: 0.4, jaw: 0 } });
+groom('řídítka a plnovous', { beard: { jaw: 0.34, tip: 'curled' } });
+groom('zrzavé vlasy a černé vousy', { color: '#87451f' }); // společnou barvu určí vlasy
+assert.equal(groomFor('female', read('plnovous').groom).beard.chin, 0);
 
-// Účes a vousy: u každé věty stačí zkontrolovat vlastnosti, o které v ní jde.
-const groom = (text, expected) => {
-  const { orders, unknown } = parseGroom(text);
-  assert.deepEqual(unknown, [], text);
-  const out = {};
-  for (const o of orders) out[o.who ?? '-'] = o.change(out[o.who ?? '-'] ?? emptyGroom());
-  for (const [who, { hair = {}, beard = {}, ...rest }] of Object.entries(expected)) {
-    assert.ok(out[who], `${text}: ${who}`);
-    assert.partialDeepStrictEqual(out[who], { hair, beard, ...rest }, text);
+// Volný text → ustálený popis.
+const described = (text, expected) => assert.equal(describe(read(text)), expected, text);
+for (const ordinary of ['', 'obyčejný člověk', 'průměrná postava, tělová kůže, přirozené rty, hnědé oči, krátké hnědé vlasy']) described(ordinary, '');
+described('zavalitá, dlouhé nohy, orlí nos a velké uši, dlouhý zrzavý cop', 'Zavalitá postava, dlouhé nohy. Orlí nos, velké uši. Cop, dlouhé vlasy. Rezavé vlasy.');
+described('štíhlá modrooká blond žena, mikádo, šířka nosu -20', 'Štíhlá postava. Šířka nosu −20. Mikádo. Modré oči, blond vlasy.');
+described('kůže #123456, holá hlava, plnovous a řídítka', 'Holá hlava, plnovous, řídítka. Kůže #123456.');
+described('nos velký a široký, malé uši', 'Velký široký nos, malé uši.');
+described('velká kulatá hlava', 'Velká hlava. Kulatý obličej.');
+described('oči a vlasy černé, rty červené', 'Černé oči, černé vlasy, červené rty.');
+described('Vlasy má krátké, zrzavé a rozcuchané, nos dlouhý, rovný, oči šedé.', 'Dlouhý rovný nos. Rozcuchané vlasy. Šedé oči, rezavé vlasy.');
+described('oci modre vlasy blond nos maly', 'Malý nos. Modré oči, blond vlasy.');
+described('hubený jako lunt, oči černé jako uhel, dlouhý nos jako skoba, uši jako slon', 'Vychrtlá postava. Orlí dlouhý nos, velké uši. Černé oči.');
+described('Není moc vysoký, nemá vousy ani vlasy.', 'Trochu nízká postava. Holá hlava.');
+described('dlouhá bílá brada', 'Dlouhé vousy. Bílé vlasy.');
+described('vlasy sahající do pasu, zapletené do copu, barva kaštanová', 'Cop, vlasy po pas. Kaštanové vlasy.');
+described('zelený ork', 'Velmi svalnatá postava. Drsný obličej, plochý nos, široká čelist, špičaté uši. Holá hlava. Zelená kůže.');
+described('Krásná černovlasá žena s modrýma očima jako nebe, tmavou pletí a smyslnými rty.', 'Trochu jemný obličej, plné rty, trochu výrazné lícní kosti. Tmavá kůže, modré oči, černé vlasy.');
+described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Statná nízká postava. Plochý nos, býčí krk. Strniště, husté vousy. Černé vlasy.');
+
+// Co popis nepobral, to ohlásí a k ničemu jinému nepřiřadí.
+const rest = (text) => { const [{ character, unknown, unseen, guessed }] = readDescription(text); return [describe(character), unknown, unseen, guessed.map(([typed]) => typed)]; };
+assert.deepEqual(rest('kostkovaný nos'), ['', ['kostkovaný'], [], []]);
+assert.deepEqual(rest('modré'), ['', ['modré (čeho?)'], [], []]);
+assert.deepEqual(rest('hranaté uši'), ['', [], ['hranaté uši'], []]);
+assert.deepEqual(rest('vysoký, nosí černý plášť a velký meč, jizva'), ['Vysoká postava.', [], ['černý plášť', 'velký meč', 'jizva'], []]);
+assert.deepEqual(rest('kudrnté vlasy'), ['Kudrnaté vlasy.', [], [], ['kudrnté']]);
+assert.deepEqual(readDescription('Muž: vysoký. Žena: malá, kostkovaný nos').map((p) => [p.who, p.character.shape, p.unknown]), [['male', { height: 0.7 }, []], ['female', { height: -0.6 }, ['kostkovaný']]]);
+
+// Každá značka jde zapnout, popis ji zná a druhé kliknutí ji zruší.
+const TAGS = [
+  ...SHAPE_MENU.flatMap(({ noun, words }) => words.map((w) => (noun ? `${w} ${noun}` : w))), ...FACE.flatMap(({ words }) => words),
+  ...GROOM_MENU.flatMap(({ noun, shapes: kinds, traits, details = [] }) => [...kinds, ...details, ...traits.map((w) => `${w} ${noun}`)]),
+  ...COLOR_MENU.flatMap(({ noun, words }) => words.map((w) => `${w} ${noun}`)),
+];
+assert.equal(TAGS.length, new Set(TAGS).size);
+for (const tag of TAGS) {
+  const base = toggleTag(newCharacter(), tag);
+  assert.ok(hasTag(base, tag), tag);
+  assert.deepEqual(difference(read(describe(base)), base), [], tag);
+  if (difference(base, newCharacter()).length) assert.ok(!hasTag(toggleTag(base, tag), tag), `${tag} vypnout`);
+}
+// Náhodné postavy ze značek i posuvníků: popis se musí přečíst zpátky na tutéž postavu.
+let seed = 1;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const choose = (list) => list[Math.floor(random() * list.length)];
+for (let i = 0; i < 1000; i++) {
+  let c = newCharacter();
+  for (let k = random() * 10; k > 0; k--) {
+    const kind = random();
+    const value = Math.round(random() * 100) / 100;
+    if (kind < 0.75) c = toggleTag(c, choose(TAGS));
+    else if (kind < 0.87) c = { ...c, shape: { ...c.shape, [choose([...PARAMS, ...FACE.flatMap((f) => f.params)])[0]]: value } };
+    else c = { ...c, groom: choose(Object.values(GROOM_ROWS).flat())[3](c.groom, value) };
   }
-};
-groom('dlouhé rovné blond vlasy', { '-': { hair: { length: 0.8, curl: 0, sides: 1 }, color: '#bf9c68' } });
-groom('vlasy a vousy černé', { '-': { color: '#120f0e', beard: { join: true } } });
-groom('krátké vlasy a plnovous, rezavé', { '-': { color: '#87451f', hair: { length: 0.28 }, beard: { chin: 0.42 } } });
-for (const { key, shapes: kinds, traits } of GROOM_MENU) for (const word of [...kinds, ...traits.map(([t]) => `${t} ${TRAIT_NOUN[key]}`)]) {
-  const { orders, unknown } = parseGroom(word);
-  assert.deepEqual(unknown, [], word);
-  assert.equal(orders.length, 1, word);
-  const before = emptyGroom();
-  const after = orders[0].change(before);
-  // Slovo mění jen svou část: obočí nesmí přidat vlasy a naopak.
-  for (const other of ['hair', 'beard', 'brow']) if (other !== key) assert.deepEqual(after[other], before[other], `${word}: ${other}`);
+  assert.deepEqual(difference(read(describe(c)), c), [], describe(c));
 }
-// Přídavné jméno mění míru, tvar zůstane.
-groom('cop, delší vlasy', { '-': { hair: { tie: 'braid', length: 0.89 } } });
-groom('plnovous, dlouhé vousy', { '-': { beard: { join: true, chin: 0.8 } } });
-groom('rovné vlasy s ofinou', { '-': { hair: { fringe: 0.85, curl: 0 } } });
-groom('plnovous a řídítka', { '-': { beard: { jaw: 0.34, tip: 'curled' } } });
-groom('husté srostlé obočí', { '-': { brow: { join: 1, density: 0.85 } } });
-groom('obočí tenčí', { '-': { brow: { density: 0.6 } } });
-assert.equal(parseGroom('šedivé vousy').orders[0].beard, true);
-assert.equal(parseGroom('vlasy a vousy černé').orders.at(-1).beard, false);
-assert.equal(groomFor('female', parseGroom('plnovous').orders[0].change(emptyGroom())).beard.chin, 0);
-groom('muž plešatý s dlouhým šedivým plnovousem, žena dlouhý zrzavý cop', {
-  male: { hair: { crown: 'balding' }, beard: { chin: 0.8 }, color: '#8d8a86' }, female: { hair: { tie: 'braid', length: 0.8 }, beard: { chin: 0 } },
-});
-groom('knír a kozí bradka', { '-': { beard: { mustache: 0.35, chin: 0.4, jaw: 0 } } });
-groom('nakroucený knír', { '-': { beard: { tip: 'curled' } } });
-groom('vysoký culík', { '-': { hair: { tie: 'ponytail' } } });
-groom('dlouhé vlasy s pěšinkou vpravo', { '-': { hair: { part: 'right', length: 0.8 } } });
-groom('plnovous, bez vousů', { '-': { beard: { chin: 0, mustache: 0 } } });
-groom('na ježka', { '-': { hair: { length: 0.13 } } });
-groom('modré číro', { '-': { hair: { crown: 'mohawk' }, color: '#2456a8' } });
-assert.deepEqual(parseGroom('hnusný').unknown, ['hnusný']);
-
-// Barvy: kdo, která část a jaká barva.
-const colored = (text, expected, unknown = []) => {
-  const parsed = parseColors(text);
-  assert.deepEqual(parsed.unknown, unknown, text);
-  assert.deepEqual(parsed.orders.map((o) => [o.who, o.part, o.change('#808080')]), expected, text);
-};
-for (const { part, noun, words } of COLOR_MENU) for (const word of words) {
-  const { orders, unknown } = parseColors(`${word} ${noun}`);
-  assert.deepEqual([unknown, orders.map((o) => o.part)], [[], [part]], `${word} ${noun}`);
-  assert.match(orders[0].change('#808080') ?? '#000000', /^#[0-9a-f]{6}$/, word);
-  if (part === 'hair' && word !== 'původní') assert.deepEqual(parseGroom(word).unknown, [], word);
-}
-colored('snědá kůže a zelené oči', [[null, 'skin', '#85573a'], [null, 'eyes', '#5c7548']]);
-colored('oči a vlasy černé, rty červené', [[null, 'eyes', '#1e130d'], [null, 'hair', '#120f0e'], [null, 'lips', '#a81c22']]);
-colored('hnědé oči a vlasy', [[null, 'eyes', '#5d3a1d'], [null, 'hair', '#4a3020']]);
-colored('černé vlasy modré oči', [[null, 'hair', '#120f0e'], [null, 'eyes', '#56809f']]);
-colored('muž modré oči, žena zelené', [['male', 'eyes', '#56809f'], ['female', 'eyes', '#5c7548']]);
-colored('opálená modrooká žena', [['female', 'skin', '#a06a45'], ['female', 'eyes', '#56809f']]);
-colored('tmavě modré vlasy, původní rty', [[null, 'hair', '#152f63'], [null, 'lips', null]]);
-colored('trochu tmavší pleť', [[null, 'skin', '#727272']]);
-colored('blond', [[null, 'hair', '#bf9c68']]);
-colored('modré oči má muž', [['male', 'eyes', '#56809f']]);
-colored('modré', [], ['modré (čeho?)']);
-colored('kostkovaná kůže', [], ['kostkovaná']);
 
 const SHAPES = {
   původní: {}, obr: { height: 1, muscle: 1, shoulders: 1, chest: 1, legs: 1, arms: 1 },

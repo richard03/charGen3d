@@ -15,59 +15,28 @@
     <button type="button" data-side="words">Slova</button>
     <button type="button" data-side="detail">Detaily</button>
   </div>
+  <fieldset class="who"><legend>Upravit</legend><div class="seg">
+    <label><input type="radio" name="who" value="male"><span>Muž</span></label>
+    <label><input type="radio" name="who" value="female"><span>Žena</span></label>
+    <label><input type="radio" name="who" value="all" checked><span>Oba</span></label>
+  </div></fieldset>
+  <div class="field">
+    <label for="description">Popis postavy</label>
+    <textarea id="description" rows="9" spellcheck="false" placeholder="Obyčejná postava. Napište, čím je zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem a orlím nosem" aria-describedby="descriptionReply"></textarea>
+    <p class="hint" id="descriptionReply" role="status"></p>
+    <div class="seg"><button type="button" id="descriptionSubmit">Použít popis</button></div>
+  </div>
+  <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
   <div class="seg" role="tablist" aria-label="Co popsat">
     <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
     <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
     <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
     <button type="button" role="tab" id="tabColor" aria-controls="paneColor" aria-selected="false">Barvy</button>
   </div>
-  <fieldset class="who"><legend>Upravit</legend><div class="seg">
-    <label><input type="radio" name="who" value="male"><span>Muž</span></label>
-    <label><input type="radio" name="who" value="female"><span>Žena</span></label>
-    <label><input type="radio" name="who" value="all" checked><span>Oba</span></label>
-  </div></fieldset>
-  <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
-  <div class="pane" id="paneShape" role="tabpanel" aria-labelledby="tabShape">
-    <label class="field">Popis postavy
-      <span class="line"><input id="shapeText" type="text" autocomplete="off" placeholder="Např. malý a zavalitý"><button type="button" id="shapeSubmit">Použít</button></span>
-    </label>
-    <p class="hint" id="shapeReply" role="status"></p>
-    <div class="chips" id="shapeWords">
-      <button type="button" data-word="menší">menší</button>
-      <button type="button" data-word="větší">větší</button>
-      <button type="button" data-word="tlustší">tlustší</button>
-      <button type="button" data-word="hubenější">hubenější</button>
-      <button type="button" data-word="zavalitý">zavalitý</button>
-      <button type="button" data-word="svalnatý">svalnatý</button>
-      <button type="button" data-word="štíhlý">štíhlý</button>
-      <button type="button" data-word="statný">statný</button>
-      <button type="button" data-word="delší nohy">delší nohy</button>
-      <button type="button" data-word="širší ramena">širší ramena</button>
-      <button type="button" data-word="větší břicho">větší břicho</button>
-      <button type="button" data-word="normální">normální</button>
-    </div>
-  </div>
-  <div class="pane" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
-    <label class="field">Popis obličeje
-      <span class="line"><input id="faceText" type="text" autocomplete="off" placeholder="Např. orlí nos a plné rty"><button type="button" id="faceSubmit">Použít</button></span>
-    </label>
-    <p class="hint" id="faceReply" role="status"></p>
-    <div id="faceWords" class="parts"></div>
-  </div>
-  <div class="pane" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
-    <label class="field">Popis vlasů, vousů a obočí
-      <span class="line"><input id="hairText" type="text" autocomplete="off" placeholder="Např. dlouhý cop a plnovous"><button type="button" id="hairSubmit">Použít</button></span>
-    </label>
-    <p class="hint" id="hairReply" role="status"></p>
-    <div id="hairWords" class="parts"></div>
-  </div>
-  <div class="pane" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden>
-    <label class="field">Popis barev
-      <span class="line"><input id="colorText" type="text" autocomplete="off" placeholder="Např. snědá kůže a zelené oči"><button type="button" id="colorSubmit">Použít</button></span>
-    </label>
-    <p class="hint" id="colorReply" role="status"></p>
-    <div id="colorWords" class="parts"></div>
-  </div>
+  <div class="pane parts" id="paneShape" role="tabpanel" aria-labelledby="tabShape"></div>
+  <div class="pane parts" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden></div>
+  <div class="pane parts" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden></div>
+  <div class="pane parts" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden></div>
 </form>
 
 <form id="detail" class="panel" aria-label="Podrobné nastavení" onsubmit="return false">

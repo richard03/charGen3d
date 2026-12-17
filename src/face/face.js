@@ -3,25 +3,29 @@ import * as THREE from 'three';
 const { clamp, lerp, smoothstep: step } = THREE.MathUtils;
 
 // Rysy obličeje po částech: [klíč, popisek, nápověda]. Každý parametr je v rozsahu −1 až 1, 0 = původní model.
-// words jsou slova nabízená v panelu.
+// words jsou slova nabízená v panelu, more další tvary, které umí použít popis postavy.
 export const FACE = [
-  { title: 'Tvar hlavy', words: ['kulatý obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'hubený obličej', 'drsný obličej'], params: [
+  { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
+    more: ['krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
   ] },
-  { title: 'Čelo', words: ['vysoké čelo', 'nízké čelo', 'vyklenuté čelo', 'ustupující čelo', 'výrazné nadočnicové oblouky'], params: [
+  { title: 'Čelo', words: ['vysoké čelo', 'nízké čelo', 'vyklenuté čelo', 'ustupující čelo', 'výrazné nadočnicové oblouky', 'jemné nadočnicové oblouky'],
+    more: ['rovné čelo', 'široké čelo', 'úzké čelo'], params: [
     ['foreheadHeight', 'Výška čela', 'Nízké – vysoké'],
     ['foreheadSlope', 'Klenutí čela', 'Ustupující – vyklenuté'],
     ['brow', 'Nadočnicové oblouky', 'Jemné – výrazné'],
   ] },
-  { title: 'Oči', words: ['větší oči', 'menší oči', 'mandlové oči', 'kulaté oči', 'přivřené oči', 'zapadlé oči', 'oči blízko u sebe', 'oči daleko od sebe'], params: [
+  { title: 'Oči', words: ['velké oči', 'malé oči', 'mandlové oči', 'šikmé oči', 'smutné oči', 'kulaté oči', 'přivřené oči', 'zapadlé oči', 'vypouklé oči', 'oči blízko u sebe', 'oči daleko od sebe'],
+    more: ['vykulené oči'], params: [
     ['eyeSize', 'Velikost očí', 'Malé – velké'],
     ['eyeOpen', 'Otevření', 'Přivřené – vykulené'],
     ['eyeTilt', 'Sklon', 'Svěšené – zešikmené'],
     ['eyeSpacing', 'Rozestup', 'U sebe – od sebe'],
     ['eyeDepth', 'Hloubka', 'Zapadlé – vypouklé'],
   ] },
-  { title: 'Nos', words: ['velký nos', 'malý nos', 'orlí nos', 'pršák', 'široký nos', 'úzký nos', 'bambulatý nos', 'špičatý nos'], params: [
+  { title: 'Nos', words: ['velký nos', 'malý nos', 'dlouhý nos', 'krátký nos', 'široký nos', 'úzký nos', 'orlí nos', 'zdvižený nos', 'bambulatý nos', 'špičatý nos'],
+    more: ['rovný nos', 'prohnutý nos', 'svěšený nos', 'plochý nos', 'výrazný nos'], params: [
     ['noseSize', 'Vystouplost nosu', 'Plochý – výrazný'],
     ['noseLength', 'Délka nosu', 'Krátký – dlouhý'],
     ['noseWidth', 'Šířka nosu', 'Úzký – široký'],
@@ -29,7 +33,8 @@ export const FACE = [
     ['noseTip', 'Sklon špičky', 'Dolů – nahoru'],
     ['noseBulb', 'Špička nosu', 'Ostrá – bambulatá'],
   ] },
-  { title: 'Ústa', words: ['plné rty', 'úzké rty', 'široká ústa', 'malá ústa', 'koutky nahoru', 'koutky dolů'], params: [
+  { title: 'Ústa', words: ['plné rty', 'úzké rty', 'široká ústa', 'malá ústa', 'koutky nahoru', 'koutky dolů'],
+    more: ['široké rty', 'usměvavá ústa'], params: [
     ['mouthWidth', 'Šířka úst', 'Malá – široká'],
     ['lips', 'Plnost rtů', 'Úzké – plné'],
     ['mouthCorners', 'Koutky', 'Dolů – nahoru'],
@@ -38,7 +43,8 @@ export const FACE = [
     ['cheekbones', 'Lícní kosti', 'Ploché – výrazné'],
     ['cheeks', 'Tváře', 'Propadlé – plné'],
   ] },
-  { title: 'Čelist a brada', words: ['široká čelist', 'úzká čelist', 'výrazná brada', 'malá brada', 'špičatá brada', 'hranatá brada', 'ustupující brada'], params: [
+  { title: 'Čelist a brada', words: ['široká čelist', 'úzká čelist', 'výrazná brada', 'malá brada', 'špičatá brada', 'hranatá brada', 'vystouplá brada', 'ustupující brada'],
+    more: ['dlouhá brada', 'krátká brada', 'kulatá brada'], params: [
     ['jawWidth', 'Šířka čelisti', 'Úzká – široká'],
     ['chinLength', 'Délka brady', 'Krátká – dlouhá'],
     ['chinForward', 'Vystouplost brady', 'Ustupující – vystouplá'],
@@ -49,7 +55,7 @@ export const FACE = [
     ['earOut', 'Odstávání', 'Přilehlé – odstávající'],
     ['earPoint', 'Špičatost', 'Kulaté – špičaté', 0],
   ] },
-  { title: 'Krk', words: ['dlouhý krk', 'krátký krk', 'silný krk', 'tenký krk'], params: [
+  { title: 'Krk', words: ['dlouhý krk', 'krátký krk', 'silný krk', 'tenký krk', 'labutí krk', 'býčí krk'], params: [
     ['neckLength', 'Délka krku', 'Krátký – dlouhý'],
     ['neckWidth', 'Šířka krku', 'Tenký – silný'],
   ] },

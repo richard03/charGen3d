@@ -24,6 +24,7 @@ legend { padding: 0 0 5px; color: var(--dim); }
 .tabs > :nth-child(3n + 1) { border-left: 0; }
 .tabs > :nth-child(n + 4) { border-top: 1px solid var(--line); }
 .pane { display: grid; gap: 14px; }
+.pane.parts { gap: 0; }
 [hidden] { display: none !important; }
 .field { display: grid; gap: 5px; color: var(--dim); }
 select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font: inherit; border: 1px solid var(--line); border-radius: 5px; }
@@ -52,7 +53,7 @@ select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font
 .line { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #22262aee; }
 .line:focus-within { border-color: var(--on); }
 .line input { flex: 1; min-width: 0; padding: 11px 14px; background: none; border: 0; outline: 0; color: inherit; font: inherit; font-size: 16px; }
-.line input::placeholder { color: var(--dim); }
+.line input::placeholder, textarea::placeholder { color: var(--dim); }
 .line button { padding: 0 18px; border: 0; background: var(--on); color: #221a14; font: inherit; cursor: pointer; }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .chips button { padding: 4px 10px; background: #22262acc; color: inherit; font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
@@ -60,9 +61,10 @@ select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font
 .chips button:hover { border-color: var(--on); }
 #command button:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 .panel .chips { justify-content: flex-start; }
-.panel .line input { padding: 7px 10px; font-size: 14px; }
-.panel .line button { padding: 0 12px; }
-#shapeReply:empty, #faceReply:empty, #hairReply:empty, #colorReply:empty { display: none; }
+textarea { width: 100%; padding: 8px 10px; resize: vertical; background: #181b1e; color: var(--ink); font: inherit; line-height: 1.5; border: 1px solid var(--line); border-radius: 5px; }
+textarea:focus-visible { outline: 0; border-color: var(--on); }
+#descriptionReply { min-height: 2.8em; }
+.chips button[aria-pressed=true] { background: var(--on); border-color: var(--on); color: #221a14; }
 .parts details { border-top: 1px solid var(--line); }
 .parts details:last-child { border-bottom: 1px solid var(--line); }
 .parts summary { padding: 8px 2px; cursor: pointer; }

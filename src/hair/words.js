@@ -1,217 +1,76 @@
-// Překlad českých slov a slovních spojení na účes, vousy a barvu. Čistá funkce bez závislosti na scéně.
-// Podstatné jméno určuje tvar (cop, dredy, plnovous), přídavné jméno míru vlastnosti (dlouhý, hustší, vlnitý).
-// Nové slovo = nový řádek v některé z tabulek. Pravidla se zkouší shora dolů, delší spojení proto patří výš.
-import { COLORS, shade } from '../color/colors.js';
-import { BEARD, BROWS, HAIR, NO_BEARD, NO_HAIR, beardSize, emptyGroom, hasBeard, hasHair, resizeBeard } from './styles.js';
+// Česká slova pro účes, vousy a obočí. Podstatné jméno určuje tvar (cop, dredy, plnovous), přídavné jméno míru vlastnosti.
+// Každé slovo znamená konkrétní hodnotu: „delší“ je půl cesty mezi obyčejnou délkou a „dlouhým“.
+// Nové slovo = nový kmen v některé z tabulek. Pravidla se zkouší shora dolů, delší spojení proto patří výš.
+import { wordTable } from '../grades.js';
+import { BEARD, BROWS, HAIR, NO_BEARD, NO_HAIR, emptyGroom, hasBeard, hasHair, resizeBeard } from './styles.js';
 
-const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const w = (s) => new RegExp(`(?<![a-z])(?:${s})(?![a-z])`, 'g');
-const HAIRS = 'vlas\\w*|uces\\w*|strih\\w*|sestrih\\w*|hlav\\w*|kstic\\w*|hriv\\w*';
-const BEARDS = 'vous\\w*|fous\\w*|plnovous\\w*|brad\\w*|knir\\w*';
-const EYEBROWS = 'oboc\\w*';
+export const GROOM_NOUNS = {
+  eyebrow: 'oboc\\w*',
+  beard: 'vous(?:y|u|um|ech|em|ama|isky|iska|iskama|ky|iky|ika)?|fous\\w*|porost\\w*|brad(?:iska|isko|iskem)',
+  hair: 'vlas(?:y|u|um|ech|ama|ky|ku|kama|ata|isky)?|uces\\w*|strih\\w*|kstic\\w*|hriv\\w*|pramen\\w*|had(?:ra|er)|kadere|kader[ei]m\\w*|porost hlavy|spank\\w*|skran(?:e|i|ich)',
+};
 
-const HAIR_STYLES = [
-  [`bez vlas\\w*|zadn\\w* vlas\\w*|ples|ples\\w+ hlav\\w*|holohlav\\w*|hol\\w* hlav\\w*|uplne ples\\w*`, 'bald'],
-  [`(?:mnissk\\w* )?tonzur\\w*|jako mnich|mnissk\\w*`, 'tonsure'],
-  [`ustupujic\\w*(?: vlas\\w*)?|kout(?:y|u|ama)|s kouty`, 'receding'],
-  [`plesat\\w*|plesin\\w*|plesk\\w*|venec\\w*|vence\\w*|ridnouc\\w*`, 'balding'],
-  [`na jezka|jezek|jezk\\w*|na jezecka|vojensk\\w*`, 'buzz'],
-  [`vyholen\\w* (?:hlav\\w*|vlas\\w*)|oholen\\w* (?:hlav\\w*|vlas\\w*)|dohola|na strojek|strojkem`, 'shaved'],
-  [`afro|afra`, 'afro'],
-  [`afro uces\\w*`, 'afro'],
-  [`dred\\w*|rasta\\w*`, 'dreads'],
-  [`(?:dva|dve|dvema) (?:cop\\w*|pletenc\\w*)|copank\\w*|copy`, 'braids'],
-  [`cop(?:em|u)?|spleten\\w* (?:vlas\\w*|cop\\w*)|pleten(?:ec|ce|cem)`, 'braid'],
-  [`(?:dva|dve|dvema) (?:culik\\w*|ohon\\w*)|culiky|culicky`, 'twintails'],
-  [`(?:nizk\\w*|volny?m?) (?:culik\\w*|ohon\\w*)`, 'lowtail'],
-  [`(?:vysok\\w* )?(?:culi[kc]\\w*|ohon\\w*)|konsk\\w* ohon\\w*|culi[kc]\\w*|ohon\\w*|stazen\\w*(?: vlas\\w*)?|sepnut\\w*(?: vlas\\w*)?`, 'ponytail'],
-  [`drd(?:ol|u)\\w*|vycesan\\w*`, 'bun'],
-  [`mikad\\w*|bob(?:em|a|u)?|kare`, 'bob'],
-  [`ciro|cira|cirem|irokez\\w*|mohawk\\w*|punk\\w*|kohout\\w*`, 'mohawk'],
-  [`ofinov\\w*`, 'fringe'],
-  [`undercut\\w*|podholen\\w*|vyholen\\w* (?:stran\\w*|bok\\w*|po stranach|na bocich)`, 'undercut'],
-  [`patk\\w* dozadu`, 'slick'],
-  [`patk(?:a|u|ou|y)|elvis\\w*|quiff\\w*|lokn\\w* nad celem|kohoutk\\w*`, 'quiff'],
-  [`rozpusten\\w* (?:vlas\\w*|uces\\w*)|rozpusten\\w*`, 'loose'],
-  [`sestrih\\w*|panskem? strih\\w*`, 'short'],
-  [`mulet\\w*|mullet\\w*|na nemce|na ceko`, 'mullet'],
-];
+// Celá spojení a podstatná jména, která znamenají tvar. Zkouší se na celém textu ještě před přídavnými jmény.
+const MADE = '(?:splet|zaplet|uplet|plet|sveza|svaza|stazen|stah|sepn|sepj|sepnut|vyces|uces|zces|sces|zatoc|smota|stoc|uprav)\\w*';
+const INTO = `(?:${MADE} )?(?:(?:dozadu|nahoru|vzadu|pevne|volne) )?(?:do|v|ve) (?:(?:jednoho|dlouheho|silneho|tlusteho|tesneho|volneho|maleho|jednom|uhledneho) )?`;
+const TWO = '(?:dva|dve|dvou|dvema|dvojit\\w*|par)';
+const BEARDED = '(?:vous\\w*|fous\\w*|brad(?:a|y|e|u|ou)|plnovous\\w*)';
+const STYLES = [
+  // vousy, které by jinak zachytil účes
+  ['beard', `(?:${MADE}) ${BEARDED}|${BEARDED} (?:ma )?(?:${MADE})(?: (?:do|v) (?:${TWO} )?(?:cop\\w*|copank\\w*))?|${BEARDED} (?:do|v) (?:cop\\w*|copank\\w*)|vikinsk\\w* (?:vous\\w*|brad\\w*)`, 'braided'],
+  ['beard', '(?:zakroucen\\w*|nakroucen\\w*|natocen\\w*|kroucen\\w*|stacen\\w*|stoceny\\w*|navoskovan\\w*|husarsk\\w*) (?:knir\\w*|vous\\w*|fous\\w*)|knir\\w* (?:do spicky|do spicek|nahoru)|riditk\\w*', 'handlebar'],
+  ['beard', '(?:mroz\\w*|morzov\\w*|hust\\w* sedlack\\w*|husty\\w* visic\\w*|povisl\\w*|svesen\\w*|visic\\w*) (?:knir\\w*|vous\\w*|fous\\w*)|mrozi(?:ho|m)?', 'walrus'],
+  ['beard', 'brad(?:ka|ku|kou) s knir\\w*|(?:kruhov\\w*|spanelsk\\w*|musketyrsk\\w*) (?:brad\\w*|plnovous\\w*|vous\\w*|fous\\w*)', 'circle'],
+  ['beard', 'knir\\w*|(?:vous\\w*|fous\\w*|chmyri) pod nos\\w*', 'mustache'],
+  ['beard', '(?:kozi(?:m|ho)? )?brad(?:ka|ku|kou|ky|ce|icka|icku|ickou)|kozi brad\\w*|kozich\\w*|kozl\\w* brad\\w*', 'goatee'],
+  ['beard', 'licous\\w*|(?:vous\\w*|fous\\w*) na (?:tvar\\w*|lic\\w*)', 'chops'],
+  ['beard', 'kotlet\\w*|pejz\\w*', 'burns'],
+  ['beard', '(?:vous\\w*|fous\\w*|brad\\w*|chomacek) (?:pod|mezi) rt\\w*|flicek|pod rtem', 'soul'],
+  ['beard', '(?:(?:ne)?kolika|troj|tri|dvou|par|ctyr|peti)?denni\\w* (?:strnist\\w*|vous\\w*|fous\\w*|porost\\w*)|strnist\\w*|neoholen\\w*|zarostl\\w*', 'stubble'],
+  ['beard', '(?:krakonos\\w*|carodejnick\\w*|kouzelnick\\w*|mikulassk\\w*|stareck\\w*|trpaslic\\w*|patriarchalni\\w*) (?:vous\\w*|fous\\w*|brad(?:a|y|e|u|ou))', 'long'],
+  ['beard', 'plnovous\\w*', 'full'],
+  ['beard', '(?:hladce |ciste |cerstve )?(?:o|vy)holen\\w*(?: (?:tvar\\w*|brad\\w*|oblicej\\w*|vous\\w*))|(?:hladce|ciste|cerstve) (?:o|vy)holen\\w*|hladk\\w* (?:tvar(?:e|i|ich|emi)?|brad(?:a|y|u|ou)|oblicej\\w*)|holobrad\\w*|bezvous\\w*|holobradek', 'none'],
+  // účesy
+  ['hair', 'zacinajic\\w* (?:ples\\w*|lysin\\w*)|zacin\\w* plesatet', 'receding'],
+  ['hair', 'holohlav\\w*|lys(?:y|a|e|ou|eho|ym|ohlav\\w*)|(?:hol|lys|ples)\\w* (?:hlav\\w*|lebk\\w*|temen\\w*)|ples(?:i|e)?|skinhead\\w*|holo hlav\\w*|jako koleno', 'bald'],
+  ['hair', '(?:mnissk\\w* )?tonzur\\w*', 'tonsure'],
+  ['hair', 'kout(?:y|ama|u)|vysoke kouty|(?:ustupujic\\w*|ustoupl\\w*) (?:vlas\\w*|lini\\w* vlas\\w*)', 'receding'],
+  ['hair', 'plesat\\w*|plesk\\w*|plesin\\w*|olysal\\w*|lysin\\w*|prolysin\\w*|venec(?:ek)?|venc\\w*|ridnouc\\w* vlas\\w*|lysiv\\w*|prorid\\w* vlas\\w*', 'balding'],
+  ['hair', '(?:ostrihan\\w* )?na jez(?:ka|cka|ecka)|jez(?:ek|ka|kem|ecek)|vojensk\\w* (?:strih\\w*|sestrih\\w*|uces\\w*)|brancsk\\w* \\w+', 'buzz'],
+  ['hair', '(?:vy|o)holen\\w* (?:hlav\\w*|vlas\\w*|lebk\\w*)|(?:ostrihan\\w* |vyholen\\w* )?(?<!stranach |bocich )dohola|(?:ostrihan\\w* )?(?:na strojek|strojkem)', 'shaved'],
+  ['hair', 'afro(?: uces\\w*)?|afra|afrem', 'afro'],
+  ['hair', 'dred\\w*|rasta\\w*', 'dreads'],
+  ['hair', `(?:${MADE} )?(?:(?:do|v) )?${TWO} (?:\\w+ )?(?:cop\\w*|pletenc\\w*)|(?:${INTO})?copank\\w*|copy|copan\\w*`, 'braids'],
+  ['hair', `(?:${INTO})cop\\w*|cop(?:em|u)?|spleten\\w* (?:vlas\\w*|cop\\w*)|pleten(?:ec|ce|cem)`, 'braid'],
+  ['hair', `(?:${MADE} )?(?:(?:do|v) )?${TWO} (?:\\w+ )?(?:culi[kc]\\w*|ohon\\w*)|culiky|culicky|(?:${INTO})culiku po stranach`, 'twintails'],
+  ['hair', `(?:(?:${INTO})?(?:nizk\\w*|volny?m?|volneho) (?:culi[kc]\\w*|ohon\\w*))`, 'lowtail'],
+  ['hair', `(?:${INTO})(?:vysok\\w* |konsk\\w* )?(?:culi[kc]\\w*|ohon\\w*)|(?:vysok\\w* |konsk\\w* )?(?:culi[kc]\\w*|ohon\\w*)|(?:stazen\\w*|sepnut\\w*|svazan\\w*|sveza?n\\w*) (?:vlas\\w*|dozadu|vzadu)`, 'ponytail'],
+  ['hair', `(?:${INTO})?(?:drd(?:ol|u)\\w*|uzl(?:u|iku|icku)|uzel|bambul\\w* na hlav\\w*)|vycesan\\w*(?: uces\\w*| vlas\\w*| nahoru)?`, 'bun'],
+  ['hair', 'mikad\\w*|bob(?:em|a|u)?|kare(?:m)?|(?:vlas\\w* )?po (?:bradu|celist)|na paze|pazeci strih\\w*', 'bob'],
+  ['hair', 'cir(?:o|a|em|u)|irok(?:ez\\w*|y)|mohaw?k\\w*|pankac\\w*|punk\\w*|kohout(?:a|em)', 'mohawk'],
+  ['hair', 'undercut\\w*|podholen\\w*(?: vlas\\w*)?|vyholen\\w* (?:stran\\w*|bok\\w*|spank\\w*|po stranach|na bocich|na stranach)', 'undercut'],
+  ['hair', 'patk\\w* dozadu|(?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu|(?:vlas\\w*|uces\\w*) (?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu', 'slick'],
+  ['hair', 'patk(?:a|u|ou|y)|elvis\\w*|quiff\\w*|lokn\\w* nad celem|kohoutk\\w*', 'quiff'],
+  ['hair', 'mulet\\w*|mullet\\w*|na nemce|na ceko|deka', 'mullet'],
+  ['hair', 'vlas\\w* s (?:(?:rovn|hust)\\w* )?ofin\\w*|ofinov\\w*(?: vlas\\w*| uces\\w*)?', 'fringe'],
+  ['hair', '(?:vlas\\w* )?rozpusten\\w*(?: vlas\\w*| uces\\w*)?|splyvaj\\w*(?: vlas\\w*)?|volne (?:spust|splyv|vlaj)\\w*|vlajic\\w*(?: vlas\\w*)?', 'loose'],
+  ['hair', 'sestrih\\w*|pansk\\w* strih\\w*', 'short'],
+  // doplňky účesu, které se skládají se střihem
+  ['detail', 'kudrlin(?:y|ami|ama|k\\w*)|kudr(?:y|ami|ama)|lokn(?:y|ami|ama)|prstynk(?:y|ama)', { curl: 0.75 }],
+  ['detail', 'pesink\\w*(?: \\w+)? (?:uprostred|prostredkem|stred\\w*)|(?:rozdelen\\w*|rozcesan\\w*) (?:uprostred|prostredkem|stred\\w*|na pul\\w*)|na pul\\w*', { part: 'center', comb: 'side', fringe: 0 }],
+  ['detail', '(?:pesink\\w*|rozcesan\\w*|uces\\w*)(?: na)? (?:vpravo|prav\\w*|doprava)(?: stran\\w*)?', { part: 'right', comb: 'side', fringe: 0 }],
+  ['detail', 'pesink\\w*(?: na)?(?: (?:vlevo|lev\\w*|doleva|stran\\w*))?(?: stran\\w*)?|(?:rozcesan\\w*|uces\\w*)(?: na)? (?:vlevo|lev\\w*|doleva|stranu|bok)(?: stran\\w*)?', { part: 'left', comb: 'side', fringe: 0 }],
+  ['detail', '(?:dlouh|hust|rovn)\\w* ofin\\w*', { fringe: 1, comb: 'forward' }],
+  ['detail', 'kratk\\w* ofin\\w*', { fringe: 0.4, comb: 'forward' }],
+  ['detail', '(?:(?:vlas|pada|spada|sces|uces)\\w* )?do (?:cela|oci|obliceje)|ofin\\w*', { fringe: 0.75, comb: 'forward' }],
+  ['detail', '(?:kratsi|sestrihan\\w*) (?:po stranach|na (?:stranach|bocich)|boky|strany)', { sides: 0.5 }],
+  ['detail', 'kratk\\w* (?:po stranach|na (?:stranach|bocich)|boky|strany)|(?:po stranach|na (?:stranach|bocich)) (?:na)?kratk\\w*', { sides: 0.3 }],
+  ['detail', '(?:po stranach|na (?:stranach|bocich)) (?:dohola|vyholen\\w*)', { sides: 0 }],
+].map(([kind, words, value]) => ({ re: new RegExp(`(?<![a-z])(?:${words})(?![a-z])`, 'g'), kind, value }));
 
-const BEARD_STYLES = [
-  [`bez (?:vous\\w*|fous\\w*)|zadn\\w* (?:vous\\w*|fous\\w*)|hladce oholen\\w*|(?:o|vy)holen\\w*(?: tvar\\w*| brad\\w*| oblicej\\w*| vous\\w*)?|hladk\\w* (?:tvar\\w*|oblicej\\w*)`, 'none'],
-  [`(?:tri|dvou|par)denni\\w* (?:strnist\\w*|vous\\w*)|tridenni\\w*|strnist\\w*|neoholen\\w*`, 'stubble'],
-  [`(?:spleten\\w*|zapleten\\w*|pleten\\w*) (?:vous\\w*|fous\\w*|brad\\w*|plnovous\\w*)|vikin\\w*(?: vous\\w*)?|(?:vous\\w*|fous\\w*|brad\\w*) do copu`, 'braided'],
-  [`(?:zakroucen\\w*|nakroucen\\w*|natocen\\w*|kroucen\\w*|stacen\\w*) (?:knir\\w*|vous\\w*)|riditk\\w*|jako dali|husarsk\\w*(?: knir\\w*)?|knir\\w* do spicky`, 'handlebar'],
-  [`mroz\\w*(?: knir\\w*)?`, 'walrus'],
-  [`knirek|knirk\\w*|knir\\w*`, 'mustache'],
-  [`kruhov\\w*(?: brad\\w*| vous\\w*)?|(?:bradka|bradku|bradkou) s knir\\w*|spanelsk\\w*(?: brad\\w*)?`, 'circle'],
-  [`(?:kozi )?brad(?:ka|ku|kou|ky|ce)|kozich\\w*|kozi brad\\w*`, 'goatee'],
-  [`licous\\w*`, 'chops'],
-  [`kotlet\\w*`, 'burns'],
-  [`(?:pod|mezi) rt\\w*(?: brad\\w*)?|flicek`, 'soul'],
-  [`jako (?:carodej\\w*|krakonos\\w*|mikulas\\w*)|krakonos\\w*`, 'long'],
-  [`plnovous\\w*`, 'full'],
-];
-
-const BROW_STYLES = [
-  [`bez oboc\\w*|(?:vytrhan\\w*|oholen\\w*) oboc\\w*`, 'none'],
-  [`(?:srostl\\w*|spojen\\w*) oboc\\w*`, 'joined'],
-  [`(?:rovn\\w*|vodorovn\\w*) oboc\\w*`, 'straight'],
-  [`(?:zalomen\\w*|lomen\\w*|spicat\\w*|ostr\\w*) oboc\\w*`, 'angled'],
-  [`(?:obloukov\\w*|oblouck\\w*|kulat\\w*) oboc\\w*`, 'arched'],
-  [`(?:prirozen\\w*|normaln\\w*|obycejn\\w*) oboc\\w*`, 'natural'],
-];
-const TABLES = { hair: [HAIR_STYLES, HAIR], beard: [BEARD_STYLES, BEARD], brow: [BROW_STYLES, BROWS] };
-
-// Doplňky účesu, které se skládají se střihem.
-const HAIR_DETAILS = [
-  [`(?:pesink\\w*|rozdelen\\w*)(?: \\w+)? (?:uprostred|prostredkem|stred\\w*)|na pul\\w*`, { part: 'center', comb: 'side', fringe: 0 }],
-  [`(?:pesink\\w*)(?: na)? (?:vpravo|prav\\w*)(?: stran\\w*)?`, { part: 'right', comb: 'side', fringe: 0 }],
-  [`(?:pesink\\w*)(?: na)?(?: (?:vlevo|lev\\w*))?(?: stran\\w*)?`, { part: 'left', comb: 'side', fringe: 0 }],
-  [`ulizan\\w*|uhlazen\\w*|nagelovan\\w*`, { volume: 0.08, messy: 0 }],
-  [`bez ofin\\w*`, { fringe: 0, comb: 'side' }],
-  [`(?:dlouh\\w*|hust\\w*) ofin\\w*`, { fringe: 1, comb: 'forward' }],
-  [`(?:kratk\\w*) ofin\\w*`, { fringe: 0.4, comb: 'forward' }],
-  [`ofin\\w*|do cela`, { fringe: 0.75, comb: 'forward' }],
-  [`dozadu|(?:s|z)cesan\\w* dozadu`, { comb: 'back', part: 'none', fringe: 0 }],
-  [`dopredu`, { comb: 'forward', part: 'none' }],
-  [`nahoru|jezat\\w*|najezen\\w*`, { comb: 'up', part: 'none', fringe: 0 }],
-  [`rozpusten\\w*|volne`, { tie: 'none', comb: 'side' }],
-  [`kratk\\w* (?:po stranach|na (?:stranach|bocich)|boky|strany)|(?:po stranach|na (?:stranach|bocich)) (?:na)?kratk\\w*`, { sides: 0.3 }],
-  [`(?:kratsi|sestrihan\\w*) (?:po stranach|na (?:stranach|bocich)|boky|strany)`, { sides: 0.5 }],
-  [`(?:po stranach|na (?:stranach|bocich)) (?:dohola|vyholen\\w*)`, { sides: 0 }],
-];
-
-// [základ, druhý stupeň, parametr, hodnota základu, směr změny]. Platí pro vlasy i vousy podle toho, o čem je řeč.
-const ADJECTIVES = [
-  ['polodlouh\\w*|stredne dlouh\\w*|po ramena|k ramenum|na ramena', '', 'length', 0.6, 1],
-  ['po pas|do pasu|k pasu', '', 'length', 1, 1],
-  ['dlouh\\w*|dlouze', 'delsi\\w*', 'length', 0.8, 1],
-  ['kratk\\w*|kratce|nakratko', 'kratsi\\w*', 'length', 0.28, -1],
-  ['kudrnat\\w*|kucerav\\w*|kudrlinat\\w*|kudrn\\w*|lokn\\w*', 'kudrnatejsi\\w*|kuceravejsi\\w*', 'curl', 0.75, 1],
-  ['vlnit\\w*|zvlnen\\w*|vln\\w*', 'vlnitejsi\\w*', 'curl', 0.35, 1],
-  ['rovn\\w*', 'rovnejsi\\w*', 'curl', 0, -1],
-  ['nadychan\\w*|objemn\\w*|bohat\\w*|hust\\w*', 'nadychanejsi\\w*|objemnejsi\\w*|bohatsi\\w*|hustsi\\w*', 'volume', 0.85, 1],
-  ['splihl\\w*|zplihl\\w*|ridk\\w*|tenk\\w*|prilehl\\w*', 'ridsi\\w*|tensi\\w*|splihlejsi\\w*', 'volume', 0.1, -1],
-  ['tlust\\w*|siln\\w*|sirok\\w*|mohutn\\w*|vyrazn\\w*', 'tlustsi\\w*|silnejsi\\w*|sirsi\\w*|vyraznejsi\\w*', 'thick', 0.85, 1],
-  ['uzk\\w*|jemn\\w*|slab\\w*|tenounk\\w*', 'uzsi\\w*|jemnejsi\\w*|tenci\\w*|slabsi\\w*', 'thick', 0.15, -1],
-  ['klenut\\w*|zvednut\\w*', 'klenutejsi\\w*|zvednutejsi\\w*', 'arch', 0.9, 1],
-  ['rozcuchan\\w*|neucesan\\w*|strapat\\w*|divok\\w*|rozevlat\\w*|neupraven\\w*', 'rozcuchanejsi\\w*|divocejsi\\w*|strapatejsi\\w*', 'messy', 0.9, 1],
-  ['ucesan\\w*|upraven\\w*|pecliv\\w*', 'ucesanejsi\\w*|upravenejsi\\w*', 'messy', 0.05, -1],
-].map(([base, more, key, value, sign]) => ({ base: w(base), more: more ? w(`(?:nej)?(?:${more})`) : null, key, value, sign }));
-
-const AMOUNTS = [[w('trochu|mirne|lehce|trosku|malinko'), 0.5], [w('velmi|velice|hodne|moc|mnohem|extremne|uplne|strasne'), 1.5]];
-const PEOPLE = w('muz\\w*|zen\\w*|oba|obe|obema|vsichni');
-const FILLER = w(`${HAIRS}|${BEARDS}|${EYEBROWS}|je|bude|at|ma|maji|mit|dej|udelej|uces|s|se|z|v|na|do|k|o|i|a|jeho|jeji|chci|aby|byl\\w?|barv\\w*|obarv\\w*|nahore|vepredu|vzadu|trochu|styl\\w*|typ\\w*`);
-const STEP = 0.14;
-
-// Vrátí [{ who, beard, change(groom) → groom }] v pořadí, jak se mají použít, a slova, kterým nerozumí.
-// beard = příkaz mluví jen o vousech.
-export function parseGroom(input) {
-  // „vlasy s ofinou“ je jeden střih, ne dvě věci spojené předložkou.
-  const text = input.replace(/mu[žz]\S*\s+a\s+[žz]en\S*/gi, 'oba').replace(/vlas(\S*)\s+s\s+ofin\S*/gi, 'ofinové vlas$1');
-  const clauses = text.split(/[,;.!?\n]+|\s(?:a|ale|pak|s|se)(?=\s)/i).map((s) => s.trim().replace(/^(a|ale|pak|s|se)\s+/i, '')).filter(Boolean);
-  const orders = [];
-  const unknown = [];
-  let who = null; // bez oslovení rozhodne panel
-  let topic = null;
-  let bearded = false;
-  let waiting = []; // „vlasy a vousy černé“: podstatná jména čekající na přídavné jméno
-  for (const clause of clauses) {
-    let rest = normalize(clause).replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
-    const take = (re) => {
-      re.lastIndex = 0;
-      const m = re.exec(rest);
-      if (m) rest = `${rest.slice(0, m.index)} | ${rest.slice(m.index + m[0].length)}`;
-      return m?.[0];
-    };
-    const person = take(PEOPLE);
-    if (person) {
-      who = person.startsWith('muz') ? 'male' : person.startsWith('zen') ? 'female' : 'all';
-      bearded = false;
-      for (const o of orders) if (o.open) o.who = who; // „zrzavé vlasy má žena“
-      topic = null;
-    }
-    const full = rest;
-    const mentioned = [w(HAIRS).test(full) && 'hair', w(BEARDS).test(full) && 'beard', w(EYEBROWS).test(full) && 'brow'].filter(Boolean);
-    const edits = [];
-
-    const reset = take(w('puvodni\\w*|reset|vychozi\\w*'));
-    if (reset) edits.push((g) => ({ ...emptyGroom(), color: g.color }));
-
-    // „dlouhý culík“, „krátká bradka“: střih najdeme první, přídavné jméno ho pak upraví.
-    let style = null;
-    const together = bearded; // „plnovous a řídítka“ v jedné větě se skládají
-    let restyled = false;
-    const order = mentioned[0] === 'brow' ? ['brow'] : mentioned[0] === 'beard' ? ['beard', 'hair'] : ['hair', 'beard'];
-    for (const kind of order) {
-      const [table, presets] = TABLES[kind];
-      for (const [words, name] of table) {
-        if (!take(w(words))) continue;
-        style = kind;
-        restyled ||= kind === 'hair';
-        bearded ||= kind === 'beard';
-        edits.push((g) => ({ ...g, [kind]: kind === 'hair' ? { ...NO_HAIR, ...presets[name] } : kind === 'beard' ? combine(g.beard, name, together) : { ...presets[name] } }));
-        break;
-      }
-    }
-    const topics = style ? [style] : mentioned.length ? [...new Set([...waiting, ...mentioned])] : waiting.length ? waiting : [topic ?? 'hair'];
-
-    const details = HAIR_DETAILS.filter(([words]) => take(w(words)));
-    for (const [, patch] of details) edits.push((g) => ({ ...g, hair: { ...grow(g.hair), ...patch } }));
-
-    let amount = 1;
-    for (const [re, value] of AMOUNTS) if (take(re)) amount = value;
-    const less = take(w('mene|min'));
-    const more = take(w('vic|vice'));
-
-    for (const { re, pick } of COLORS.hair) {
-      const found = take(re);
-      if (!found) continue;
-      const color = pick(found);
-      edits.push((g) => paint(g, topics, () => color, mentioned.includes('hair')));
-      break;
-    }
-    const tone = take(w('svetlejsi\\w*')) ? 1 : take(w('tmavsi\\w*')) ? -1 : 0;
-    if (tone) edits.push((g) => paint(g, topics, (c) => shade(c, tone * 0.22 * amount), mentioned.includes('hair')));
-
-    for (const { base, more: comparative, key, value, sign } of ADJECTIVES) {
-      const step = comparative && take(comparative);
-      if (!step && !take(base)) continue;
-      const relative = step || less || more;
-      const direction = sign * (less ? -1 : 1);
-      const most = step && step.startsWith('nej');
-      const set = (old) => clamp(most ? (direction > 0 ? 1 : 0) : relative ? old + direction * STEP * amount
-        : direction > 0 ? value * (amount > 1 ? 1.25 : 1) : value * (amount > 1 ? 0.6 : 1));
-      for (const t of topics) {
-        if (t === 'brow') edits.push((g) => ({ ...g, brow: adjustBrow(g.brow, key, set) }));
-        else edits.push(t === 'hair' ? (g) => {
-          const hair = grow(g.hair);
-          return { ...g, hair: key === 'length' ? resizeHair(hair, Math.max(0.04, set(hair.length))) : { ...hair, [HAIR_KEY[key] ?? key]: set(hair[HAIR_KEY[key] ?? key]) } };
-        } : (g) => ({ ...g, beard: adjustBeard(hasBeard(g.beard) ? g.beard : { ...NO_BEARD, ...BEARD.full }, key, set) }));
-      }
-    }
-
-    const left = rest.replace(FILLER, ' ').split('|').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    if (left.length) unknown.push(...left.map((s) => original(clause, s)));
-    if (!edits.length && !left.length && mentioned.length) {
-      waiting = [...new Set([...waiting, ...mentioned])];
-      topic = mentioned.at(-1);
-      // Samotné „vousy“ nebo „vlasy“ je nechají narůst.
-      const grown = [...mentioned];
-      edits.push((g) => ({ ...g, hair: grown.includes('hair') ? grow(g.hair) : g.hair, beard: grown.includes('beard') && !hasBeard(g.beard) ? { ...NO_BEARD, ...BEARD.short } : g.beard }));
-    } else if (edits.length) {
-      topic = topics.at(-1);
-      waiting = [];
-    }
-    const beard = !reset && !restyled && !details.length && topics.every((t) => t === 'beard');
-    if (edits.length) orders.push({ who, beard, open: !who, change: (g) => edits.reduce((acc, f) => f(acc), g) });
-  }
-  return { orders: orders.map(({ who: target, beard, change }) => ({ who: target, beard, change })), unknown };
-}
-
-const clamp = (v) => Math.min(1, Math.max(0, v));
-const grow = (hair) => (hasHair(hair) ? hair : { ...NO_HAIR, ...HAIR.short });
+// Kmeny s volným koncem, aby překlep nenašel smysl ve slově, které jen stejně začíná.
+export const STYLE_WORDS = STYLES.map(({ re }) => re.source);
+const isStyled = new RegExp(STYLES.map(({ re }) => re.source).join('|'));
 
 // Knír, kotlety a bradka se sčítají: „knír a kozí bradka“. Celé tvary vousů nahradí, co bylo předtím.
 const PARTIAL = new Set(['mustache', 'walrus', 'handlebar', 'goatee', 'burns', 'soul']);
@@ -224,6 +83,110 @@ function combine(beard, name, together) {
   const alone = beard.jaw > 0 && beard.chin > 0 ? NO_BEARD : beard;
   return { ...alone, ...BEARD[name] };
 }
+const grow = (hair) => (hasHair(hair) ? hair : { ...NO_HAIR, ...HAIR.short });
+const growBeard = (beard) => (hasBeard(beard) ? beard : { ...NO_BEARD, ...BEARD.short });
+const patchHair = (patch) => (g) => ({ ...g, hair: { ...grow(g.hair), ...patch } });
+
+// Pořadí, ve kterém se slova použijí, ať stojí v textu kdekoli: tvar, doplněk, míra, barva.
+// alone = co udělá kliknutí na značku: knír plnovous nahradí, v textu se k němu přidá.
+const hairStyle = (name) => ({ rank: 1, groom: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR[name] } }) });
+const beardStyle = (name) => ({
+  rank: PARTIAL.has(name) ? 1.2 : 1, groom: (g) => ({ ...g, beard: combine(g.beard, name, true) }), alone: (g) => ({ ...g, beard: combine(g.beard, name, false) }),
+});
+const browStyle = (name) => ({ rank: 1, groom: (g) => ({ ...g, brow: { ...BROWS[name] } }) });
+const detail = (patch) => ({ rank: 1.5, groom: patchHair(patch) });
+
+// Nahradí v textu spojení popisující tvar: put(téma, operace, operace při záporu).
+export function takeStyles(text, put) {
+  if (!isStyled.test(text)) return text;
+  let out = text;
+  for (const { re, kind, value } of STYLES) {
+    out = out.replace(re, () => {
+      if (kind === 'hair') return put('hair', [hairStyle(value)], []);
+      if (kind === 'detail') return put('hair', [detail(value)], 'fringe' in value && value.fringe ? [detail({ fringe: 0, comb: 'side' })] : []);
+      const without = { mustache: { mustache: 0, tip: 'none' }, goatee: { chin: 0, soul: 0 }, burns: { burns: 0 }, soul: { soul: 0 } }[{ walrus: 'mustache', handlebar: 'mustache' }[value] ?? value];
+      return put('beard', [beardStyle(value)], without ? [{ rank: 1.3, groom: (g) => ({ ...g, beard: { ...g.beard, ...without } }) }] : value === 'none' ? [] : [beardStyle('none')]);
+    });
+  }
+  return out;
+}
+
+// Samotné podstatné jméno a jeho zápor: „s vousy“, „bez vousů“.
+export const BARE_GROOM = {
+  hair: [{ rank: 1.4, groom: patchHair({}) }], beard: [{ rank: 1.4, groom: (g) => ({ ...g, beard: growBeard(g.beard) }) }], eyebrow: [],
+};
+export const NO_GROOM = { hair: [hairStyle('bald')], beard: [beardStyle('none')], eyebrow: [browStyle('none')] };
+
+// Přídavná jména, která sama znamenají tvar.
+const SHAPED = {
+  hair: wordTable([
+    ['ulizan|uhlazen|nagelovan|mastn|umasten', '', [detail({ volume: 0.08, messy: 0 })]],
+    ['dozadu', '', [detail({ comb: 'back', part: 'none', fringe: 0 })]],
+    ['dopredu', '', [detail({ comb: 'forward', part: 'none' })]],
+    ['nahoru|jezat|najezen|trcic|trci|zjezen|naspulen|natuzen|jezkovit', '', [detail({ comb: 'up', part: 'none', fringe: 0 })]],
+    ['stazen|sepnut|svazan', '', [hairStyle('ponytail')]],
+    ['zapleten|spleten|pleten', '', [hairStyle('braid')]],
+    ['vojensk|klucick|pansk', '', [hairStyle('buzz')]],
+    ['ustupujic|ustoupl', '', [hairStyle('receding')]],
+    ['prirozen|normaln|obycejn|puvodn|bezn|prumern|vychoz', '', [{ rank: 1, groom: (g) => ({ ...g, hair: emptyGroom().hair }) }]],
+  ]),
+  beard: wordTable([['mal|prirozen|normaln|obycejn|bezn', '', [beardStyle('short')]], ['velk|poradn|plne|pln|majestatn|obrovsk|bujn', 'vetsi', [beardStyle('full')]]]),
+  eyebrow: wordTable([
+    ['srostl|spojen|sbihajic', '', [browStyle('joined')]], ['rovn|vodorovn|ploch', '', [browStyle('straight')]],
+    ['zalomen|lomen|spicat|ostr|zlovestn|nastvan|prisn|sikm', '', [browStyle('angled')]], ['obloukov|obloucek|oblouckov|kulat|obl|polokruhov', '', [browStyle('arched')]],
+    ['prirozen|normaln|obycejn|puvodn|bezn|prumern|vychoz', '', [browStyle('natural')]], ['vytrhan|oholen|vyholen|chybejic', '', [browStyle('none')]],
+  ]),
+};
+
+// [kmeny, nepravidelný druhý stupeň, [vlastnost, hodnota, směr]]. Platí pro vlasy, vousy i obočí podle toho, o čem je řeč.
+const MEASURES = wordTable([
+  ['polodlouh|stredn', '', ['length', 0.6, 1]],
+  ['dlouh|dlouhansk|dlouhatansk|nekonecn', 'delsi', ['length', 0.8, 1]],
+  ['kratk|kratouck|nakratk|zastrizen|zastrihnut|pristrizen|kratick', 'kratsi', ['length', 0.28, -1]],
+  ['kudrnat|kucerav|kudrlinat|kudrnack|kudrliny|lokn|prstynk|kader|zkadere|krepat|krepovat|zkudrnacen|trvalen|natocen|beranc', '', ['curl', 0.75, 1]],
+  ['vlnit|zvlnen|vln|vlnk', '', ['curl', 0.35, 1]],
+  ['rovn|rovnouck|narovnan|vyzehlen', '', ['curl', 0, -1]],
+  ['nadychan|objemn|bohat|hust|bujn|plnych|pln|velk|nacechran|natupirovan|neproniknuteln|hustouck|mohutn', 'bohatsi|hustsi|vetsi', ['volume', 0.85, 1]],
+  ['splihl|zplihl|ridk|prilehl|ridnouc|prorid|prosvitajic|chab|nerostouc|ochmyren', 'ridsi', ['volume', 0.1, -1]],
+  ['tlust|siln|sirok|vyrazn|masivn', 'tlustsi|sirsi', ['thick', 0.85, 1]],
+  ['uzk|jemn|slab|tenk|tenouck|nitkov|vytrhavan|upraven|nevyrazn|mal', 'uzsi|tensi|tenci|mensi', ['thick', 0.15, -1]],
+  ['klenut|zvednut|vyklenut|pozvednut|zdvizen', '', ['arch', 0.9, 1]],
+  ['rozcuchan|neucesan|strapat|divok|rozevlat|neupraven|rozcepyren|nepoddajn|rozjezen|nedbal|neposlusn|zacuchan|spinav|neudrzovan', 'divocejsi', ['messy', 0.9, 1]],
+  ['ucesan|upraven|pecliv|uhledn|usporadan|pestovan|udrzovan|pesten|zastrihovan|nacesan|sladen', '', ['messy', 0.05, -1]],
+]);
+const ORDINARY = { length: 0.5, curl: 0.3, volume: 0.4, thick: 0.4, arch: 0.45, messy: 0.3 }; // mezi „krátké“ a „dlouhé“
+const clamp = (v) => Math.min(1, Math.max(0, v));
+
+// Vrátí operace pro přídavné jméno, nebo null, když ho téma nezná.
+export function groomWord(topic, word, grade) {
+  const shaped = SHAPED[topic](word);
+  if (shaped) return shaped.value;
+  const found = MEASURES(word);
+  if (!found) return null;
+  const [measure, value, sign] = found.value;
+  let key = measure;
+  if (topic !== 'eyebrow' && key === 'arch') return null;
+  if (topic === 'eyebrow' && (key === 'curl' || (key === 'messy' && sign > 0))) key = 'volume';
+  // Krajní míra je doraz, „velmi“ kus za slovem, „trochu“ a druhý stupeň půl cesty od obyčejného.
+  const target = word.startsWith('nej') || grade === Infinity ? (sign > 0 ? 1 : 0) : grade < 0 ? clamp((3 * ORDINARY[measure] - value) / 2)
+    : grade > 1 ? clamp(sign > 0 ? value * 1.25 : value * 0.6) : found.step || grade < 1 ? (ORDINARY[measure] + value) / 2 : value;
+  const change = {
+    hair: (g) => {
+      const hair = grow(g.hair);
+      return { ...g, hair: key === 'length' ? resizeHair(hair, Math.max(0.04, target)) : { ...hair, [key === 'thick' ? 'volume' : key]: target } };
+    },
+    beard: (g) => ({ ...g, beard: adjustBeard(hasBeard(g.beard) ? g.beard : { ...NO_BEARD, ...BEARD.full }, key, target) }),
+    eyebrow: (g) => ({ ...g, brow: adjustBrow(g.brow, key, target) }),
+  }[topic];
+  return [{ rank: 2, groom: change }];
+}
+
+// Barva je společná pro vlasy i vousy. Co je pojmenované a chybí, to naroste, aby barvu bylo na čem vidět.
+// Kdyby text dal vlasům a vousům různou barvu, rozhodnou vlasy.
+export const paintGroom = (topic, color) => [{
+  rank: { eyebrow: 2.5, beard: 2.6, hair: 2.7 }[topic],
+  groom: (g) => ({ ...g, color, ...(topic === 'hair' && { hair: grow(g.hair) }), ...(topic === 'beard' && { beard: growBeard(g.beard) }) }),
+}];
 
 // Střih s krátkými boky se při prodloužení na dlouhé vlasy srovná.
 function resizeHair(hair, length) {
@@ -231,37 +194,19 @@ function resizeHair(hair, length) {
   return { ...hair, length, sides: long ? 1 : hair.sides, part: long && hair.part === 'none' && hair.comb === 'side' ? 'center' : hair.part };
 }
 
-// U vlasů „silnější“ znamená objem; klenout se dá jen obočí.
-const HAIR_KEY = { thick: 'volume', arch: 'volume' };
-
-function adjustBrow(brow, key, set) {
+function adjustBrow(brow, key, value) {
   const on = brow.thick > 0.01 ? brow : { ...BROWS.natural };
-  if (key === 'length') return { ...on, length: set(on.length) };
-  if (key === 'volume') return { ...on, density: set(on.density), thick: (on.thick + set(on.thick)) / 2 };
-  if (key === 'thick') return { ...on, thick: Math.max(0.06, set(on.thick)) };
-  if (key === 'arch') return { ...on, arch: set(on.arch) };
-  if (key === 'curl') return { ...on, arch: 0.05 }; // „rovnější“
+  if (key === 'length') return { ...on, length: value };
+  if (key === 'volume') return { ...on, density: value, thick: 0.25 + value * 0.35 };
+  if (key === 'thick') return { ...on, thick: Math.max(0.06, value) };
+  if (key === 'arch') return { ...on, arch: value };
   return on;
 }
 
-function adjustBeard(beard, key, set) {
-  if (key === 'thick') key = 'volume';
-  if (key === 'length') return resizeBeard(beard, Math.max(0.04, set(beardSize(beard))));
-  if (key === 'curl') return { ...beard, curl: set(beard.curl) };
-  if (key === 'messy') return { ...beard, curl: set(beard.curl) * 0.5 };
-  if (key === 'volume') return { ...beard, density: set(beard.density) };
+function adjustBeard(beard, key, value) {
+  if (key === 'length') return resizeBeard(beard, Math.max(0.04, value));
+  if (key === 'curl') return { ...beard, curl: value };
+  if (key === 'messy') return { ...beard, curl: value * 0.5 };
+  if (key === 'volume' || key === 'thick') return { ...beard, density: value };
   return beard;
-}
-
-// Barva je společná pro vlasy i vousy. Co je pojmenované a chybí, to naroste, aby barvu bylo na čem vidět.
-function paint(g, topics, change, named) {
-  const beard = topics.includes('beard') && !hasBeard(g.beard) ? { ...NO_BEARD, ...BEARD.short } : g.beard;
-  const hair = topics.includes('hair') && (named || !hasBeard(beard)) ? grow(g.hair) : g.hair;
-  return { ...g, hair, beard, color: change(g.color) };
-}
-
-// Najde v původním textu slova i s diakritikou.
-function original(clause, plain) {
-  const words = plain.split(' ');
-  return clause.split(/\s+/).filter((s) => words.includes(normalize(s).replace(/[^a-z]/g, ''))).join(' ') || plain;
 }

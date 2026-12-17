@@ -1,66 +1,89 @@
-// Barvy postavy: kůže, vlasy (s vousy a obočím), oči a rty. Tabulky i překlad slov, bez závislosti na scéně.
+import { normalize } from '../grades.js';
+
+// Barvy postavy: kůže, vlasy (s vousy a obočím), oči a rty. Text čte character/read.js, bez závislosti na scéně.
 export const DEFAULT_COLORS = { skin: '#b98a70', eyes: '#5d3a1d', lips: null }; // stejné pro obě postavy
 export const DEFAULT_HAIR = '#4a3020';
 
 // Řádek: [kmeny slova, barva, odstíny pro „světle“ a „tmavě“]. Bez odstínů se barva jen zesvětlí nebo ztmaví.
 // Nová barva = nový řádek, výš patří slova, která by jinak zachytil obecnější kmen.
+const LIGHT = 'svetl(?:a|e|ou|y|ych|ym|yma|ymi|ejsi\\w*)|nejsvetlejsi\\w*|svetlounk\\w*';
+const DARK = 'tmav(?:a|e|ou|y|ych|ym|yma|ymi|si\\w*|ejsi\\w*)|nejtmavsi\\w*|temn\\w*|tmavouck\\w*';
+const GRAY = 'sediv\\w*|sed(?:y|a|e|ou|ej|ym|ych|yma|ymi)|sedav\\w*|popelav\\w*|popelov\\w*|ocelov\\w*|kourov\\w*|myson\\w*';
+const RED = 'cerven\\w*|rud(?:a|e|ou|y|ej|ych|ym|yma|ymi)|krvav\\w*|karminov\\w*|sarlatov\\w*|rubinov\\w*|ohniv\\w*';
 const TABLES = {
   skin: [
-    ['porcelanov\\w*|alabastrov\\w*|mlecn\\w*', '#dcbcaa'],
-    ['bled\\w*|svetl(?:a|e|ou|y|ych|ym|ymi)', '#cfa48c'],
-    ['ruzov\\w*|narudl\\w*|ruzolic\\w*', '#cc9080'],
-    ['opalen\\w*|bronzov\\w*', '#a06a45'],
-    ['olivov\\w*', '#a17e56'],
-    ['sned\\w*|karamelov\\w*', '#85573a'],
-    ['cokoladov\\w*|hned\\w*', '#5e3a27', { svetle: '#7a4f36', tmave: '#402519' }],
-    ['tmav(?:a|e|ou|y|ych|ym|ymi)', '#472b1f'],
-    ['cern\\w*|ebenov\\w*', '#2b1a14'],
-    ['sediv\\w*|sed(?:y|a|e|ou|ej|ym|ych)|popelav\\w*', '#85888a'],
-    ['bil\\w*|snehobil\\w*', '#e3dad4'],
-    ['zelen\\w*', '#5f7f45'], ['modr\\w*', '#5679a0'], ['fialov\\w*', '#75598f'], ['cerven\\w*|rud(?:a|e|ou|y|ych|ym|ymi)', '#9c3a2c'], ['zlat\\w*', '#b8914a'],
+    ['telov\\w*|prirozen\\w*', DEFAULT_COLORS.skin],
+    ['porcelanov\\w*|alabastrov\\w*|mlecn\\w*|mramorov\\w*|slonovin\\w*|snehov\\w*|perletov\\w*|prusvitn\\w*|pruhledn\\w*', '#dcbcaa'],
+    [`bled\\w*|pobledl\\w*|${LIGHT}|kridov\\w*|neopalen\\w*|bez barvy`, '#cfa48c'],
+    ['ruzov\\w*|narudl\\w*|ruzolic\\w*|zarudl\\w*|ruz(?:o|em)\\w*|zardel\\w*|zacervenal\\w*|brunatn\\w*', '#cc9080'],
+    ['opalen\\w*|bronzov\\w*|osmahl\\w*|snedl\\w*|dozlatova|zbronzovel\\w*|medov\\w*|orisk\\w*|slunc\\w*', '#a06a45'],
+    ['olivov\\w*|zazloutl\\w*|nazloutl\\w*|zlut\\w*', '#a17e56'],
+    ['sned\\w*|karamelov\\w*|skoricov\\w*|pocern\\w*|mulatsk\\w*|indiansk\\w*|arabsk\\w*|cikansk\\w*|kakaov\\w*', '#85573a'],
+    ['cokolad\\w*|hned\\w*|kav(?:y|ov\\w*)|mahagonov\\w*', '#5e3a27', { svetle: '#7a4f36', tmave: '#402519' }],
+    [DARK, '#472b1f'],
+    ['cern\\w*|ebenov\\w*|uhlov\\w*', '#2b1a14'],
+    [`${GRAY}|mrtvoln\\w*|kamenn\\w*`, '#85888a'],
+    ['bil\\w*|snehobil\\w*|albinsk\\w*|albinotick\\w*', '#e3dad4'],
+    ['zelen\\w*', '#5f7f45'], ['modr\\w*|namodral\\w*', '#5679a0'], ['fialov\\w*', '#75598f'], [`${RED}`, '#9c3a2c'], ['zlat\\w*', '#b8914a'],
   ],
   hair: [
-    ['blond\\w*|plav\\w*|zlat\\w*', '#bf9c68', { svetle: '#d9bd85', tmave: '#8c6b41' }],
-    ['hned\\w*|brunet\\w*', '#4a3020', { svetle: '#78543a', tmave: '#2c1c13' }],
-    ['kastanov\\w*|kastan\\w*', '#5c2f1e'],
-    ['zrzav\\w*|zrzk\\w*|rezav\\w*|rysav\\w*', '#87451f', { svetle: '#b56a38', tmave: '#5f2a15' }],
-    ['uhlove cern\\w*|havran\\w*|cern\\w*', '#120f0e'],
-    ['prosediv\\w*|melirovan\\w*', '#6d6761'],
-    ['stribrn\\w*|platinov\\w*', '#c9c8c6'],
-    ['sediv\\w*|sed(?:y|e|a|ou|ej|ym|ymi|ych)', '#8d8a86', { svetle: '#b3b1ad', tmave: '#5a5855' }],
-    ['bil\\w*|snehobil\\w*', '#e9e6e0'],
+    ['blond\\w*|plav\\w*|zlat\\w*|zlatist\\w*|psenic\\w*|slam\\w*|med(?:u|ov\\w*)|obil\\w*|piskov\\w*|zlut\\w*|blondat\\w*', '#bf9c68', { svetle: '#d9bd85', tmave: '#8c6b41' }],
+    ['hned\\w*|brunet\\w*|cokoladov\\w*|kavov\\w*|orechov\\w*|oriskov\\w*|hnedav\\w*|karamelov\\w*', '#4a3020', { svetle: '#78543a', tmave: '#2c1c13' }],
+    ['kastanov\\w*|kastan\\w*|mahagonov\\w*', '#5c2f1e'],
+    ['zrzav\\w*|zrzk\\w*|rzi|rez|medi|lisky|mrkv(?:e|i)|rezav\\w*|rezat\\w*|rysav\\w*|ryz(?:i|iho|im|ich|imi)|medenn?\\w*|lisc\\w*|mrkvov\\w*|tizianov\\w*|rusov\\w*', '#87451f', { svetle: '#b56a38', tmave: '#5f2a15' }],
+    ['havran\\w*|cern\\w*|uhl\\w*|ebenov\\w*|ebenu|inkoust\\w*|smol\\w*|onyxov\\w*', '#120f0e'],
+    ['prosediv\\w*|melirovan\\w*|prosedl\\w*|prokvetl\\w*|prokvetaj\\w*|sedivejic\\w*|sedinkov\\w*|pepr\\w* a sul', '#6d6761'],
+    ['stribr\\w*|platinov\\w*|mesicn\\w*', '#c9c8c6'],
+    [GRAY, '#8d8a86', { svetle: '#b3b1ad', tmave: '#5a5855' }],
+    ['bil\\w*|snehobil\\w*|snezn\\w*|snehov\\w*|bel\\w*|mlecn\\w*', '#e9e6e0'],
+    ['tyrkysov\\w*', '#5f9ed8'],
     ['modr\\w*', '#2456a8', { svetle: '#5f9ed8', tmave: '#152f63' }],
-    ['zelen\\w*', '#2f7d3a', { svetle: '#74b95a', tmave: '#1b4a25' }],
-    ['ruzov\\w*', '#d4608f'], ['fialov\\w*', '#6b3a94'], ['cerven\\w*', '#a01f22'], ['oranzov\\w*', '#cf6420'],
+    ['zelen\\w*|smaragdov\\w*', '#2f7d3a', { svetle: '#74b95a', tmave: '#1b4a25' }],
+    ['ruzov\\w*', '#d4608f'], ['fialov\\w*|purpurov\\w*|levandulov\\w*', '#6b3a94'], [RED, '#a01f22'], ['oranzov\\w*|pomerancov\\w*', '#cf6420'],
+    [LIGHT, '#cdb083'], [DARK, '#2a1c14'],
   ],
   eyes: [
-    ['modr\\w*', '#56809f'], ['hned\\w*', '#5d3a1d'], ['zelen\\w*', '#5c7548'], ['sediv\\w*|sed(?:y|e|a|ou|ej|ym|yma|ymi|ych)', '#7f8c95'],
-    ['oriskov\\w*', '#86642f'], ['jantarov\\w*|medov\\w*|zlat\\w*', '#b87a22'], ['cern\\w*', '#1e130d'], ['tyrkysov\\w*', '#3fa3a0'],
-    ['fialov\\w*', '#7a56b0'], ['cerven\\w*|rud(?:e|y|a|ou|ych|ym|yma|ymi)', '#a8231d'], ['bil\\w*', '#d5dade'],
+    ['modrozelen\\w*|zelenomodr\\w*|tyrkysov\\w*|akvamarinov\\w*|morsk\\w*', '#3fa3a0'],
+    ['sedomodr\\w*|modrosed\\w*', '#7f8c95'], ['hnedozelen\\w*|zelenohned\\w*', '#86642f'],
+    ['modr\\w*|pomnenkov\\w*|blankytn\\w*|safirov\\w*|chrpov\\w*|nebesk\\w*|azurov\\w*|nebe\\w*|more|pomnenk\\w*', '#56809f'],
+    ['hned\\w*|cokoladov\\w*|kavov\\w*|kastan\\w*|srnc\\w*|lanich|lani|laneni|hnedav\\w*|prirozen\\w*', DEFAULT_COLORS.eyes], ['zelen\\w*|smaragd\\w*|travov\\w*|olivov\\w*|mechov\\w*|trav\\w*', '#5c7548'],
+    [`${GRAY}|stribrn\\w*|stribrit\\w*`, '#7f8c95'],
+    ['oriskov\\w*|orisk\\w*|orechov\\w*', '#86642f'], ['jantar\\w*|medov\\w*|med(?:u|em)?|zlat\\w*|zlut\\w*|konakov\\w*|vlci|oranzov\\w*', '#b87a22'],
+    ['cern\\w*|uhlov\\w*|uhel|uhlik\\w*|ebenov\\w*|trnkov\\w*|trnk\\w*|havran\\w*', '#1e130d'],
+    ['fialov\\w*|ametystov\\w*', '#7a56b0'], [RED, '#a8231d'], ['bil\\w*|slep\\w*|mlecn\\w*|zakalen\\w*|ledov\\w*', '#d5dade'],
+    [LIGHT, '#93abb8'], [DARK, '#2f1d11'],
   ],
   lips: [
-    ['ruzov\\w*', '#c0626c'], ['malinov\\w*', '#a82c4c'], ['koralov\\w*', '#cc5a45'], ['broskvov\\w*|merunkov\\w*', '#cc8468'],
-    ['vinov\\w*|bordo\\w*|tresnov\\w*|rud(?:e|y|a|ou|ych|ym|ymi)', '#6b1a26'], ['cerven\\w*|rtenk\\w*', '#a81c22'],
-    ['hned\\w*', '#75402f'], ['bled\\w*', '#b88d80'], ['fialov\\w*', '#66325f'], ['modr\\w*', '#4a6288'], ['cern\\w*', '#1c1214'], ['bil\\w*', '#d8cdc8'],
+    ['ruzov\\w*|ruze', '#c0626c'], ['malinov\\w*|malin\\w*|jahodov\\w*|jahod\\w*', '#a82c4c'], ['koralov\\w*|lososov\\w*|oranzov\\w*', '#cc5a45'], ['broskvov\\w*|merunkov\\w*|telov\\w*', '#cc8468'],
+    ['vinov\\w*|bordo\\w*|tresnov\\w*|tresn\\w*|visnov\\w*|rud(?:e|y|a|ou|ych|ym|ymi)|rubinov\\w*', '#6b1a26'], [`${RED}|nalicen\\w*|namalovan\\w*|nabarven\\w*|rtenk\\w*`, '#a81c22'],
+    ['hned\\w*|cokoladov\\w*', '#75402f'], ['bled\\w*|bezkrevn\\w*|pobledl\\w*', '#b88d80'], ['fialov\\w*|svestkov\\w*|ostruzinov\\w*', '#66325f'], ['modr\\w*|promrzl\\w*|namodral\\w*', '#4a6288'], ['cern\\w*', '#1c1214'], ['bil\\w*', '#d8cdc8'],
+    [LIGHT, '#d09c90'], [DARK, '#6a332c'],
   ],
 };
-const any = (s) => new RegExp(`(?<![a-z])(?:${s})(?![a-z])`, 'g');
-export const COLORS = Object.fromEntries(Object.entries(TABLES).map(([part, rows]) => [part, rows.map(([stems, hex, shades]) => ({
-  re: any(`(?:(?:svetle|tmave) ?)?(?:${stems})`),
-  pick: (found) => {
-    const tint = /^(svetle|tmave)(?= ?[a-z]{3})/.exec(found)?.[1];
-    return tint ? shades?.[tint] ?? shade(hex, tint === 'svetle' ? 0.22 : -0.45) : hex;
-  },
-}))]));
+export const COLOR_WORDS = Object.values(TABLES).flat().map(([stems]) => stems);
+const COLORS = Object.fromEntries(Object.entries(TABLES).map(([part, rows]) => [part, rows.map(([stems, hex, shades]) => ({ re: new RegExp(`^(?:${stems})$`), hex, shades }))]));
 
 // Barva pro celé slovo nebo spojení („tmavě modré“), null, když ji daná část nezná.
+const found = new Map();
 export function colorOf(part, text) {
-  for (const { re, pick } of COLORS[part]) {
-    re.lastIndex = 0;
-    if (re.exec(text)?.[0] === text) return pick(text);
-  }
-  return null;
+  const key = `${part} ${text}`;
+  if (found.has(key)) return found.get(key);
+  const [, tint, word] = /^(?:(svetle|tmave) )?(.+)$/.exec(text) ?? [];
+  const row = COLORS[part].find(({ re }) => re.test(word));
+  const value = !row ? null : tint ? row.shades?.[tint] ?? shade(row.hex, tint === 'svetle' ? 0.22 : -0.45) : row.hex;
+  if (found.size < 5000) found.set(key, value);
+  return value;
 }
+
+// Slova, která část prozradí sama: „blond“, „opálený muž“.
+const IMPLIED = [
+  ['hair', /^(blond|plav|zrz|rezav|rezat|rysav|ryzi|brunet|kastan|platin|prosediv|prosed|melir|psenic|havran|rusov|sedivejic|sediv(?!on))/],
+  ['skin', /^(opalen|sned|bled|pobledl|porcelan|alabastr|bronz|osmahl|ebenov|olivov|pocern|mulat|zarudl|ruzolic|albin|zsin|cokolad|neopal|brunatn|zardel)/],
+  ['eyes', /^(orisk|pomnenk)/], ['lips', /^(malinov|koralov|vinov|nalicen|namalovan)/],
+];
+export const impliedPart = (word) => IMPLIED.find(([part, re]) => re.test(word.replace(/^(svetle|tmave) /, '')) && colorOf(part, word))?.[0];
+// Podstatná jména, ke kterým se barva váže.
+export const COLOR_NOUNS = { skin: 'kuz(?:e|i|ich|emi)|plet(?:i|e)?|pokozk\\w*|teint\\w*|komplex\\w*' };
 
 export function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
@@ -75,119 +98,23 @@ export function naturalLips(skin) {
   return `#${at(skin).map((c, i) => Math.round(c * red[i]).toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Nabídka v panelu: [nápis na tlačítku]. Význam mu dá podstatné jméno.
+// Nabídka v panelu. Význam slovu dá podstatné jméno. more = další barvy, které umí použít popis postavy.
 export const COLOR_MENU = [
-  { part: 'skin', title: 'Kůže', noun: 'kůže', words: ['porcelánová', 'bledá', 'růžová', 'opálená', 'olivová', 'snědá', 'hnědá', 'tmavá', 'černá', 'šedá', 'zelená', 'modrá', 'červená', 'původní', 'světlejší', 'tmavší'] },
-  { part: 'hair', title: 'Vlasy, vousy a obočí', noun: 'vlasy', words: ['blond', 'hnědé', 'kaštanové', 'rezavé', 'černé', 'prošedivělé', 'šedivé', 'bílé', 'červené', 'růžové', 'fialové', 'modré', 'zelené', 'původní', 'světlejší', 'tmavší'] },
-  { part: 'eyes', title: 'Oči', noun: 'oči', words: ['modré', 'světle modré', 'hnědé', 'tmavě hnědé', 'zelené', 'šedé', 'oříškové', 'jantarové', 'černé', 'tyrkysové', 'fialové', 'červené', 'původní', 'světlejší', 'tmavší'] },
-  { part: 'lips', title: 'Rty', noun: 'rty', words: ['přirozené', 'růžové', 'malinové', 'červené', 'vínové', 'korálové', 'broskvové', 'hnědé', 'bledé', 'fialové', 'černé', 'světlejší', 'tmavší'] },
+  { part: 'skin', title: 'Kůže', noun: 'kůže', words: ['tělová', 'porcelánová', 'bledá', 'růžová', 'opálená', 'olivová', 'snědá', 'hnědá', 'tmavá', 'černá', 'šedá', 'zelená', 'modrá', 'červená'], more: ['bílá', 'fialová', 'zlatá'] },
+  { part: 'hair', title: 'Vlasy, vousy a obočí', noun: 'vlasy', words: ['blond', 'světlé', 'hnědé', 'tmavé', 'kaštanové', 'rezavé', 'černé', 'prošedivělé', 'šedivé', 'stříbrné', 'bílé', 'červené', 'oranžové', 'růžové', 'fialové', 'modré', 'zelené'], more: [] },
+  { part: 'eyes', title: 'Oči', noun: 'oči', words: ['modré', 'světle modré', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'zelené', 'šedé', 'oříškové', 'jantarové', 'černé', 'tyrkysové', 'fialové', 'červené'], more: ['bílé'] },
+  { part: 'lips', title: 'Rty', noun: 'rty', words: ['přirozené', 'světlé', 'tmavé', 'růžové', 'malinové', 'červené', 'vínové', 'korálové', 'broskvové', 'hnědé', 'bledé', 'fialové', 'černé'], more: ['modré', 'bílé'] },
 ];
 
-const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const NOUNS = {
-  skin: /^(kuz[eiu]\w*|plet(i)?|tel[oaeu]m?|pokozk\w*)$/, hair: /^(vlas\w*|vous\w*|oboc\w*|fous\w*|knir\w*|brad\w*|plnovous\w*|uces\w*)$/,
-  eyes: /^(oci\w*|ok[oaeu]m?|duhovk\w*)$/, lips: /^(rty|rtu|rtum|rtech|ret|usta|ust|usty|ustech|rtenk\w*)$/,
-};
-// Slova, která část prozradí sama: „blond“, „opálený muž“.
-const IMPLIED = [['hair', /^(blond|plav|zrz|rezav|rysav|brunet|kastan|platin|prosediv|melir)/], ['skin', /^(opalen|sned|bled|porcelan|alabastr|bronz|ebenov|olivov)/], ['eyes', /^orisk/], ['lips', /^(malinov|koralov|vinov)/]];
-const NEUTRAL = /^(prirozen|puvodn|normaln|vychoz|obycejn)\w*$|^reset$/;
-const LIGHTER = /^(svetlejsi|bledsi)\w*$/;
-const DARKER = /^(tmavejsi|tmavsi|opalenejsi|snedsi)\w*$/;
-const PEOPLE = /^(muz\w*|zen\w*|oba|obe|obema|vsichni)$/;
-const FILLER = /^(je|jsou|bude|budou|at|ma|maji|mit|dej|udelej|obarv\w*|nabarv\w*|namaluj|barv\w*|s|se|na|do|v|k|a|i|o|jeho|jeji|chci|aby|odstin\w*)$/;
-const AMOUNTS = { trochu: 0.5, mirne: 0.5, lehce: 0.5, trosku: 0.5, velmi: 1.5, hodne: 1.5, mnohem: 1.5, moc: 1.5 };
-
-// Vrátí [{ who, part, change(dosavadní barva) → barva nebo null = původní }] a slova, kterým nerozumí.
-export function parseColors(input) {
-  const raws = input.replace(/mu[žz]\S*\s+a\s+[žz]en\S*/gi, 'oba').split(/[\s,;.:!?]+/).filter(Boolean);
-  const items = [];
-  const unknown = [];
-  let amount = 1;
-  for (let i = 0; i < raws.length; i++) {
-    let raw = raws[i];
-    let word = normalize(raw).replace(/[^a-z]/g, '');
-    const part = Object.keys(NOUNS).find((p) => NOUNS[p].test(word));
-    const next = raws[i + 1] && normalize(raws[i + 1]).replace(/[^a-z]/g, '');
-    // „modrooká“, „černovlasý“
-    const joined = /^(\w+?)o(ok|vlas|vous)(y|a|e|ou|eho|ej|em|ym)$/.exec(word);
-    if (part) {
-      items.push({ noun: part });
-      if (word.startsWith('rtenk')) items.at(-1).strong = true;
-    } else if (joined) {
-      items.push({ color: { raw, word: `${joined[1]}e`, amount } }, { noun: joined[2] === 'ok' ? 'eyes' : 'hair' });
-    } else if (PEOPLE.test(word)) items.push({ who: word.startsWith('muz') ? 'male' : word.startsWith('zen') ? 'female' : 'all' });
-    else if (word in AMOUNTS) { amount = AMOUNTS[word]; continue; }
-    else if (!FILLER.test(word)) {
-      if (/^(svetle|tmave|uhlove)$/.test(word) && next && Object.keys(COLORS).some((p) => colorOf(p, next))) {
-        raw = `${raw} ${raws[++i]}`;
-        word = `${word} ${next}`;
-      }
-      const known = NEUTRAL.test(word) || LIGHTER.test(word) || DARKER.test(word) || /^(svetl|tmav)(y|a|e|ou|ych|ym|ymi|yma)$/.test(word) || Object.keys(COLORS).some((p) => colorOf(p, word));
-      if (known) items.push({ color: { raw, word, amount } });
-      else unknown.push(raw);
-    }
-    amount = 1;
+// Opačný směr: slova, kterými se barva dá přesně nazvat.
+const NAMES = new Map(COLOR_MENU.map(({ part, words, more }) => {
+  const names = new Map();
+  const all = [...words, ...more];
+  const shades = all.flatMap((word) => (/[éá]$/.test(word) && !/^(svět|tmav)/.test(word) ? ['světle', 'tmavě'].map((tint) => `${tint} ${word}`) : []));
+  for (const word of [...all, ...shades]) {
+    const hex = colorOf(part, normalize(word));
+    if (hex && !names.has(hex)) names.set(hex, word);
   }
-
-  const orders = [];
-  let who = null; // bez oslovení rozhodne panel
-  let topic = null;
-  let waiting = []; // „oči a vlasy černé“: podstatná jména čekající na barvu
-  let pending = []; // barvy čekající na podstatné jméno
-  let last = null;
-  const impliedBy = (color) => IMPLIED.find(([, re]) => re.test(color.word))?.[0];
-  const apply = (noun, color) => {
-    // „opálená modrooká“: opálená se očí netýká, patří ke kůži.
-    const part = changeOf(noun, color) ? noun : impliedBy(color) ?? noun;
-    const change = changeOf(part, color);
-    if (change) orders.push({ who, part, change });
-    else unknown.push(color.raw);
-    topic = part;
-    last = color;
-  };
-  const flush = () => {
-    // „hnědé oči a vlasy“: zbylá podstatná jména převezmou poslední barvu.
-    if (last) for (const part of waiting) apply(part, last);
-    for (const color of pending) {
-      const implied = impliedBy(color);
-      // Samotné „původní“ vrátí všechno.
-      if (implied) apply(implied, color);
-      else if (NEUTRAL.test(color.word)) for (const part of Object.keys(COLORS)) orders.push({ who, part, change: () => null });
-      else unknown.push(`${color.raw} (čeho?)`);
-    }
-    waiting = [];
-    pending = [];
-  };
-  items.forEach((item, i) => {
-    if (item.who) {
-      flush();
-      // „modré oči má muž“: oslovení na konci platí i pro to, co zaznělo před ním.
-      if (!who && i === items.length - 1) for (const o of orders) o.who = item.who;
-      who = item.who;
-      last = null;
-    } else if (item.noun) {
-      if (pending.length) {
-        for (const color of pending) apply(item.noun, color);
-        pending = [];
-      } else waiting.push(item.noun);
-    } else if (waiting.length) {
-      for (const part of waiting) apply(part, item.color);
-      waiting = [];
-    } else if (items[i + 1]?.noun || items[i + 1]?.color) pending.push(item.color);
-    else if (topic && changeOf(topic, item.color)) {
-      for (const color of [...pending, item.color]) apply(topic, color);
-      pending = [];
-    } else pending.push(item.color);
-  });
-  flush();
-  return { orders, unknown };
-}
-
-function changeOf(part, { word, amount }) {
-  if (NEUTRAL.test(word)) return () => null;
-  const hex = colorOf(part, word);
-  if (hex) return () => hex;
-  if (LIGHTER.test(word) || /^svetl/.test(word)) return (old) => shade(old, 0.15 * amount);
-  if (DARKER.test(word) || /^tmav/.test(word)) return (old) => shade(old, -0.22 * amount);
-  return null;
-}
+  return [part, names];
+}));
+export const colorName = (part, hex) => NAMES.get(part).get(hex);

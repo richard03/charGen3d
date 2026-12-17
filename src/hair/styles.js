@@ -14,7 +14,7 @@ export const HAIR = {
   bald: {},
   shaved: { length: 0.04 },
   buzz: { length: 0.13, comb: 'up', messy: 0.1, volume: 0.1 },
-  short: { length: 0.3, sides: 0.45 },
+  short: { length: 0.28, sides: 0.45 }, // obyčejné vlasy postavy, o které nikdo nic neřekl
   medium: { length: 0.5, part: 'left', messy: 0.3 },
   long: { length: 0.78, part: 'center' },
   bob: { length: 0.64, part: 'left', messy: 0.05, volume: 0.5 },
@@ -48,8 +48,8 @@ export const BEARD = {
   short: { mustache: 0.25, chin: 0.24, jaw: 0.2, burns: 0.18, soul: 0.2, join: true },
   full: { mustache: 0.35, chin: 0.42, jaw: 0.34, burns: 0.2, soul: 0.3, join: true },
   long: { mustache: 0.45, chin: 0.8, jaw: 0.55, burns: 0.25, soul: 0.5, join: true },
-  mustache: { mustache: 0.35 },
-  walrus: { mustache: 0.6 },
+  mustache: { mustache: 0.35, tip: 'none' },
+  walrus: { mustache: 0.6, tip: 'none' },
   handlebar: { mustache: 0.4, tip: 'curled' },
   goatee: { chin: 0.4, soul: 0.25 },
   circle: { mustache: 0.28, chin: 0.32, soul: 0.25, join: true },
@@ -75,7 +75,7 @@ export const BROWS = {
 export const hairLength = (v) => 0.1 * v + 0.55 * v ** 3.2;
 export const beardLength = (v) => 0.05 * v + 0.27 * v ** 3;
 
-export const emptyGroom = () => ({ hair: { ...NO_HAIR }, beard: { ...NO_BEARD }, brow: { ...BROWS.natural }, color: DEFAULT_HAIR }); // vlasy a vousy mají společnou barvu
+export const emptyGroom = () => ({ hair: { ...NO_HAIR, ...HAIR.short }, beard: { ...NO_BEARD }, brow: { ...BROWS.natural }, color: DEFAULT_HAIR }); // vlasy a vousy mají společnou barvu
 
 // Žena vousy nikdy nemá, ať už o ně řekne kdokoli.
 export const groomFor = (sex, groom) => (sex === 'female' && hasBeard(groom.beard) ? { ...groom, beard: { ...NO_BEARD } } : groom);
@@ -93,15 +93,18 @@ export function resizeBeard(beard, size) {
 }
 
 // Nabídka v panelu. Podstatné jméno určuje tvar, přídavné jméno míru některé vlastnosti.
+// more = další tvary, které umí použít popis postavy.
 export const GROOM_MENU = [
-  { key: 'hair', title: 'Účes',
-    shapes: ['ježek', 'sestřih', 'patka', 'undercut', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'dva copy', 'drdol', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura', 'pleš'],
-    traits: [['delší'], ['kratší'], ['hustší'], ['řidší'], ['vlnité'], ['kudrnaté'], ['rovné'], ['rozcuchané'], ['uhlazené']] },
-  { key: 'beard', title: 'Vousy',
-    shapes: ['strniště', 'plnovous', 'knír', 'řídítka', 'kozí bradka', 'kruhová bradka', 'licousy', 'kotlety', 'vousy do copu', 'bez vousů'],
-    traits: [['delší'], ['kratší'], ['hustší'], ['řidší'], ['kudrnaté'], ['rovné']] },
-  { key: 'brow', title: 'Obočí',
+  { key: 'hair', title: 'Účes', noun: 'vlasy',
+    shapes: ['holá hlava', 'vyholená hlava', 'ježek', 'sestřih', 'patka', 'undercut', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'dva copy', 'drdol', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura'],
+    traits: ['krátké', 'polodlouhé', 'dlouhé', 'husté', 'řídké', 'rovné', 'vlnité', 'kudrnaté', 'učesané', 'rozcuchané'],
+    details: ['pěšinka vlevo', 'pěšinka uprostřed', 'pěšinka vpravo', 'ofina'],
+    more: ['bez ofiny', 'patka dozadu', 'nízký culík', 'vlasy po pas', 'ulízané vlasy', 'dlouhá ofina', 'krátká ofina', 'vlasy dozadu', 'vlasy dopředu', 'vlasy nahoru', 'krátké po stranách', 'sestříhané po stranách', 'po stranách dohola'], moreTraits: ['jemné'] },
+  { key: 'beard', title: 'Vousy', noun: 'vousy',
+    shapes: ['bez vousů', 'strniště', 'plnovous', 'knír', 'mroží knír', 'řídítka', 'kozí bradka', 'kruhová bradka', 'licousy', 'kotlety', 'vousy do copu'],
+    traits: ['krátké', 'dlouhé', 'husté', 'řídké', 'rovné', 'vlnité', 'kudrnaté'],
+    more: ['vousy', 'vousy pod rtem', 'vousy po pas', 'krakonošovy vousy'], moreTraits: ['rozcuchané'] },
+  { key: 'brow', title: 'Obočí', noun: 'obočí',
     shapes: ['přirozené obočí', 'rovné obočí', 'obloukové obočí', 'zalomené obočí', 'srostlé obočí', 'bez obočí'],
-    traits: [['hustší'], ['řidší'], ['tlustší'], ['tenčí'], ['delší'], ['kratší'], ['klenutější']] },
+    traits: ['husté', 'řídké', 'tlusté', 'tenké', 'dlouhé', 'krátké', 'klenuté'], more: [], moreTraits: [] },
 ];
-export const TRAIT_NOUN = { hair: 'vlasy', beard: 'vousy', brow: 'obočí' };
