@@ -35,6 +35,8 @@ export class HeadSurface {
     const eyes = shape.meshes.filter((m) => m !== this.data);
     this.eyeY = eyes.reduce((sum, m) => sum + average(m.position0, 1), 0) / eyes.length;
     this.center0 = new THREE.Vector3(0, this.eyeY + 0.03, 0.045);
+    this.eye0 = new THREE.Box3().setFromArray(eyes[0].position0).getCenter(new THREE.Vector3()); // střed oka v klidu
+    this.eye0.x = Math.abs(this.eye0.x);
     this.cells = new Int32Array(COLS * ROWS).fill(-1);
     this.bary = new Float32Array(COLS * ROWS * 2);
     this.rest = new Float32Array(COLS * ROWS * 3);

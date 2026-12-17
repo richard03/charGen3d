@@ -10,6 +10,7 @@ const SIDES = ['l', 'r'];
 const IDLE_STANCE = { width: 0.105, toe: 11 };
 const WALK_STANCE = { width: 0.065, toe: 7 };
 const PREP = 0.2; // příprava na první krok (s)
+const HEEL_SPEED = 60; // nejrychlejší návrat automaticky zvednuté paty (°/s)
 const COM_AHEAD = 0.045; // těžiště stojícího člověka je kousek před kotníky
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 const smooth = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
@@ -528,10 +529,12 @@ export class Brain {
       const foot = this.feet[f];
       const leg = this.legs[f];
       // Když ohnutí kotníku na plné chodidlo nestačí, zvedne se pata, aby se špička nebořila do země.
+      // Zpátky klesá jen postupně: výška pánve už je spočítaná a noha by se jinak skokem propnula.
+      const lowest = Math.max(0, foot.auto - HEEL_SPEED * dt);
       for (let i = 0; i < 4; i++) {
         leg.solve(pos, pelvisQuat, this.footTarget(f, heel, air), pose);
         if (i && leg.over < 0.1) break;
-        foot.auto = clamp(foot.auto + leg.over, 0, 40);
+        foot.auto = clamp(foot.auto + leg.over, lowest, 40);
       }
       // Na zemi drží prsty naplocho, ve vzduchu se uvolní.
       const lifted = clamp((foot.y + air) / 0.05, 0, 1);

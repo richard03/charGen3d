@@ -161,6 +161,9 @@ class Builder {
 // Rty v klidovém tvaru: výška linky mezi rty vůči očím, polovina šířky, výška horního a dolního rtu.
 const LIPS = { male: [-0.0712, 0.029, 0.0077, 0.0095], female: [-0.0673, 0.0265, 0.0093, 0.0098] };
 
+// Síla malovaných řas.
+const LASHES = { male: 0.5, female: 1.15 };
+
 export class Hair {
   constructor(body, skinMaterial) {
     this.skin = body.skins[0];
@@ -193,6 +196,7 @@ export class Hair {
         diffuseColor.rgb *= strand.r * 2.0 * (gl_FrontFacing ? 1.0 : 0.5);
         diffuseColor.a *= strand.a;`);
     };
+    this.lashes = LASHES[body.sex];
     this.lips = { color: { value: new THREE.Color() }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
     this.paintSkin(skinMaterial);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
@@ -209,13 +213,26 @@ export class Hair {
     this.skinMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.hairPaint = this.paint;
       shader.uniforms.browPaint = this.browPaint;
+      const eye = this.surface.eye0.clone().sub(center0);
+      shader.uniforms.eyeAt = { value: new THREE.Vector4(eye.x, eye.y, eye.z, this.lashes) };
       shader.uniforms.lipColor = this.lips.color;
       shader.uniforms.lipShape = this.lips.shape;
       shader.uniforms.headCenter = { value: center0 };
       shader.vertexShader = `attribute vec3 restPosition;\nuniform vec3 headCenter;\nvarying vec3 vHead;\n${shader.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;');
-      shader.fragmentShader = `uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nvarying vec3 vHead;\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying vec3 vHead;\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
+        // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
+        vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
+        float lid = length(eye);
+        if (eye.z > 0.0 && lid < 22.0) {
+          float upper = smoothstep(-2.5, 2.0, eye.y);
+          float outer = smoothstep(-9.0, 9.0, eye.x);
+          diffuseColor.rgb *= 1.0 - vec3(0.30, 0.38, 0.40) * exp(-pow((lid - 13.5) / 2.6, 2.0)) * mix(0.55, 1.0, upper);
+          float width = mix(0.35, mix(0.5, 1.4, outer), upper) * (0.4 + 0.6 * eyeAt.w);
+          float line = 1.0 - smoothstep(width * 0.5, width * 1.5, lid - 12.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.008, 0.007), min(0.95, line * mix(0.35, 0.95, upper) * (0.45 + 0.55 * eyeAt.w)));
+        }
         // Rty: obrys se srdíčkem nahoře a obloukem dole, koutky klesají.
         float lipMask = 0.0;
         if (vHead.z > 0.0) {

@@ -43,7 +43,9 @@ export class Eyes {
         iris *= 1.0 - smoothstep(0.36 + soft, 0.36 - soft, r) * 0.985; // zornice
         vec3 white = mix(vec3(0.74, 0.71, 0.68), vec3(0.62, 0.42, 0.37), smoothstep(1.4, 2.6, r) * 0.6);
         diffuseColor.rgb = mix(iris, white, smoothstep(1.0 - soft, 1.0 + soft, r));
-        diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.05, 0.6, eye.y); // stín horního víčka`)
+        // Víčka a řasy vrhají na oko stín: shora nejvíc, trochu i v koutcích a dole.
+        diffuseColor.rgb *= 1.0 - 0.72 * smoothstep(0.0, 0.48, eye.y);
+        diffuseColor.rgb *= 1.0 - 0.5 * smoothstep(0.45, 0.95, abs(eye.x)) - 0.25 * smoothstep(0.25, 0.55, -eye.y);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.3, smoothstep(0.95, 1.2, r));');
     };
     return material;
