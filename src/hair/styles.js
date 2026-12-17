@@ -1,0 +1,80 @@
+// Účesy a vousy popsané parametry. Nový střih = nový řádek v HAIR nebo BEARD a slovo ve words.js.
+
+// length: délka 0–1 (viz hairLength), sides: délka po stranách a vzadu vůči vršku, nape: vlasy na zátylku (0–1, 0 = jako ostatní)
+// volume: objem, curl: 0 rovné – 1 drobné kudrny, messy: rozcuchání, fringe: ofina (0–1)
+// comb: side | forward | back | up, part: none | left | right | center
+// tie: none | ponytail | low | twintails | bun | braid | braids, crown: full | receding | balding | tonsure | mohawk
+export const NO_HAIR = {
+  length: 0, sides: 1, nape: 0, volume: 0.35, curl: 0, messy: 0.2, fringe: 0, comb: 'side', part: 'none', tie: 'none', crown: 'full', dreads: false,
+};
+
+export const HAIR = {
+  bald: {},
+  shaved: { length: 0.04 },
+  buzz: { length: 0.13, comb: 'up', messy: 0.1, volume: 0.1 },
+  short: { length: 0.3, sides: 0.45 },
+  medium: { length: 0.5, part: 'left', messy: 0.3 },
+  long: { length: 0.78, part: 'center' },
+  bob: { length: 0.64, part: 'left', messy: 0.05, volume: 0.5 },
+  afro: { length: 0.42, comb: 'up', curl: 1, volume: 0.8, messy: 0.5 },
+  ponytail: { length: 0.68, tie: 'ponytail', comb: 'back', messy: 0.1 },
+  lowtail: { length: 0.62, tie: 'low', comb: 'back', messy: 0.1 },
+  twintails: { length: 0.62, tie: 'twintails', part: 'center', messy: 0.1 },
+  bun: { length: 0.6, tie: 'bun', comb: 'back', messy: 0.1 },
+  braid: { length: 0.75, tie: 'braid', comb: 'back', messy: 0.1 },
+  braids: { length: 0.68, tie: 'braids', part: 'center', messy: 0.1 },
+  mohawk: { length: 0.42, comb: 'up', crown: 'mohawk', volume: 0.6 },
+  undercut: { length: 0.42, sides: 0, comb: 'back', volume: 0.5 },
+  slick: { length: 0.42, comb: 'back', volume: 0.05, messy: 0 },
+  quiff: { length: 0.38, sides: 0.3, comb: 'back', volume: 1, messy: 0.1 },
+  dreads: { length: 0.68, dreads: true, part: 'center', messy: 0.4, volume: 0.5 },
+  mullet: { length: 0.32, sides: 0.4, nape: 0.64, fringe: 0.4, comb: 'forward' },
+  tonsure: { length: 0.28, crown: 'tonsure', comb: 'forward', fringe: 0.3 },
+  balding: { length: 0.22, crown: 'balding' },
+  receding: { length: 0.26, sides: 0.5, crown: 'receding', comb: 'back' },
+  fringe: { length: 0.5, fringe: 0.8, comb: 'forward' },
+};
+
+// Délky 0–1 podle části obličeje: mustache knír, chin brada, jaw tváře a čelist, burns kotlety, soul pod rtem.
+// 0 = oholeno, do 0.1 = strniště. tip: none | curled (nakroucený knír), braid: spletená brada, join: knír spojený s bradkou
+export const NO_BEARD = { mustache: 0, chin: 0, jaw: 0, burns: 0, soul: 0, curl: 0.15, density: 0.8, tip: 'none', braid: false, join: false };
+
+export const BEARD = {
+  none: {},
+  stubble: { mustache: 0.08, chin: 0.08, jaw: 0.08, burns: 0.08, soul: 0.08 },
+  short: { mustache: 0.25, chin: 0.24, jaw: 0.2, burns: 0.18, soul: 0.2, join: true },
+  full: { mustache: 0.35, chin: 0.42, jaw: 0.34, burns: 0.2, soul: 0.3, join: true },
+  long: { mustache: 0.45, chin: 0.8, jaw: 0.55, burns: 0.25, soul: 0.5, join: true },
+  mustache: { mustache: 0.35 },
+  walrus: { mustache: 0.6 },
+  handlebar: { mustache: 0.4, tip: 'curled' },
+  goatee: { chin: 0.4, soul: 0.25 },
+  circle: { mustache: 0.28, chin: 0.32, soul: 0.25, join: true },
+  chops: { burns: 0.32, jaw: 0.28 },
+  burns: { burns: 0.25 },
+  soul: { soul: 0.25 },
+  braided: { mustache: 0.45, chin: 0.75, jaw: 0.34, burns: 0.22, soul: 0.4, join: true, braid: true },
+};
+
+export const DEFAULT_COLOR = '#4a3020';
+
+// Délka v metrech: první půlka rozsahu jsou krátké střihy, druhá sahá až k pasu.
+export const hairLength = (v) => 0.1 * v + 0.55 * v ** 3.2;
+export const beardLength = (v) => 0.05 * v + 0.27 * v ** 3;
+
+export const emptyGroom = () => ({ hair: { ...NO_HAIR }, beard: { ...NO_BEARD }, color: DEFAULT_COLOR }); // vlasy a vousy mají společnou barvu
+
+// Žena vousy nikdy nemá, ať už o ně řekne kdokoli.
+export const groomFor = (sex, groom) => (sex === 'female' && hasBeard(groom.beard) ? { ...groom, beard: { ...NO_BEARD } } : groom);
+
+export const hasHair = (hair) => hair.length > 0.005;
+const BEARD_PARTS = ['mustache', 'chin', 'jaw', 'burns', 'soul'];
+export const hasBeard = (beard) => BEARD_PARTS.some((k) => beard[k] > 0);
+export const beardSize = (beard) => Math.max(...BEARD_PARTS.map((k) => beard[k]));
+
+// Prodlouží nebo zkrátí všechny narostlé části vousů ve stejném poměru.
+export function resizeBeard(beard, size) {
+  const now = beardSize(beard);
+  if (!now) return beard;
+  return { ...beard, ...Object.fromEntries(BEARD_PARTS.map((k) => [k, Math.min(1, (beard[k] * size) / now)])) };
+}

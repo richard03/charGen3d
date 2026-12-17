@@ -8,6 +8,9 @@ import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
 import { BodyShape, PARAMS } from './shape/shape.js';
 import { applyOrder, parseShape } from './shape/adjectives.js';
+import { Hair } from './hair/hair.js';
+import { beardSize, emptyGroom, groomFor, hasBeard, hasHair, resizeBeard, NO_BEARD, BEARD, NO_HAIR, HAIR } from './hair/styles.js';
+import { parseGroom } from './hair/words.js';
 
 const BASE = import.meta.env.BASE_URL;
 const MAX_WIRE_LOD = 1; // hrany se exportují jen pro úrovně 0 a 1
@@ -130,6 +133,7 @@ async function loadBody(sex, lod) {
   }
   body.rig = new Rig(root, body.skins[0]);
   body.shape = new BodyShape(body.rig, body.meshes.map((m) => m.mesh));
+  body.hair = new Hair(body, surfaces.clay);
   return body;
 }
 
@@ -226,7 +230,18 @@ function reshape(sex) {
   if (!body || body.shapeUsed === shapes[sex]) return;
   body.shape.apply(shapes[sex]);
   body.shapeUsed = shapes[sex];
+  body.groomUsed = null; // vlasy vyrůstají z pokožky, po změně tvaru se postaví znovu
   brains.get(sex)?.setRig(body.rig);
+}
+
+// Účes a vousy patří postavě stejně jako tvar.
+const grooms = { male: emptyGroom(), female: emptyGroom() };
+const setGroom = (sex, groom) => { grooms[sex] = groomFor(sex, groom); };
+function regroom(sex) {
+  const body = bySex[sex];
+  if (!body || body.groomUsed === grooms[sex]) return;
+  body.hair.build(grooms[sex]);
+  body.groomUsed = grooms[sex];
 }
 
 // Mozky patří postavám, ne modelům: změna počtu trojúhelníků je nechá pokračovat.
@@ -278,15 +293,23 @@ function fromSlider(v) {
 
 function state() {
   const f = new FormData(panel);
-  return { model: f.get('model'), surface: f.get('surface'), shapeWho: f.get('shapeWho') ?? 'all', tris };
+  return { model: f.get('model'), surface: f.get('surface'), shapeWho: f.get('shapeWho') ?? 'all', hairWho: f.get('hairWho') ?? 'all', tris };
 }
 
 function applyLook() {
   const { surface } = state();
   for (const b of shown) {
-    for (const m of b.skins) m.material = surfaces[surface];
+    for (const m of b.skins) m.material = surface === 'clay' ? b.hair.skinMaterial : surfaces[surface];
     if (b.wire) b.wire.visible = $('#wire').checked;
+    b.hair.show(surface === 'normal' ? surfaces.normal : null);
   }
+}
+
+function showCount() {
+  const count = (n) => n.toLocaleString('cs-CZ');
+  const n = shown.reduce((sum, b) => sum + b.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0), 0);
+  const hair = shown.reduce((sum, b) => sum + b.hair.triangles, 0);
+  statusEl.textContent = `${count(n)} trojúhelníků ve scéně${hair ? ` + ${count(hair)} vlasy a vousy` : ''}`;
 }
 
 async function refresh() {
@@ -313,14 +336,15 @@ async function refresh() {
       bySex[sexes[i]] = b;
       if (!b.shapeUsed && !Object.keys(shapes[sexes[i]]).length) b.shapeUsed = shapes[sexes[i]];
       reshape(sexes[i]);
+      regroom(sexes[i]);
       brain.setRig(b.rig);
     });
     shown = bodies;
     posing.setRigs(bodies.map((b) => b.rig));
     syncShape();
+    syncHair();
     applyLook();
-    const n = bodies.reduce((sum, b) => sum + b.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0), 0);
-    statusEl.textContent = `${n.toLocaleString('cs-CZ')} trojúhelníků ve scéně`;
+    showCount();
   } catch (err) {
     console.error(err);
     if (id === request) statusEl.textContent = 'Model se nepodařilo načíst. Zkuste volbu přepnout znovu.';
@@ -363,6 +387,10 @@ panel.addEventListener('change', (e) => {
     syncShape();
     return;
   }
+  if (e.target.closest('#paneHair')) {
+    syncHair();
+    return;
+  }
   if (e.target.name === 'model') setView('front');
   if (e.target.id === 'tris') setTris(Number(e.target.value));
   if (e.target.name === 'model' || e.target.id === 'tris' || e.target.id === 'trisRange') refresh();
@@ -384,7 +412,7 @@ const posing = createPosing({ scene, camera, canvas });
 
 // Na kartě Kostra se pózuje ručně, jinak postavu řídí mozek.
 let manual = false;
-const TABS = ['Model', 'Shape', 'Rig'];
+const TABS = ['Model', 'Shape', 'Hair', 'Rig'];
 function showTab(name) {
   manual = name === 'Rig';
   for (const t of TABS) {
@@ -413,10 +441,8 @@ const shapeRows = PARAMS.map(([key, label, hint]) => {
   return { key, input, output };
 });
 
-const shapeTargets = () => {
-  const who = state().shapeWho;
-  return ['male', 'female'].filter((sex) => bySex[sex] && (who === 'all' || who === sex));
-};
+const targetsOf = (who) => ['male', 'female'].filter((sex) => bySex[sex] && (who === 'all' || who === sex));
+const shapeTargets = () => targetsOf(state().shapeWho);
 
 // Posuvník hlásí změny rychleji, než se kreslí. Tvar stačí přepočítat jednou za snímek.
 let shapeQueued = false;
@@ -425,9 +451,15 @@ function queueShape() {
   shapeQueued = true;
   requestAnimationFrame(() => {
     shapeQueued = false;
-    for (const sex of ['male', 'female']) reshape(sex);
+    for (const sex of ['male', 'female']) {
+      reshape(sex);
+      regroom(sex);
+    }
+    applyLook();
+    showCount();
     if (manual) posing.setActive(true); // ruční póza se srovná s novou kostrou
     syncShape();
+    syncHair();
   });
 }
 
@@ -443,46 +475,111 @@ function syncShape() {
   $('#shapeSize').textContent = targets.map((sex) => `${NAMES[sex]} ${Math.round(bySex[sex].shape.metrics.height * 100)} cm`).join(' · ');
 }
 
-// Vrátí true, když textu porozumí celému.
-function describeShape(text) {
-  const { orders, unknown } = parseShape(text);
+// Použije popis na oslovené postavy. Vrátí true, když textu porozumí celému.
+function describe({ orders, unknown }, targets, change, replyEl) {
   const changed = new Set();
   const missing = new Set();
+  const refused = new Set(); // postavy, kterých se příkaz netýká
   for (const order of orders) {
     // Bez oslovení platí slova pro postavu vybranou v panelu.
-    const list = order.who ? (order.who === 'all' ? ['male', 'female'].filter((s) => bySex[s]) : [order.who]) : shapeTargets();
+    const list = order.who ? (order.who === 'all' ? ['male', 'female'].filter((s) => bySex[s]) : [order.who]) : targets();
     for (const sex of list) {
       if (!bySex[sex]) { missing.add(NAMES[sex]); continue; }
-      shapes[sex] = applyOrder(shapes[sex], order);
-      changed.add(NAMES[sex]);
+      if (change(sex, order) === false) refused.add(sex);
+      else changed.add(NAMES[sex]);
     }
   }
   queueShape();
   const parts = [];
   if (changed.size) parts.push(`Upraveno: ${[...changed].join(' a ')}.`);
   if (missing.size) parts.push(`${[...missing].join(' a ')} teď není ve scéně.`);
+  if (refused.size && !changed.size) parts.push('Vousy má jen muž.');
   if (unknown.length) parts.push(`Neznám „${unknown.join('“, „')}“.`);
-  $('#shapeReply').textContent = parts.join(' ');
+  replyEl.textContent = parts.join(' ');
   return unknown.length === 0;
 }
-function submitShape() {
-  const input = $('#shapeText');
-  if (!input.value.trim()) return;
-  if (describeShape(input.value)) input.value = '';
-  else input.select();
+
+// Textové pole, tlačítko a nabídka slov na jedné kartě.
+function wireWords(name, run) {
+  const input = $(`#${name}Text`);
+  const submit = () => {
+    if (!input.value.trim()) return;
+    if (run(input.value)) input.value = '';
+    else input.select();
+  };
+  $(`#${name}Submit`).addEventListener('click', submit);
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    submit();
+  });
+  $(`#${name}Words`).addEventListener('click', (e) => {
+    if (e.target.dataset.word) run(e.target.dataset.word);
+  });
 }
-$('#shapeSubmit').addEventListener('click', submitShape);
-$('#shapeText').addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter') return;
-  e.preventDefault();
-  submitShape();
-});
-$('#shapeWords').addEventListener('click', (e) => {
-  if (e.target.dataset.word) describeShape(e.target.dataset.word);
-});
+wireWords('shape', (text) => describe(parseShape(text), shapeTargets, (sex, order) => {
+  shapes[sex] = applyOrder(shapes[sex], order);
+}, $('#shapeReply')));
 $('#shapeReset').addEventListener('click', () => {
   for (const sex of shapeTargets()) shapes[sex] = {};
   $('#shapeReply').textContent = '';
+  queueShape();
+});
+
+// --- vlasy a vousy ---
+const hairTargets = () => targetsOf(state().hairWho);
+const beardTargets = () => hairTargets().filter((sex) => sex === 'male');
+const withHair = (g) => (hasHair(g.hair) ? g.hair : { ...NO_HAIR, ...HAIR.short });
+const withBeard = (g) => (hasBeard(g.beard) ? g.beard : { ...NO_BEARD, ...BEARD.short });
+const HAIR_ROWS = [
+  ['Délka vlasů', (g) => g.hair.length, (g, v) => ({ ...g, hair: v < 0.03 ? { ...NO_HAIR } : { ...withHair(g), length: v } })],
+  ['Objem', (g) => g.hair.volume, (g, v) => ({ ...g, hair: { ...g.hair, volume: v } })],
+  ['Vlny a kudrny', (g) => g.hair.curl, (g, v) => ({ ...g, hair: { ...g.hair, curl: v } })],
+  ['Rozcuchání', (g) => g.hair.messy, (g, v) => ({ ...g, hair: { ...g.hair, messy: v } })],
+  ['Délka vousů', (g) => beardSize(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) }), true],
+  ['Hustota vousů', (g) => g.beard.density, (g, v) => ({ ...g, beard: { ...g.beard, density: v } }), true],
+].map(([label, get, set, beard = false]) => {
+  const row = document.createElement('label');
+  row.className = 'dof';
+  const title = Object.assign(document.createElement('span'), { textContent: label });
+  const output = document.createElement('output');
+  const input = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1, step: 0.01 });
+  input.addEventListener('input', () => {
+    for (const sex of beard ? beardTargets() : hairTargets()) setGroom(sex, set(grooms[sex], Number(input.value)));
+    queueShape();
+  });
+  row.append(title, output, input);
+  $('#hairParams').append(row);
+  return { get, input, output, beard };
+});
+$('#hairColor').addEventListener('input', (e) => {
+  for (const sex of hairTargets()) setGroom(sex, { ...grooms[sex], color: e.target.value });
+  queueShape();
+});
+
+function syncHair() {
+  for (const sex of ['male', 'female']) $(`#hairWho [value=${sex}]`).disabled = !bySex[sex];
+  if (!hairTargets().length) $('#hairWho [value=all]').checked = true;
+  const targets = hairTargets();
+  const bearded = beardTargets();
+  for (const button of $('#beardWords').children) button.disabled = !bearded.length;
+  for (const { get, input, output, beard } of HAIR_ROWS) {
+    input.disabled = beard && !bearded.length;
+    const values = (beard && bearded.length ? bearded : targets).map((sex) => get(grooms[sex]));
+    input.value = values.reduce((a, b) => a + b, 0) / values.length;
+    output.textContent = [...new Set(values.map((v) => Math.round(v * 100)))].join(' / ');
+  }
+  $('#hairColor').value = grooms[targets[0]].color;
+}
+
+wireWords('hair', (text) => describe(parseGroom(text), hairTargets, (sex, order) => {
+  if (order.beard && sex === 'female') return false;
+  setGroom(sex, order.change(grooms[sex]));
+  return true;
+}, $('#hairReply')));
+$('#hairReset').addEventListener('click', () => {
+  for (const sex of hairTargets()) grooms[sex] = emptyGroom();
+  $('#hairReply').textContent = '';
   queueShape();
 });
 
@@ -530,6 +627,7 @@ renderer.setAnimationLoop((now) => {
   if (!manual && shown.length) {
     const active = [...brains.values()].filter((b) => b.rig);
     for (const b of active) b.update(timer.getDelta());
+    for (const b of shown) b.hair.update(timer.getDelta());
     const mean = (k) => active.reduce((sum, b) => sum + b.body[k], 0) / active.length;
     if (active.length) moveFollow(mean('x'), mean('z'));
   }

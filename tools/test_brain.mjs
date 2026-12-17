@@ -7,6 +7,8 @@ import { Brain } from '../src/brain/brain.js';
 import { parseCommand } from '../src/brain/commands.js';
 import { BodyShape } from '../src/shape/shape.js';
 import { applyOrder, parseShape } from '../src/shape/adjectives.js';
+import { parseGroom } from '../src/hair/words.js';
+import { emptyGroom, groomFor } from '../src/hair/styles.js';
 
 globalThis.document ??= { querySelector: () => null };
 const { Rig } = await import('../src/rig.js');
@@ -61,6 +63,36 @@ shape('malý muž s velkým břichem, žena větší', { male: { height: -0.6, b
 shape('obézní', { '-': { fat: 1, belly: 0.8 } });
 shape('muž a žena nejmenší', { all: { height: -1 } });
 assert.deepEqual(parseShape('modrý').unknown, ['modrý']);
+
+// Účes a vousy: u každé věty stačí zkontrolovat vlastnosti, o které v ní jde.
+const groom = (text, expected) => {
+  const { orders, unknown } = parseGroom(text);
+  assert.deepEqual(unknown, [], text);
+  const out = {};
+  for (const o of orders) out[o.who ?? '-'] = o.change(out[o.who ?? '-'] ?? emptyGroom());
+  for (const [who, { hair = {}, beard = {}, ...rest }] of Object.entries(expected)) {
+    assert.ok(out[who], `${text}: ${who}`);
+    assert.partialDeepStrictEqual(out[who], { hair, beard, ...rest }, text);
+  }
+};
+groom('dlouhé rovné blond vlasy', { '-': { hair: { length: 0.8, curl: 0, sides: 1 }, color: '#bf9c68' } });
+groom('vlasy a vousy černé', { '-': { color: '#120f0e', beard: { join: true } } });
+groom('krátké vlasy a plnovous, rezavé', { '-': { color: '#87451f', hair: { length: 0.28 }, beard: { chin: 0.42 } } });
+for (const word of ['blond', 'hnědé', 'kaštanové', 'rezavé', 'černé', 'šedivé', 'bílé', 'červené', 'modré', 'zelené', 'světlejší', 'tmavší']) assert.deepEqual(parseGroom(word).unknown, [], word);
+assert.equal(parseGroom('šedivé vousy').orders[0].beard, true);
+assert.equal(parseGroom('vlasy a vousy černé').orders.at(-1).beard, false);
+assert.equal(groomFor('female', parseGroom('plnovous').orders[0].change(emptyGroom())).beard.chin, 0);
+groom('muž plešatý s dlouhým šedivým plnovousem, žena dlouhý zrzavý cop', {
+  male: { hair: { crown: 'balding' }, beard: { chin: 0.8 }, color: '#8d8a86' }, female: { hair: { tie: 'braid', length: 0.8 }, beard: { chin: 0 } },
+});
+groom('knír a kozí bradka', { '-': { beard: { mustache: 0.35, chin: 0.4, jaw: 0 } } });
+groom('nakroucený knír', { '-': { beard: { tip: 'curled' } } });
+groom('vysoký culík', { '-': { hair: { tie: 'ponytail' } } });
+groom('dlouhé vlasy s pěšinkou vpravo', { '-': { hair: { part: 'right', length: 0.8 } } });
+groom('plnovous, bez vousů', { '-': { beard: { chin: 0, mustache: 0 } } });
+groom('na ježka', { '-': { hair: { length: 0.13 } } });
+groom('modré číro', { '-': { hair: { crown: 'mohawk' }, color: '#2456a8' } });
+assert.deepEqual(parseGroom('hnusný').unknown, ['hnusný']);
 
 const SHAPES = {
   původní: {}, obr: { height: 1, muscle: 1, shoulders: 1, chest: 1, legs: 1, arms: 1 },

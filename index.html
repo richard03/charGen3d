@@ -14,6 +14,7 @@
   <div class="seg" role="tablist" aria-label="Panel">
     <button type="button" role="tab" id="tabModel" aria-controls="paneModel" aria-selected="true">Model</button>
     <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="false">Postava</button>
+    <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
     <button type="button" role="tab" id="tabRig" aria-controls="paneRig" aria-selected="false">Kostra</button>
   </div>
   <div class="pane" id="paneModel" role="tabpanel" aria-labelledby="tabModel">
@@ -75,6 +76,67 @@
     </div>
     <div id="shapeParams"></div>
     <div class="row"><span id="shapeSize"></span><span class="seg"><button type="button" id="shapeReset">Původní tvar</button></span></div>
+  </div>
+  <div class="pane" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
+    <fieldset id="hairWho"><legend>Upravit</legend><div class="seg">
+      <label><input type="radio" name="hairWho" value="male"><span>Muž</span></label>
+      <label><input type="radio" name="hairWho" value="female"><span>Žena</span></label>
+      <label><input type="radio" name="hairWho" value="all" checked><span>Oba</span></label>
+    </div></fieldset>
+    <label class="field">Popis vlasů a vousů
+      <span class="line"><input id="hairText" type="text" autocomplete="off" placeholder="Např. dlouhé vlasy a plnovous"><button type="button" id="hairSubmit">Použít</button></span>
+    </label>
+    <p class="hint" id="hairReply" role="status"></p>
+    <div id="hairWords">
+      <p class="hint">Účes</p>
+      <div class="chips">
+        <button type="button" data-word="krátké vlasy">krátké vlasy</button>
+        <button type="button" data-word="dlouhé vlasy">dlouhé vlasy</button>
+        <button type="button" data-word="mikádo">mikádo</button>
+        <button type="button" data-word="na ježka">na ježka</button>
+        <button type="button" data-word="culík">culík</button>
+        <button type="button" data-word="cop">cop</button>
+        <button type="button" data-word="drdol">drdol</button>
+        <button type="button" data-word="afro">afro</button>
+        <button type="button" data-word="dredy">dredy</button>
+        <button type="button" data-word="číro">číro</button>
+        <button type="button" data-word="undercut">undercut</button>
+        <button type="button" data-word="ofina">ofina</button>
+        <button type="button" data-word="vlnité">vlnité</button>
+        <button type="button" data-word="pleš">pleš</button>
+      </div>
+      <p class="hint">Vousy</p>
+      <div class="chips" id="beardWords">
+        <button type="button" data-word="strniště">strniště</button>
+        <button type="button" data-word="plnovous">plnovous</button>
+        <button type="button" data-word="dlouhé vousy">dlouhé vousy</button>
+        <button type="button" data-word="knír">knír</button>
+        <button type="button" data-word="nakroucený knír">nakroucený knír</button>
+        <button type="button" data-word="kozí bradka">kozí bradka</button>
+        <button type="button" data-word="kruhová bradka">kruhová bradka</button>
+        <button type="button" data-word="kotlety">kotlety</button>
+        <button type="button" data-word="spletené vousy">spletené vousy</button>
+        <button type="button" data-word="bez vousů">bez vousů</button>
+      </div>
+      <p class="hint">Barva</p>
+      <div class="chips">
+        <button type="button" data-word="blond">blond</button>
+        <button type="button" data-word="hnědé">hnědé</button>
+        <button type="button" data-word="kaštanové">kaštanové</button>
+        <button type="button" data-word="rezavé">rezavé</button>
+        <button type="button" data-word="černé">černé</button>
+        <button type="button" data-word="šedivé">šedivé</button>
+        <button type="button" data-word="bílé">bílé</button>
+        <button type="button" data-word="červené">červené</button>
+        <button type="button" data-word="modré">modré</button>
+        <button type="button" data-word="zelené">zelené</button>
+        <button type="button" data-word="světlejší">světlejší</button>
+        <button type="button" data-word="tmavší">tmavší</button>
+      </div>
+    </div>
+    <label class="row">Vlastní barva <input type="color" id="hairColor"></label>
+    <div id="hairParams"></div>
+    <div class="seg"><button type="button" id="hairReset">Bez vlasů a vousů</button></div>
   </div>
   <div class="pane" id="paneRig" role="tabpanel" aria-labelledby="tabRig" hidden>
     <fieldset><legend>Póza</legend><div class="seg" id="poses"></div></fieldset>
