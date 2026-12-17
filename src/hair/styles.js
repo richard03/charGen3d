@@ -1,3 +1,5 @@
+import { DEFAULT_HAIR } from '../color/colors.js';
+
 // Účesy a vousy popsané parametry. Nový střih = nový řádek v HAIR nebo BEARD a slovo ve words.js.
 
 // length: délka 0–1 (viz hairLength), sides: délka po stranách a vzadu vůči vršku, nape: vlasy na zátylku (0–1, 0 = jako ostatní)
@@ -68,13 +70,12 @@ export const BROWS = {
   none: { ...BROW, thick: 0 },
 };
 
-export const DEFAULT_COLOR = '#4a3020';
 
 // Délka v metrech: první půlka rozsahu jsou krátké střihy, druhá sahá až k pasu.
 export const hairLength = (v) => 0.1 * v + 0.55 * v ** 3.2;
 export const beardLength = (v) => 0.05 * v + 0.27 * v ** 3;
 
-export const emptyGroom = () => ({ hair: { ...NO_HAIR }, beard: { ...NO_BEARD }, brow: { ...BROWS.natural }, color: DEFAULT_COLOR }); // vlasy a vousy mají společnou barvu
+export const emptyGroom = () => ({ hair: { ...NO_HAIR }, beard: { ...NO_BEARD }, brow: { ...BROWS.natural }, color: DEFAULT_HAIR }); // vlasy a vousy mají společnou barvu
 
 // Žena vousy nikdy nemá, ať už o ně řekne kdokoli.
 export const groomFor = (sex, groom) => (sex === 'female' && hasBeard(groom.beard) ? { ...groom, beard: { ...NO_BEARD } } : groom);
@@ -104,4 +105,3 @@ export const GROOM_MENU = [
     traits: [['hustší'], ['řidší'], ['tlustší'], ['tenčí'], ['delší'], ['kratší'], ['klenutější']] },
 ];
 export const TRAIT_NOUN = { hair: 'vlasy', beard: 'vousy', brow: 'obočí' };
-export const COLOR_WORDS = ['blond', 'hnědé', 'kaštanové', 'rezavé', 'černé', 'šedivé', 'bílé', 'červené', 'modré', 'zelené', 'světlejší', 'tmavší'];

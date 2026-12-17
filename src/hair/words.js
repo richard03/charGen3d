@@ -1,6 +1,7 @@
 // Překlad českých slov a slovních spojení na účes, vousy a barvu. Čistá funkce bez závislosti na scéně.
 // Podstatné jméno určuje tvar (cop, dredy, plnovous), přídavné jméno míru vlastnosti (dlouhý, hustší, vlnitý).
 // Nové slovo = nový řádek v některé z tabulek. Pravidla se zkouší shora dolů, delší spojení proto patří výš.
+import { COLORS, shade } from '../color/colors.js';
 import { BEARD, BROWS, HAIR, NO_BEARD, NO_HAIR, beardSize, emptyGroom, hasBeard, hasHair, resizeBeard } from './styles.js';
 
 const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -99,24 +100,6 @@ const ADJECTIVES = [
   ['ucesan\\w*|upraven\\w*|pecliv\\w*', 'ucesanejsi\\w*|upravenejsi\\w*', 'messy', 0.05, -1],
 ].map(([base, more, key, value, sign]) => ({ base: w(base), more: more ? w(`(?:nej)?(?:${more})`) : null, key, value, sign }));
 
-const COLORS = [
-  ['(?:svetle|tmave) blond\\w*|blond\\w*|plav\\w*|zlat\\w*', '#bf9c68', { svetle: '#d9bd85', tmave: '#8c6b41' }],
-  ['(?:svetle|tmave) hned\\w*|hned\\w*|brunet\\w*|bruneta', '#4a3020', { svetle: '#78543a', tmave: '#2c1c13' }],
-  ['kastanov\\w*|kastan\\w*', '#5c2f1e'],
-  ['(?:svetle|tmave) (?:zrzav\\w*|rezav\\w*)|zrzav\\w*|zrzk\\w*|rezav\\w*|rysav\\w*', '#87451f', { svetle: '#b56a38', tmave: '#5f2a15' }],
-  ['uhlove cern\\w*|havran\\w*|cern\\w*|cernovlas\\w*', '#120f0e'],
-  ['prosediv\\w*|melirovan\\w*', '#6d6761'],
-  ['stribrn\\w*|platinov\\w*', '#c9c8c6'],
-  ['(?:svetle|tmave) (?:sediv\\w*|sed\\w*)|sediv\\w*|sed(?:y|e|a|ou|ej|ym|ymi|ych)', '#8d8a86', { svetle: '#b3b1ad', tmave: '#5a5855' }],
-  ['bil\\w*|snehobil\\w*', '#e9e6e0'],
-  ['(?:svetle|tmave) modr\\w*|modr\\w*', '#2456a8', { svetle: '#5f9ed8', tmave: '#152f63' }],
-  ['(?:svetle|tmave) zelen\\w*|zelen\\w*', '#2f7d3a', { svetle: '#74b95a', tmave: '#1b4a25' }],
-  ['ruzov\\w*', '#d4608f'],
-  ['fialov\\w*', '#6b3a94'],
-  ['cerven\\w*', '#a01f22'],
-  ['oranzov\\w*', '#cf6420'],
-].map(([words, hex, shades]) => ({ re: w(words), hex, shades }));
-
 const AMOUNTS = [[w('trochu|mirne|lehce|trosku|malinko'), 0.5], [w('velmi|velice|hodne|moc|mnohem|extremne|uplne|strasne'), 1.5]];
 const PEOPLE = w('muz\\w*|zen\\w*|oba|obe|obema|vsichni');
 const FILLER = w(`${HAIRS}|${BEARDS}|${EYEBROWS}|je|bude|at|ma|maji|mit|dej|udelej|uces|s|se|z|v|na|do|k|o|i|a|jeho|jeji|chci|aby|byl\\w?|barv\\w*|obarv\\w*|nahore|vepredu|vzadu|trochu|styl\\w*|typ\\w*`);
@@ -154,7 +137,7 @@ export function parseGroom(input) {
     const edits = [];
 
     const reset = take(w('puvodni\\w*|reset|vychozi\\w*'));
-    if (reset) edits.push(() => emptyGroom());
+    if (reset) edits.push((g) => ({ ...emptyGroom(), color: g.color }));
 
     // „dlouhý culík“, „krátká bradka“: střih najdeme první, přídavné jméno ho pak upraví.
     let style = null;
@@ -182,10 +165,10 @@ export function parseGroom(input) {
     const less = take(w('mene|min'));
     const more = take(w('vic|vice'));
 
-    for (const { re, hex, shades } of COLORS) {
+    for (const { re, pick } of COLORS.hair) {
       const found = take(re);
       if (!found) continue;
-      const color = shades?.[found.split(' ')[0]] ?? hex;
+      const color = pick(found);
       edits.push((g) => paint(g, topics, () => color, mentioned.includes('hair')));
       break;
     }
@@ -275,12 +258,6 @@ function paint(g, topics, change, named) {
   const beard = topics.includes('beard') && !hasBeard(g.beard) ? { ...NO_BEARD, ...BEARD.short } : g.beard;
   const hair = topics.includes('hair') && (named || !hasBeard(beard)) ? grow(g.hair) : g.hair;
   return { ...g, hair, beard, color: change(g.color) };
-}
-
-function shade(hex, amount) {
-  const n = parseInt(hex.slice(1), 16);
-  const parts = [n >> 16, (n >> 8) & 255, n & 255].map((c) => Math.round(amount > 0 ? c + (255 - c) * amount : c * (1 + amount)));
-  return `#${parts.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
 // Najde v původním textu slova i s diakritikou.

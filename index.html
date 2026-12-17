@@ -10,15 +10,85 @@
 <body>
 <canvas id="view" aria-label="3D náhled modelu"></canvas>
 
-<form id="panel" onsubmit="return false">
-  <div class="seg" role="tablist" aria-label="Panel">
-    <button type="button" role="tab" id="tabModel" aria-controls="paneModel" aria-selected="true">Model</button>
-    <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="false">Postava</button>
+<form id="words" class="panel" aria-label="Slovní popis" onsubmit="return false">
+  <div class="seg switch" role="group" aria-label="Zobrazený panel">
+    <button type="button" data-side="words">Slova</button>
+    <button type="button" data-side="detail">Detaily</button>
+  </div>
+  <div class="seg" role="tablist" aria-label="Co popsat">
+    <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
     <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
     <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
-    <button type="button" role="tab" id="tabRig" aria-controls="paneRig" aria-selected="false">Kostra</button>
+    <button type="button" role="tab" id="tabColor" aria-controls="paneColor" aria-selected="false">Barvy</button>
   </div>
-  <div class="pane" id="paneModel" role="tabpanel" aria-labelledby="tabModel">
+  <fieldset class="who"><legend>Upravit</legend><div class="seg">
+    <label><input type="radio" name="who" value="male"><span>Muž</span></label>
+    <label><input type="radio" name="who" value="female"><span>Žena</span></label>
+    <label><input type="radio" name="who" value="all" checked><span>Oba</span></label>
+  </div></fieldset>
+  <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
+  <div class="pane" id="paneShape" role="tabpanel" aria-labelledby="tabShape">
+    <label class="field">Popis postavy
+      <span class="line"><input id="shapeText" type="text" autocomplete="off" placeholder="Např. malý a zavalitý"><button type="button" id="shapeSubmit">Použít</button></span>
+    </label>
+    <p class="hint" id="shapeReply" role="status"></p>
+    <div class="chips" id="shapeWords">
+      <button type="button" data-word="menší">menší</button>
+      <button type="button" data-word="větší">větší</button>
+      <button type="button" data-word="tlustší">tlustší</button>
+      <button type="button" data-word="hubenější">hubenější</button>
+      <button type="button" data-word="zavalitý">zavalitý</button>
+      <button type="button" data-word="svalnatý">svalnatý</button>
+      <button type="button" data-word="štíhlý">štíhlý</button>
+      <button type="button" data-word="statný">statný</button>
+      <button type="button" data-word="delší nohy">delší nohy</button>
+      <button type="button" data-word="širší ramena">širší ramena</button>
+      <button type="button" data-word="větší břicho">větší břicho</button>
+      <button type="button" data-word="normální">normální</button>
+    </div>
+  </div>
+  <div class="pane" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
+    <label class="field">Popis obličeje
+      <span class="line"><input id="faceText" type="text" autocomplete="off" placeholder="Např. orlí nos a plné rty"><button type="button" id="faceSubmit">Použít</button></span>
+    </label>
+    <p class="hint" id="faceReply" role="status"></p>
+    <div id="faceWords" class="parts"></div>
+  </div>
+  <div class="pane" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
+    <label class="field">Popis vlasů, vousů a obočí
+      <span class="line"><input id="hairText" type="text" autocomplete="off" placeholder="Např. dlouhý cop a plnovous"><button type="button" id="hairSubmit">Použít</button></span>
+    </label>
+    <p class="hint" id="hairReply" role="status"></p>
+    <div id="hairWords" class="parts"></div>
+  </div>
+  <div class="pane" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden>
+    <label class="field">Popis barev
+      <span class="line"><input id="colorText" type="text" autocomplete="off" placeholder="Např. snědá kůže a zelené oči"><button type="button" id="colorSubmit">Použít</button></span>
+    </label>
+    <p class="hint" id="colorReply" role="status"></p>
+    <div id="colorWords" class="parts"></div>
+  </div>
+</form>
+
+<form id="detail" class="panel" aria-label="Podrobné nastavení" onsubmit="return false">
+  <div class="seg switch" role="group" aria-label="Zobrazený panel">
+    <button type="button" data-side="words">Slova</button>
+    <button type="button" data-side="detail">Detaily</button>
+  </div>
+  <div class="seg tabs" role="tablist" aria-label="Co nastavit">
+    <button type="button" role="tab" id="detailTabModel" aria-controls="detailModel" aria-selected="true">Model</button>
+    <button type="button" role="tab" id="detailTabShape" aria-controls="detailShape" aria-selected="false">Postava</button>
+    <button type="button" role="tab" id="detailTabFace" aria-controls="detailFace" aria-selected="false">Obličej</button>
+    <button type="button" role="tab" id="detailTabHair" aria-controls="detailHair" aria-selected="false">Vlasy</button>
+    <button type="button" role="tab" id="detailTabColor" aria-controls="detailColor" aria-selected="false">Barvy</button>
+    <button type="button" role="tab" id="detailTabRig" aria-controls="detailRig" aria-selected="false">Kostra</button>
+  </div>
+  <fieldset class="who"><legend>Upravit</legend><div class="seg">
+    <label><input type="radio" name="detailWho" value="male"><span>Muž</span></label>
+    <label><input type="radio" name="detailWho" value="female"><span>Žena</span></label>
+    <label><input type="radio" name="detailWho" value="all" checked><span>Oba</span></label>
+  </div></fieldset>
+  <div class="pane" id="detailModel" role="tabpanel" aria-labelledby="detailTabModel">
   <fieldset><legend>Model</legend><div class="seg">
     <label><input type="radio" name="model" value="male"><span>Muž</span></label>
     <label><input type="radio" name="model" value="female"><span>Žena</span></label>
@@ -48,65 +118,27 @@
     <button type="button" data-view="head">Hlava</button>
   </div></fieldset>
   <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
-  <label class="row" id="wireRow"><span>Síť polygonů <small>(do 100 000 trojúhelníků)</small></span><input type="checkbox" id="wire"></label>
+  <label class="row" id="wireRow">Síť polygonů<input type="checkbox" id="wire"></label>
   <label class="row">Otáčet <input type="checkbox" id="spin"></label>
   </div>
-  <div class="pane" id="paneShape" role="tabpanel" aria-labelledby="tabShape" hidden>
-    <fieldset id="shapeWho"><legend>Upravit</legend><div class="seg">
-      <label><input type="radio" name="shapeWho" value="male"><span>Muž</span></label>
-      <label><input type="radio" name="shapeWho" value="female"><span>Žena</span></label>
-      <label><input type="radio" name="shapeWho" value="all" checked><span>Oba</span></label>
-    </div></fieldset>
-    <label class="field">Popis postavy
-      <span class="line"><input id="shapeText" type="text" autocomplete="off" placeholder="Např. malý a zavalitý"><button type="button" id="shapeSubmit">Použít</button></span>
-    </label>
-    <p class="hint" id="shapeReply" role="status"></p>
-    <div class="chips" id="shapeWords">
-      <button type="button" data-word="menší">menší</button>
-      <button type="button" data-word="větší">větší</button>
-      <button type="button" data-word="tlustší">tlustší</button>
-      <button type="button" data-word="hubenější">hubenější</button>
-      <button type="button" data-word="zavalitý">zavalitý</button>
-      <button type="button" data-word="svalnatý">svalnatý</button>
-      <button type="button" data-word="štíhlý">štíhlý</button>
-      <button type="button" data-word="statný">statný</button>
-      <button type="button" data-word="delší nohy">delší nohy</button>
-      <button type="button" data-word="širší ramena">širší ramena</button>
-      <button type="button" data-word="větší břicho">větší břicho</button>
-      <button type="button" data-word="normální">normální</button>
-    </div>
+  <div class="pane" id="detailShape" role="tabpanel" aria-labelledby="detailTabShape" hidden>
+    <p class="hint" id="shapeSize"></p>
     <div id="shapeParams"></div>
-    <div class="row"><span id="shapeSize"></span><span class="seg"><button type="button" id="shapeReset">Původní tvar</button></span></div>
+    <div class="seg"><button type="button" id="shapeReset">Původní tvar</button></div>
   </div>
-  <div class="pane" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
-    <fieldset id="faceWho"><legend>Upravit</legend><div class="seg">
-      <label><input type="radio" name="faceWho" value="male"><span>Muž</span></label>
-      <label><input type="radio" name="faceWho" value="female"><span>Žena</span></label>
-      <label><input type="radio" name="faceWho" value="all" checked><span>Oba</span></label>
-    </div></fieldset>
-    <label class="field">Popis obličeje
-      <span class="line"><input id="faceText" type="text" autocomplete="off" placeholder="Např. orlí nos a plné rty"><button type="button" id="faceSubmit">Použít</button></span>
-    </label>
-    <p class="hint" id="faceReply" role="status"></p>
-    <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
-    <div id="faceWords" class="parts"></div>
+  <div class="pane" id="detailFace" role="tabpanel" aria-labelledby="detailTabFace" hidden>
+    <div id="faceParams" class="parts"></div>
     <div class="seg"><button type="button" id="faceReset">Původní obličej</button></div>
   </div>
-  <div class="pane" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
-    <fieldset id="hairWho"><legend>Upravit</legend><div class="seg">
-      <label><input type="radio" name="hairWho" value="male"><span>Muž</span></label>
-      <label><input type="radio" name="hairWho" value="female"><span>Žena</span></label>
-      <label><input type="radio" name="hairWho" value="all" checked><span>Oba</span></label>
-    </div></fieldset>
-    <label class="field">Popis vlasů, vousů a obočí
-      <span class="line"><input id="hairText" type="text" autocomplete="off" placeholder="Např. dlouhý cop a plnovous"><button type="button" id="hairSubmit">Použít</button></span>
-    </label>
-    <p class="hint" id="hairReply" role="status"></p>
-    <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
-    <div id="hairWords" class="parts"></div>
+  <div class="pane" id="detailHair" role="tabpanel" aria-labelledby="detailTabHair" hidden>
+    <div id="hairParams" class="parts"></div>
     <div class="seg"><button type="button" id="hairReset">Bez vlasů a vousů</button></div>
   </div>
-  <div class="pane" id="paneRig" role="tabpanel" aria-labelledby="tabRig" hidden>
+  <div class="pane" id="detailColor" role="tabpanel" aria-labelledby="detailTabColor" hidden>
+    <div id="colorParams"></div>
+    <div class="seg"><button type="button" id="colorReset">Původní barvy</button></div>
+  </div>
+  <div class="pane" id="detailRig" role="tabpanel" aria-labelledby="detailTabRig" hidden>
     <fieldset><legend>Póza</legend><div class="seg" id="poses"></div></fieldset>
     <label class="field">Kloub <select id="joint"></select></label>
     <div id="dofs"></div>

@@ -2,6 +2,7 @@
 // Podstatné jméno vybere část obličeje, přídavné jméno v její tabulce změnu.
 // „velký“ nastaví hodnotu, „větší“ ji posune od současné, „největší“ jde na doraz. Nové slovo = nový řádek.
 import { FACE, FACE_KEYS } from './face.js';
+import { colorOf, shade } from '../color/colors.js';
 
 const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const END = '(y|a|e|ej|i|ou|eho|iho|emu|imu|em|im|ym|ych|ich|ymi|imi|yma|ima|mi)?';
@@ -146,14 +147,24 @@ const PHRASES = [
   [/bliz(?:e|s)?(?: k| u)? sebe/g, 'blizsi'], [/(?:blizko |tesne )?(?:u|k) sebe|blizko sebe/g, 'blizke'],
   [/hluboko posazen\w*|hluboko/g, 'zapadle'], [/siroce posazen\w*/g, 'vzdalene'], [/ostre rezan\w*/g, 'ostre'],
   [/\bprsa(?:k|cek)\w*/g, 'zdvizeny nos'], [/\bskob(?:a|u|ou|y)\b/g, 'orli nos'], [/\bnosat\w*/g, 'velky nos'], [/\busat\w*/g, 'velke usi'],
+  [/\b(\w+)ook(?:y|a|e|ou|eho|em|ym)\b/g, '$1e oci'], [/\b(svetle|tmave) (?=modr|hned|zelen|sed|fialov|cerven|jantar|oris|tyrkys|zlat|ruzov|rud)/g, '$1'],
   [/\bokat\w*/g, 'velke oci'], [/\belf(?:sky|ska|ske)?$/g, 'spicate usi'], [/\b(?:usmevav|usmat)(\w*)$/g, 'usmevava usta'],
 ];
+// Barva řečená spolu s tvarem: „velké zelené oči“, „plné červené rty“. Ostatní barvy má na starosti karta Barvy.
+const COLORED = { eyes: 'eyes', lips: 'lips', mouth: 'lips' };
+function colorChange(part, word) {
+  const hex = part && colorOf(part, word);
+  if (hex) return () => hex;
+  if (part && /^svetl(y|e|ejsi\w*)$/.test(word)) return (old) => shade(old, 0.15);
+  if (part && /^tmav(y|e|(ej)?si\w*)$/.test(word)) return (old) => shade(old, -0.22);
+  return null;
+}
 const AMOUNTS = [[/^(trochu|mirne|lehce|trosku|malinko)$/, 0.5], [/^(dost|celkem|docela)$/, 1.1], [/^(velmi|velice|hodne|moc|mnohem)$/, 1.25], [/^(extremne|maximalne|uplne|strasne)$/, 3]];
 const FILLER = /^(je|bude|byt|bud|at|ma|maji|mit|dej|udelej|s|se|z|na|do|v|k|jako|clovek|jeho|jeji|chci|aby|byl\w?|o|i|a|tvar\w*|rys\w*|posazen\w*|bych)$/;
 const NEUTRAL = /^(normaln\w*|prumern\w*|puvodn\w*|obycejn\w*|reset|vychoz\w*)$/;
 const PEOPLE = /^(muz|zen|oba$|obema$|vsichni)/;
 
-// Vrátí [{ who, set: {parametr: hodnota}, add: {parametr: posun} }] v pořadí, jak se mají použít, a neznámá slova.
+// Vrátí [{ who, set: {parametr: hodnota}, add: {parametr: posun}, color?: { part, change } }] v pořadí, jak se mají použít, a neznámá slova.
 export function parseFace(input) {
   const orders = [];
   const unknown = [];
@@ -170,6 +181,8 @@ export function parseFace(input) {
       }
       const bare = word.replace(/^nej/, '');
       const rule = rows.find((r) => r.base.test(bare) || r.comparative?.test?.(bare));
+      const change = !rule && colorChange(COLORED[name], bare);
+      if (change) { orders.push({ who, set: {}, add: {}, color: { part: COLORED[name], change } }); continue; }
       if (!rule) { unknown.push(raw); continue; }
       const order = { who, set: {}, add: {} };
       const peak = Math.max(...Object.values(rule.change).map(Math.abs));

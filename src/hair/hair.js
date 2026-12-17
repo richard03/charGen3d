@@ -158,6 +158,9 @@ class Builder {
 }
 
 // Vlasy a vousy jedné postavy. Síť drží kostra: vršek hlava, dlouhé konce leží na ramenou.
+// Rty v klidovém tvaru: výška linky mezi rty vůči očím, polovina šířky, výška horního a dolního rtu.
+const LIPS = { male: [-0.0712, 0.029, 0.0077, 0.0095], female: [-0.0673, 0.0265, 0.0093, 0.0098] };
+
 export class Hair {
   constructor(body, skinMaterial) {
     this.skin = body.skins[0];
@@ -190,6 +193,7 @@ export class Hair {
         diffuseColor.rgb *= strand.r * 2.0 * (gl_FrontFacing ? 1.0 : 0.5);
         diffuseColor.a *= strand.a;`);
     };
+    this.lips = { color: { value: new THREE.Color() }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
     this.paintSkin(skinMaterial);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
   }
@@ -205,11 +209,24 @@ export class Hair {
     this.skinMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.hairPaint = this.paint;
       shader.uniforms.browPaint = this.browPaint;
+      shader.uniforms.lipColor = this.lips.color;
+      shader.uniforms.lipShape = this.lips.shape;
       shader.uniforms.headCenter = { value: center0 };
       shader.vertexShader = `attribute vec3 restPosition;\nuniform vec3 headCenter;\nvarying vec3 vHead;\n${shader.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;');
-      shader.fragmentShader = `uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nvarying vec3 vHead;\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nvarying vec3 vHead;\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
+        // Rty: obrys se srdíčkem nahoře a obloukem dole, koutky klesají.
+        float lipMask = 0.0;
+        if (vHead.z > 0.0) {
+          float across = min(abs(vHead.x) / lipShape.y, 1.0);
+          float curve = 1.0 - across * across;
+          float v = vHead.y + ${(center0.y - this.surface.eyeY).toFixed(5)} - lipShape.x + 0.002 * across * across;
+          float bow = 1.0 - 0.12 * exp(-pow(vHead.x / 0.0035, 2.0));
+          float inside = v > 0.0 ? lipShape.z * pow(curve, 0.8) * bow - v : lipShape.w * pow(curve, 0.7) + v;
+          lipMask = smoothstep(-0.0006, 0.0008, inside) * smoothstep(0.0, 0.06, curve);
+          diffuseColor.rgb = mix(diffuseColor.rgb, lipColor * (1.0 - 0.35 * smoothstep(0.0012, 0.0, abs(v))), lipMask);
+        }
         if (vHead.y > -0.165) {
           float row = acos(vHead.y / length(vHead)) / ${THETA.toFixed(5)};
           if (row < 1.0) {
@@ -218,11 +235,12 @@ export class Hair {
           }
           // Obočí se promítá zepředu, na obě strany stejně.
           vec2 browUv = vec2(abs(vHead.x) / ${BROW_AREA.width}, (vHead.y + ${(center0.y - this.surface.eyeY - BROW_AREA.low).toFixed(5)}) / ${(BROW_AREA.high - BROW_AREA.low).toFixed(5)});
+          vec4 brow = texture2D(browPaint, browUv); // mimo podmínku, jinak na hraně výřezu vzniká linka
           if (vHead.z > 0.0 && browUv.x < 1.0 && browUv.y > 0.0 && browUv.y < 1.0) {
-            vec4 brow = texture2D(browPaint, browUv);
             diffuseColor.rgb = mix(diffuseColor.rgb, brow.rgb, brow.a);
           }
-        }`);
+        }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.48, lipMask);');
     };
   }
 
@@ -253,6 +271,12 @@ export class Hair {
       this.triangles = geo.index.count / 3;
     }
     this.builder = null;
+  }
+
+  // Barva kůže a rtů; vlasy a obočí mají barvu v popisu účesu.
+  setColors(skin, lips) {
+    this.skinMaterial.color.set(skin);
+    this.lips.color.value.set(lips);
   }
 
   // Náhradní materiál pro zobrazení normál, null = skutečné vlasy.
