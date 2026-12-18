@@ -64,9 +64,9 @@ window.compareClothes = async (who, mode) => {
   tris = mode === 'detail' ? MAX_TRIS : 7000;
   const sets = [
     'Modrá košile. Hnědé kalhoty. Rukavice. Vysoké boty.',
-    'Bílá košile s krátkými rukávy. Modrá sukně. Boty.',
-    'Červená tunika ke kolenům. Punčochy. Vysoké boty.',
-    'Bílá košile. Úzká sukně. Boty.',
+    'Bílá košile s krátkými rukávy. Modré kalhoty ke kolenům. Boty.',
+    'Červená košile. Punčochy. Vysoké boty.',
+    'Bílá košile. Úzké kalhoty. Boty.',
   ];
   const w = 352, h = 530;
   const sheet = document.createElement('canvas');
@@ -97,12 +97,15 @@ window.compareClothes = async (who, mode) => {
 };
 window.compareFaces = async (who, mode) => {
   sex = who;
-  tris = mode === 'toon' ? DEFAULT_TRIS : MAX_TRIS;
-  const labels = mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'neutrální obličej', 'výrazně maskulinní obličej']
+  tris = toon.enabled ? DEFAULT_TRIS : MAX_TRIS;
+  const motion = mode === 'turn';
+  const pixelRatio = renderer.getPixelRatio();
+  if (motion) renderer.setPixelRatio(who === 'male' ? 2 : 1);
+  const labels = motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'neutrální obličej', 'výrazně maskulinní obličej']
     : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let'];
   const w = 290, h = 352;
   const sheet = document.createElement('canvas');
-  sheet.width = labels.length * w;
+  sheet.width = (motion ? 4 : labels.length) * w;
   sheet.height = h * 3 + 32;
   const ctx = sheet.getContext('2d');
   ctx.fillStyle = '#242529';
@@ -114,7 +117,7 @@ window.compareFaces = async (who, mode) => {
   camera.aspect = w/h;
   camera.updateProjectionMatrix();
   for (const [i,label] of labels.entries()) {
-    const cut = mode === 'hair' || mode === 'toon' ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
+    const cut = mode === 'hair' || toon.enabled ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
     setCharacter(readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + label + '. ' + cut, who).character);
     await refresh();
     if (body?.sex !== who) throw Error(statusEl.textContent);
@@ -126,14 +129,18 @@ window.compareFaces = async (who, mode) => {
     ctx.fillText(label,(i+0.5)*w,22);
     const material = body.skins[0].material;
     if (mode === 'character' || mode === 'clay') for (const mesh of body.skins) mesh.material = surfaces.clay;
-    for (const [row,angle] of [0,0.78,Math.PI/2].entries()) {
-      camera.position.set(Math.sin(angle)*0.68,0,Math.cos(angle)*0.68).add(target);
+    const angles = motion ? Array.from({length: 12}, (_, f) => 0.72 + f * 0.009) : [0,0.78,Math.PI/2];
+    for (const [row,angle] of angles.entries()) {
+      const distance = motion ? 0.68 - row * 0.002 : 0.68;
+      camera.position.set(Math.sin(angle)*distance,0,Math.cos(angle)*distance).add(target);
       camera.lookAt(target);
       toon.render(scene,camera);
-      ctx.drawImage(canvas,i*w,32+row*h,w,h);
+      if (motion) ctx.drawImage(canvas,(row%4)*w,32+Math.floor(row/4)*h,w,h);
+      else ctx.drawImage(canvas,i*w,32+row*h,w,h);
     }
     for (const mesh of body.skins) mesh.material = material;
   }
+  if (motion) renderer.setPixelRatio(pixelRatio);
   return sheet.toDataURL();
 };
 `;
@@ -192,7 +199,7 @@ try {
   };
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
   await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
-  const modes = cartoon ? ['toon', 'low'] : clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay'];
+  const modes = cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay'];
   for (const sex of ['female', 'male']) for (const mode of modes) {
     const png = await evaluate(`${['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');

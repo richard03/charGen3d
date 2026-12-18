@@ -9,7 +9,7 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
-const fragmentShader = /* glsl */`
+const common = /* glsl */`
 #include <packing>
 uniform sampler2D tColor;
 uniform sampler2D tDepth;
@@ -22,6 +22,73 @@ varying vec2 vUv;
 float viewZ(vec2 uv) {
   return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far);
 }
+`;
+
+const depthShader = /* glsl */`${common}
+// Medián z kříže pěti hloubek odstraní jednotlivé díry i vyčnívající
+// vzorky vlasů. Filtrujeme jen geometrii pro linku, barva pramenů zůstane.
+void main() {
+  vec2 uv = vUv;
+  vec2 x = vec2(texel.x, 0.0), y = vec2(0.0, texel.y);
+  vec2 a = vec2(texture2D(tDepth, uv-x).r, texture2D(tDepth, uv-y).r);
+  vec2 b = vec2(texture2D(tDepth, uv+x).r, texture2D(tDepth, uv+y).r);
+  vec2 lo = min(a, b), hi = max(a, b);
+  float l = max(lo.x, lo.y), h = min(hi.x, hi.y);
+  float depth = clamp(texture2D(tDepth, uv).r, min(l, h), max(l, h));
+  float z = -perspectiveDepthToViewZ(depth, near, far);
+  gl_FragColor = vec4(packDepthToRG(z / far), 0.0, 1.0);
+}
+
+`;
+
+// Maska vzniká na obou stranách skoku. V každém směru porovnáme protilehlé
+// sousedy. Osamělý pixel v průsvitných vlasech nevytvoří samostatný obrys.
+const maskShader = /* glsl */`${common}
+uniform sampler2D tSurface;
+float surface(vec2 uv) {
+  return far * unpackRGToDepth(texture2D(tSurface, uv).rg);
+}
+
+void main() {
+  float z = surface(vUv);
+  vec2 support = vec2(0.0);
+  float closest = z;
+  for (int i = 0; i < 4; i++) {
+    float a = float(i) * 0.78539816;
+    vec2 d = round(vec2(cos(a), sin(a))) * texel;
+    float p = surface(vUv + d), q = surface(vUv - d);
+    float front = min(p, q);
+    closest = min(closest, front);
+    // Plynulý sklon (například podlaha v dálce) není zlom.
+    float jump = abs(abs(p - z) - abs(q - z));
+    float gap = 0.045 + 0.014 * front;
+    support.x += smoothstep(0.32, 0.58, jump);
+    support.y += smoothstep(gap, 1.8 * gap, jump);
+  }
+  vec2 edges = smoothstep(vec2(1.0), vec2(3.0), support);
+  gl_FragColor = vec4(edges * (1.0 - smoothstep(6.0, 10.0, closest)), 0.0, 1.0);
+}`;
+
+const expandShader = /* glsl */`${common}
+uniform sampler2D tMask;
+void main() {
+  // Rozšíření spojité masky podle šířky pera. Na siluetě překryjeme
+  // i smíšené pixely pozadí z MSAA. Vnitřní hrany zůstanou užší.
+  vec2 line = texture2D(tMask, vUv).rg;
+  float radius = 0.5 * ink - 1.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.78539816;
+    vec2 d = vec2(cos(a), sin(a)) * texel;
+    line.x = max(line.x, texture2D(tMask, vUv + d * radius).r);
+    if (radius > 1.0) line.x = max(line.x, texture2D(tMask, vUv + d * 0.5 * radius).r);
+    if (ink > 4.0) line.y = max(line.y, texture2D(tMask, vUv + d * (0.25 * ink - 1.0)).g);
+  }
+  float edge = max(line.x, line.y * 0.78);
+  gl_FragColor = vec4(edge, line.y, 0.0, 1.0);
+}`;
+
+const fragmentShader = /* glsl */`${common}
+uniform sampler2D tInk;
 // Pracujeme s vnímaným jasem. Prahy v lineárním prostoru by slily oči,
 // obočí a stíny do jedné šedé plochy.
 vec3 colorAt(vec2 uv) {
@@ -33,37 +100,38 @@ vec3 colorAt(vec2 uv) {
 }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-void main() {
-  vec3 base = colorAt(vUv);
-  float z = viewZ(vUv);
-  if (z >= far * 0.99) {
-    gl_FragColor = linearToOutputTexel(vec4(base * base, 1.0));
-    return;
-  }
+// Vyhlazení jen na obrysu. Souvislé čáře vrátíme plné krytí v místech,
+// kde jediný pixel prosvítá. Oči a rty mimo masku zůstávají ostré.
+float coverage(float center) {
+  vec2 x = vec2(texel.x, 0.0), y = vec2(0.0, texel.y);
+  vec4 neighbors = vec4(texture2D(tInk, vUv-x).r, texture2D(tInk, vUv+x).r,
+                        texture2D(tInk, vUv-y).r, texture2D(tInk, vUv+y).r);
+  float sum = dot(neighbors, vec4(1.0));
+  float bridge = max(min(neighbors.x, neighbors.y), min(neighbors.z, neighbors.w));
+  float edge = max(center, bridge * smoothstep(1.8, 2.8, sum));
+  edge = smoothstep(0.08, 0.92, edge * 0.55 + sum * 0.1125);
+  return edge;
+}
 
+vec3 shade(vec3 base, float z, float proximity) {
   float y = luma(base);
   vec3 sum = base * 2.0;
   float weight = 2.0;
   float surround = 0.0;
   vec2 gradient = vec2(0.0);
-  float outline = 0.0;
-  // Dva soustředné vzorky odliší okraj siluety od drobných změn hloubky.
-  // Obrys vede po bližší straně hrany, bez derivací přes sousední trojúhelníky.
-  float gap = 0.045 + 0.014 * z;
   for (int i = 0; i < 8; i++) {
     float angle = float(i) * 0.78539816;
     vec2 stepUV = vec2(cos(angle), sin(angle)) * texel * ink;
-    float inner = smoothstep(gap, 1.8 * gap, viewZ(vUv + 0.55 * stepUV) - z);
-    float outer = smoothstep(gap, 1.8 * gap, viewZ(vUv + stepUV) - z);
-    outline += 0.65 * inner + 0.35 * outer;
-
     // Bilaterální filtr zachová kontrast zorniček, víček i úst.
     vec3 c = colorAt(vUv + 0.68 * stepUV);
     vec3 diff = c - base;
     float w = exp2(-95.0 * dot(diff, diff));
     sum += c * w;
     weight += w;
-    float neighbor = luma(colorAt(vUv + 1.9 * stepUV));
+    // Pozadí nesmí přebírat kontrast kůže přes siluetu (druhý tmavý lem).
+    vec2 uv = vUv + 1.9 * stepUV;
+    float dz = abs(viewZ(uv) - z);
+    float neighbor = mix(luma(colorAt(uv)), y, smoothstep(0.045, 0.11, dz));
     surround += neighbor / 8.0;
     gradient += vec2(cos(angle), sin(angle)) * (neighbor - y) * 0.25;
   }
@@ -78,9 +146,17 @@ void main() {
   level += 0.45 * (y - light) + 0.24 * clamp(y - surround, -0.2, 0.2);
   col = vec3(level) + 1.23 * (col - light);
   col *= mix(vec3(0.88, 0.87, 0.98), vec3(1.04, 1.0, 0.96), smoothstep(0.18, 0.8, light));
-  col *= 1.0 - 0.69 * accent;
-  float edge = smoothstep(0.20, 1.35, outline) * (1.0 - smoothstep(6.0, 10.0, z));
-  col = mix(clamp(col, 0.0, 1.0), vec3(0.065, 0.045, 0.065), edge);
+  col *= 1.0 - 0.69 * accent * (1.0 - proximity);
+  return clamp(col, 0.0, 1.0);
+}
+
+void main() {
+  vec2 mask = texture2D(tInk, vUv).rg;
+  float edge = coverage(mask.x);
+  vec3 base = colorAt(vUv);
+  float z = viewZ(vUv);
+  vec3 col = z >= far * 0.99 ? base : shade(base, z, mask.y);
+  col = mix(col, vec3(0.065, 0.045, 0.065), edge);
   gl_FragColor = linearToOutputTexel(vec4(col * col, 1.0));
 }`;
 
@@ -93,21 +169,27 @@ export class Toon {
       samples: 4,
       depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
     });
-    this.material = new THREE.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      uniforms: {
-        tColor: { value: this.target.texture },
-        tDepth: { value: this.target.depthTexture },
-        texel: { value: new THREE.Vector2() },
-        near: { value: 0.1 },
-        far: { value: 50 },
-        ink: { value: 2 },
-      },
-      depthTest: false,
-      depthWrite: false,
+    this.mask = new THREE.WebGLRenderTarget(1, 1, { format: THREE.RGFormat, depthBuffer: false });
+    this.ink = this.mask.clone();
+    const u = this.uniforms = {
+      texel: { value: new THREE.Vector2() },
+      near: { value: 0.1 },
+      far: { value: 50 },
+      ink: { value: 2 },
+      tDepth: { value: this.target.depthTexture },
+    };
+    const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
+      vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false,
     });
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
+    // Dvě textury RG8 se střídají. Po detekci hran můžeme hloubku
+    // v první textuře přepsat rozšířenou maskou.
+    this.depthPass = pass(depthShader, u);
+    this.maskPass = pass(maskShader, { ...u, tSurface: { value: this.ink.texture } });
+    this.expandPass = pass(expandShader, { ...u, tMask: { value: this.mask.texture } });
+    this.finishPass = pass(fragmentShader, {
+      ...u, tColor: { value: this.target.texture }, tInk: { value: this.ink.texture },
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.maskPass);
     this.quad.frustumCulled = false;
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.size = new THREE.Vector2();
@@ -118,15 +200,27 @@ export class Toon {
     if (!this.enabled) return renderer.render(scene, camera);
     renderer.getDrawingBufferSize(this.size);
     const { x: w, y: h } = this.size;
-    if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
-    const u = this.material.uniforms;
+    this.target.setSize(w, h);
+    this.mask.setSize(w, h);
+    this.ink.setSize(w, h);
+    const u = this.uniforms;
     u.texel.value.set(1 / w, 1 / h);
     u.near.value = camera.near;
     u.far.value = camera.far;
     // Linka asi 2–3 CSS pixely, na velké obrazovce o něco silnější.
-    u.ink.value = renderer.getPixelRatio() * THREE.MathUtils.clamp(h / renderer.getPixelRatio() / 350, 2, 3.2);
+    u.ink.value = renderer.getPixelRatio() * THREE.MathUtils.clamp(h / renderer.getPixelRatio() / 350, 2.6, 3.0);
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
+    this.quad.material = this.depthPass;
+    renderer.setRenderTarget(this.ink);
+    renderer.render(this.quad, this.camera);
+    this.quad.material = this.maskPass;
+    renderer.setRenderTarget(this.mask);
+    renderer.render(this.quad, this.camera);
+    this.quad.material = this.expandPass;
+    renderer.setRenderTarget(this.ink);
+    renderer.render(this.quad, this.camera);
+    this.quad.material = this.finishPass;
     renderer.setRenderTarget(null);
     renderer.render(this.quad, this.camera);
   }
