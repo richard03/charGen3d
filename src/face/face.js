@@ -7,6 +7,9 @@ const { clamp, lerp, smoothstep: step } = THREE.MathUtils;
 export const FACE = [
   { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
     more: ['krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
+    ['asymmetry', 'Asymetrie tváře', 'Levá – pravá'],
+    ['freckles', 'Hustota pih', 'Bez pih – výrazné', 0],
+    ['wrinkles', 'Hloubka vrásek', 'Hladká – vrásčitá', 0],
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
   ] },
@@ -72,6 +75,36 @@ export class FaceShape {
   constructor(eye, noseTip) {
     this.eye = eye; // střed pravého oka { x, y, z }
     this.shift = noseTip + 0.034; // rozdíl proti hlavě, na které jsou změřené ostatní body
+  }
+
+  // Jemný reliéf základní sítě se vytvoří pouze jednou, ještě před úpravami proporcí.
+  sculpt(position) {
+    for (let i = 0; i < position.length; i += 3) {
+      const x = Math.abs(position[i]);
+      const u = position[i + 1] - this.eye.y;
+      const z = position[i + 2];
+      if (u < -0.105 || u > 0.025) continue;
+      const side = Math.sign(position[i]);
+      if (x < 0.045 && z > 0.1) {
+        const height = u - this.shift;
+        // Vnitřek nosní dírky ustupuje za zaoblené křídlo.
+        const rim = bell(x, 0.014, 0.004) * bell(height, -0.039, 0.005);
+        const inlet = bell(x, 0.009, 0.0038) * bell(height, -0.043, 0.0035) * step(z, 0.127, 0.14);
+        position[i] += side * rim * 0.00055;
+        position[i + 1] += inlet * 0.001;
+        position[i + 2] += rim * 0.00065 - inlet * 0.0016;
+        // Koutky přecházejí do tváří drobnou prohlubní.
+        const corner = bell(x, 0.027, 0.0045) * bell(height, -0.073, 0.0038);
+        position[i + 2] -= corner * 0.0011;
+      }
+      if (x > 0.071 && z > 0 && z < 0.07) {
+        const ear = step(x, 0.071, 0.079);
+        const radius = Math.hypot((u + 0.018) / 0.029, (z - 0.034) / 0.017);
+        const helix = bell(radius, 0.84, 0.16);
+        const bowl = bell(z, 0.039, 0.008) * bell(u, -0.021, 0.009);
+        position[i] += side * ear * (0.001 * helix - 0.0017 * bowl);
+      }
+    }
   }
 
   set(params) {

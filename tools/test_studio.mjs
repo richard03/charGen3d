@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { generate, historyOf, loadConfig, loadText, saveText } from '../src/character/studio.js';
+import { describe, difference, readDescription } from '../src/character/describe.js';
+import { detailWeight } from '../src/shape/shape.js';
+import { FaceMotion } from '../src/face/life.js';
+
+// Detail zůstane u očí, rtů a nosu. Záda snesou větší zjednodušení než kloub.
+const priority = (x, y) => detailWeight(x, y, 0.01, 0.031, 1, 0, 1);
+assert.ok(priority(0.031, 0) > priority(0.056, 0.04));
+assert.ok(priority(0, -0.069) > 1);
+assert.ok(priority(0, -0.032) > 1);
+assert.ok(detailWeight(0, -0.3, -0.15, 0.031, 0, 1, -1) < 1);
+assert.ok(detailWeight(0.2, -0.3, 0, 0.031, 0, 0, -1, 1) > 1);
+
+let seed = 59;
+const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+for (const sex of ['male', 'female']) {
+  for (let i = 0; i < 80; i++) {
+    const original = generate(sex, random);
+    const saved = saveText(sex, original);
+    assert.doesNotMatch(saved, /[0-9#+−]/);
+    const result = loadText(saved);
+    assert.equal(result.sex, sex);
+    assert.deepEqual(difference(result.character, original), [], saved);
+  }
+}
+assert.throws(() => loadText('bez hlavičky'));
+assert.throws(() => loadText('Žena. qqqqq.'));
+const person = readDescription('Žena s pihami, 65 let, shag', 'male').character;
+assert.equal(person.shape.freckles, 0.65);
+assert.equal(person.shape.wrinkles, 0.55);
+assert.match(describe(person), /Shag/);
+assert.equal(readDescription('Muž bez pih', 'female').character.shape.freckles ?? 0, 0);
+
+const back = {}, forward = {};
+let state = { n: 1 };
+const record = historyOf(state, (value) => { state = value; }, back, forward);
+record({ n: 2 });
+back.onclick();
+assert.equal(state.n, 1);
+forward.onclick();
+assert.equal(state.n, 2);
+back.onclick();
+record({ n: 3 });
+assert.equal(forward.disabled, true);
+
+const face = new FaceMotion();
+const brain = { breath: 0.5, effort: 1 };
+face.follow(1, 0);
+face.blinkIn = 0;
+for (let i = 0; i < 5; i++) face.update(1 / 60, brain, false, 1);
+assert.ok(face.motion.value.x > 0.99);
+assert.ok(face.gaze.value.x > 0.2);
+face.update(1 / 60, brain, true, 0);
+assert.deepEqual(face.motion.value.toArray(), [0, 0, 0, 0]);
+
+const longHair = readDescription('Muž. Délka vlasů 80, délka po stranách 100. Fialové vlasy.', 'male').character;
+assert.equal(longHair.groom.hair.length, 0.8);
+assert.equal(longHair.groom.hair.sides, 1);
+assert.doesNotMatch(saveText('male', longHair), /Holá hlava/i);
+const custom = readDescription('Žena. Délka vlasů 78, oči #0000ff.', 'female').character;
+assert.equal(saveText('female', custom), 'Žena. Dlouhé vlasy. Modré oči.');
+const json = JSON.stringify({ sex: 'female', ...custom });
+assert.deepEqual(loadConfig(json).character, custom);
+assert.throws(() => loadConfig(json.replace('#0000ff', 'chybí')));
+assert.throws(() => loadConfig(json.replace('0.78', '9')));
+for (const [value, words] of [[14, 'Ježek.'], [60, 'Polodlouhé vlasy.'], [80, 'Dlouhé vlasy.']]) {
+  const { character } = loadText('Muž. Délka vlasů ' + value);
+  assert.equal(describe(character), words);
+}
+assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 'male').character), 'Pihy, hluboké vrásky.');
+assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
+console.log('Popis, historie a mimika v pořádku');

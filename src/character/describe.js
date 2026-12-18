@@ -1,14 +1,14 @@
-// Postava ↔ český popis. Pravdou je nastavení postavy, text se z něj skládá a dá se beze ztráty přečíst zpátky.
-// Popis uvádí jen to, čím se postava liší od obyčejné. Hodnota, pro kterou není slovo, se zapíše číslem („šířka nosu +63“).
+// Popis pojmenovává viditelné rysy. Přesná nastavení zůstávají v konfiguraci a při přepínání značek.
 // Postava = { shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
-import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf } from '../color/colors.js';
+import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf, nearestColorName } from '../color/colors.js';
 import { FACE, FACE_KEYS } from '../face/face.js';
 import { normalize } from '../grades.js';
-import { GROOM_MENU, NO_BEARD, NO_HAIR, hasBeard, hasHair } from '../hair/styles.js';
+import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { PARAMS } from '../shape/shape.js';
 import { NUMBERS } from './numbers.js';
 import { applyOps, newCharacter, paintOps, readOps } from './read.js';
+import { sexIn } from './sex.js';
 
 export { newCharacter };
 
@@ -18,7 +18,7 @@ const build = (phrases) => applyOps(newCharacter(), phrases.flatMap((p) => p.ops
 
 // --- slova ---
 // Co slova z nabídky udělají s postavou. Význam jim dává čtení textu, takže se popis a čtení nemůžou rozejít.
-const GRADED = ['', 'trochu ', 'velmi ', 'dost ', 'extrémně '];
+const GRADED = ['', 'trochu ', 'velmi ', 'dost ', 'extrémně ', 'nepatrně '];
 function toPhrase(text, extra) {
   const { ops } = readOps(text);
   const set = Object.assign({}, ...ops.map((op) => op.set));
@@ -58,17 +58,22 @@ const SECTIONS = {
   brow: { view: groomView('brow', { thick: 0 }), words: groomWords(GROOM_PARTS.brow), numbers: NUMBERS.brow },
 };
 
-const numberPhrase = (number, character) => {
-  const value = Math.round(number.get(character) * 100);
-  return { text: `${number.label} ${number.signed && value > 0 ? '+' : ''}${String(value).replace('-', '−')}`, order: number.order, rank: 3, ops: [number.op(value / 100)] };
-};
+// Interní operace drží přesné hodnoty i při odebrání jiné značky.
+const exactValue = (number, character) => ({ order: number.order, rank: 3, ops: [number.op(number.get(character))] });
+
+const detailWords = ['pihy', 'vrásky', 'jemné pihy', 'jemné vrásky', 'výrazné pihy', 'hluboké vrásky',
+  'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: 0 }));
+SECTIONS.face.words.push(...detailWords);
 
 // Najde slova, která z obyčejné postavy udělají danou: pokaždé vezme to, které srovná nejvíc hodnot.
-function solve({ view, words, numbers }, character) {
+function solve({ view, words, numbers }, character, verbal) {
   const goal = view(character);
   const wrong = (c) => {
     const now = view(c);
-    return new Map(Object.keys(goal).filter((k) => !same(now[k], goal[k])).map((k) => [k, WEIGHT[k] ?? 1]));
+    return new Map(Object.keys(goal).filter((k) => !same(now[k], goal[k])).map((k) => {
+      const error = verbal && typeof goal[k] === 'number' ? (goal[k] - (now[k] ?? 0)) ** 2 : 1;
+      return [k, error * (WEIGHT[k] ?? 1)];
+    }));
   };
   const total = (map) => [...map.values()].reduce((a, b) => a + b, 0);
   let out = [];
@@ -85,19 +90,22 @@ function solve({ view, words, numbers }, character) {
       if (phrase.keys && phrase.keys.length > 1 && out.length) rate([phrase, ...out], build([phrase, ...out]), handicap + 0.5);
     };
     const rate = (list, next, handicap) => {
+      // Holá hlava také nastaví plné boky účesu, ale další změna délky
+      // by nechala narůst výchozí sestřih a znovu je zkrátila.
+      if (view === SECTIONS.hair.view && hasHair(goal) && !hasHair(next.groom.hair)) return;
       const rest = wrong(next);
       const gain = total(left) - total(rest);
       const score = gain * 10 - [...rest.keys()].filter((k) => !left.has(k)).length - handicap;
-      if (gain > 0 && (!best || score > best.score)) best = { list, next, rest, score };
+      if (gain > (verbal ? 0.0001 : 0) && (!best || score > best.score)) best = { list, next, rest, score };
     };
     for (const phrase of words) consider(phrase, 0);
-    for (const number of numbers) consider(numberPhrase(number, character), 1);
+    if (!verbal) for (const number of numbers) consider(exactValue(number, character), 1);
     if (!best) break;
     out = best.list;
     current = best.next;
     left = best.rest;
   }
-  const works = (list) => wrong(build(list)).size <= left.size;
+  const works = (list) => total(wrong(build(list))) <= total(left) + 1e-8;
   // Slovo, které pozdější slova celé překryla, je zbytečné.
   for (let i = 0; i < out.length;) {
     const shorter = out.toSpliced(i, 1);
@@ -110,19 +118,37 @@ function solve({ view, words, numbers }, character) {
 }
 
 // Vrátí výrazy popisu po větách. Co je na postavě obyčejné, v nich chybí.
-function phrases(character) {
+function phrases(character, verbal = false) {
   const { groom, colors } = character;
   const color = (part, noun, value, usual) => {
     if (value === usual) return [];
-    const name = colorName(part, value);
-    const text = name ? `${name} ${noun}` : `${noun} ${value}`;
-    return [{ text, ops: readOps(text).ops }];
+    const name = colorName(part, value) ?? (verbal ? nearestColorName(part, value) : null);
+    return [{ text: name && `${name} ${noun}`, ops: paintOps(part, value) }];
+  };
+  const section = (part) => {
+    const exact = solve(SECTIONS[part], character, false);
+    if (!verbal) return exact;
+    // Délka má při slovním popisu přednost před implicitní pěšinkou a délkou po stranách.
+    if (part === 'hair') {
+      const h = groom.hair;
+      const plain = h.tie === 'none' && h.crown === 'full' && !h.dreads && !h.nape && !h.fringe && h.comb === 'side';
+      if (plain && h.length >= 0.45 && h.part === 'none') {
+        const hair = { ...h, sides: 1, part: 'center' };
+        return solve(SECTIONS.hair, { ...character, groom: { ...groom, hair } }, true);
+      }
+    }
+    if (exact.every((p) => p.text)) return exact;
+    const words = solve(SECTIONS[part], character, true);
+    if (part === 'hair' && hasHair(groom.hair) && groom.hair.length < 0.2 && !words.length) {
+      return [toPhrase(groom.hair.length < 0.08 ? 'vyholená hlava' : 'ježek')];
+    }
+    return words;
   };
   const hairNoun = hasHair(groom.hair) ? 'vlasy' : hasBeard(groom.beard) ? 'vousy' : 'obočí';
   return [
-    solve(SECTIONS.body, character),
-    solve(SECTIONS.face, character),
-    ['hair', 'beard', 'brow'].flatMap((part) => solve(SECTIONS[part], character)),
+    section('body'),
+    section('face'),
+    ['hair', 'beard', 'brow'].flatMap(section),
     [
       ...color('skin', 'kůže', colors.skin, DEFAULT_COLORS.skin), ...color('eyes', 'oči', colors.eyes, DEFAULT_COLORS.eyes),
       ...color('hair', hairNoun, groom.color, DEFAULT_HAIR), ...color('lips', 'rty', colors.lips, DEFAULT_COLORS.lips),
@@ -132,24 +158,30 @@ function phrases(character) {
 
 const JOINABLE = new Set(['postava', ...GROOM_MENU.map((m) => m.noun)]);
 const joins = (a, b) => a.adjective && b.adjective && a.noun === b.noun && (JOINABLE.has(a.noun) || a.order !== undefined);
-export const describe = (character) => phrases(character).filter((list) => list.length).map((list) => {
+export const describe = (character) => phrases(character, true).filter((list) => list.length).map((list) => {
   const parts = list.map((phrase, i) => (joins(phrase, list[i + 1] ?? {}) ? `${phrase.adjective} ` : `${phrase.text}${i < list.length - 1 ? ', ' : '.'}`)).join('');
   return parts[0].toUpperCase() + parts.slice(1);
 }).join(' ');
 
 // --- čtení ---
-// Vrátí [{ who, character, unknown, unseen, guessed }], viz readOps. Před dvojtečkou může stát, koho se text týká
-// („Muž: … Žena: …“), jinak je who null a výška v centimetrech se počítá pro sex.
-export function readDescription(text, sex = null) {
-  const read = (who, part) => {
-    const { ops, ...report } = readOps(part, who ?? sex);
-    return { who, character: applyOps(newCharacter(), ops), ...report };
+// Vrátí { sex, character, unknown, unseen, guessed, dropped }, viz readOps. Pohlaví určí text: nejdřív slova jako „žena“
+// nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky. Když text nic neprozradí, platí sex.
+// dropped jsou věty o tom, co postava jiného pohlaví mít nemůže, a proto se nepoužilo.
+export function readDescription(text, sex) {
+  const read = (as) => {
+    const { ops, ...report } = readOps(text, as);
+    return { ...report, character: applyOps(newCharacter(), ops) };
   };
-  const parts = text.split(/(?<!\p{L})(mu[žz]|[žz]ena|oba)\s*:/iu);
-  const people = [];
-  if (parts[0].trim() || parts.length === 1) people.push(read(null, parts[0]));
-  for (let i = 1; i < parts.length; i += 2) people.push(read({ oba: 'all', muz: 'male', zena: 'female' }[normalize(parts[i])], parts[i + 1]));
-  return people;
+  const said = sexIn(text);
+  let report = read(said ?? sex);
+  const { male, female } = report;
+  const found = said ?? (male !== female ? (male > female ? 'male' : 'female') : groomSex(report.character.groom)) ?? sex;
+  if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
+  const { character } = report;
+  return {
+    sex: found, unknown: report.unknown, unseen: report.unseen, guessed: report.guessed,
+    character: { ...character, groom: groomFor(found, character.groom) }, dropped: groomNotes(found, character.groom),
+  };
 }
 
 // --- značky v panelu ---
@@ -161,6 +193,8 @@ const TAGS = new Map([
 export const tagColor = (text) => colorOf(TAGS.get(text).color, normalize(text).replace(/ \S+$/, ''));
 // Kliknutí na tvar vousů ten předchozí nahradí, v textu se sčítají.
 const press = (tag, character) => applyOps(character, tag.ops.map((op) => (op.alone ? { ...op, groom: op.alone } : op)));
+// Pohlaví, kterému značka patří („culík“ ženě, „knír“ muži), nebo null.
+export const tagSex = (text) => groomSex(press(TAGS.get(text), newCharacter()).groom);
 
 // Klíče, ve kterých se dvě postavy liší. Barvy a hodnoty holé hlavy nebo tváře se porovnávají jen tak, jak jsou vidět.
 export function difference(a, b) {

@@ -3,13 +3,15 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { loadConfig } from '../src/character/studio.js';
+import { armContacts } from '../src/contacts.js';
 import { Brain } from '../src/brain/brain.js';
 import { parseCommand } from '../src/brain/commands.js';
 import { BodyShape, PARAMS } from '../src/shape/shape.js';
 import { SHAPE_MENU } from '../src/shape/adjectives.js';
 import { FACE, FACE_KEYS } from '../src/face/face.js';
 import { COLOR_MENU } from '../src/color/colors.js';
-import { GROOM_MENU, groomFor } from '../src/hair/styles.js';
+import { GROOM_MENU, groomFor, groomSex } from '../src/hair/styles.js';
 import { describe, difference, hasTag, newCharacter, readDescription, toggleTag } from '../src/character/describe.js';
 import { GROOM_ROWS } from '../src/character/numbers.js';
 
@@ -52,8 +54,8 @@ assert.deepEqual(parseCommand('blabla').unknown, ['blabla']);
 
 // Popis postavy. Slova znamenají konkrétní hodnoty, nikdy posun od současné.
 const read = (text) => {
-  const [{ character, unknown, unseen, guessed }, ...others] = readDescription(text);
-  assert.deepEqual([unknown, unseen, guessed, others], [[], [], [], []], text);
+  const { character, unknown, unseen, guessed, dropped } = readDescription(text, 'male');
+  assert.deepEqual([unknown, unseen, guessed, dropped], [[], [], [], []], text);
   return character;
 };
 const shape = (text, expected) => assert.deepEqual(read(text).shape, expected, text);
@@ -65,7 +67,7 @@ shape('trochu malá postava s velkým břichem', { height: -0.3, belly: 0.7 });
 shape('nejmenší', { height: -1 });
 shape('velké oči a uši', { eyeSize: 0.8, eyeOpen: 0.25, earSize: 0.9 });
 shape('oči blízko u sebe', { eyeSpacing: -0.9 });
-shape('muž 190 cm', { height: 0.77 });
+shape('muž 190 cm', { height: 0.73 }); // vůči průměrnému muži
 shape('není tlustý a nemá velký nos', {});
 assert.equal(FACE_KEYS.length, new Set(FACE_KEYS).size);
 const groom = (text, expected) => assert.partialDeepStrictEqual(read(text).groom, expected, text);
@@ -80,8 +82,8 @@ assert.equal(groomFor('female', read('plnovous').groom).beard.chin, 0);
 const described = (text, expected) => assert.equal(describe(read(text)), expected, text);
 for (const ordinary of ['', 'obyčejný člověk', 'průměrná postava, tělová kůže, přirozené rty, hnědé oči, krátké hnědé vlasy']) described(ordinary, '');
 described('zavalitá, dlouhé nohy, orlí nos a velké uši, dlouhý zrzavý cop', 'Zavalitá postava, dlouhé nohy. Orlí nos, velké uši. Cop, dlouhé vlasy. Rezavé vlasy.');
-described('štíhlá modrooká blond žena, mikádo, šířka nosu -20', 'Štíhlá postava. Šířka nosu −20. Mikádo. Modré oči, blond vlasy.');
-described('kůže #123456, holá hlava, plnovous a řídítka', 'Holá hlava, plnovous, řídítka. Kůže #123456.');
+described('štíhlá modrooká blond žena, mikádo, šířka nosu -20', 'Štíhlá postava. Nepatrně úzký nos. Mikádo. Modré oči, blond vlasy.');
+described('kůže #123456, holá hlava, plnovous a řídítka', 'Holá hlava, plnovous, řídítka. Tmavě modrá kůže.');
 described('nos velký a široký, malé uši', 'Velký široký nos, malé uši.');
 described('velká kulatá hlava', 'Velká hlava. Kulatý obličej.');
 described('oči a vlasy černé, rty červené', 'Černé oči, černé vlasy, červené rty.');
@@ -96,13 +98,30 @@ described('Krásná černovlasá žena s modrýma očima jako nebe, tmavou plet�
 described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Statná nízká postava. Plochý nos, býčí krk. Strniště, husté vousy. Černé vlasy.');
 
 // Co popis nepobral, to ohlásí a k ničemu jinému nepřiřadí.
-const rest = (text) => { const [{ character, unknown, unseen, guessed }] = readDescription(text); return [describe(character), unknown, unseen, guessed.map(([typed]) => typed)]; };
+const rest = (text) => { const { character, unknown, unseen, guessed } = readDescription(text, 'male'); return [describe(character), unknown, unseen, guessed.map(([typed]) => typed)]; };
 assert.deepEqual(rest('kostkovaný nos'), ['', ['kostkovaný'], [], []]);
 assert.deepEqual(rest('modré'), ['', ['modré (čeho?)'], [], []]);
 assert.deepEqual(rest('hranaté uši'), ['', [], ['hranaté uši'], []]);
 assert.deepEqual(rest('vysoký, nosí černý plášť a velký meč, jizva'), ['Vysoká postava.', [], ['černý plášť', 'velký meč', 'jizva'], []]);
 assert.deepEqual(rest('kudrnté vlasy'), ['Kudrnaté vlasy.', [], [], ['kudrnté']]);
-assert.deepEqual(readDescription('Muž: vysoký. Žena: malá, kostkovaný nos').map((p) => [p.who, p.character.shape, p.unknown]), [['male', { height: 0.7 }, []], ['female', { height: -0.6 }, ['kostkovaný']]]);
+
+// Muž, nebo žena: slova, rod přídavných jmen, účes. Když text nic neprozradí, zůstane dosavadní pohlaví.
+const sexOf = (text, before = 'male') => readDescription(text, before).sex;
+for (const [text, sex] of [
+  ['vysoký muž', 'male'], ['stařenka s holí', 'female'], ['Žena. Štíhlá postava.', 'female'], ['žena, která vypadá jako muž', 'female'],
+  ['rytíř', 'male'], ['elfka', 'female'], ['Měla dlouhé vlasy.', 'female'], ['vysoká, hubená', 'female'], ['není moc vysoký', 'male'],
+  ['modrooká', 'female'], ['dva culíky', 'female'], ['knír', 'male'], ['kouty', 'male'], ['Muž.', 'male'],
+]) assert.equal(sexOf(text, sex === 'male' ? 'female' : 'male'), sex, text);
+assert.equal(sexOf('dlouhý nos', 'female'), 'female'); // „dlouhý“ patří nosu, ne postavě
+assert.equal(sexOf('velká brada', 'male'), 'male');
+// Co patří druhému pohlaví, se odebere a ohlásí.
+const woman = readDescription('žena s plnovousem a culíkem', 'male');
+assert.deepEqual([woman.sex, woman.character.groom.beard.chin, woman.character.groom.hair.tie, woman.dropped], ['female', 0, 'ponytail', ['Vousy má jen muž.']]);
+const man = readDescription('muž s copem a knírem', 'female');
+assert.deepEqual([man.sex, man.character.groom.hair.tie, man.character.groom.beard.mustache, man.dropped], ['male', 'none', 0.35, ['Culíky, copy a drdol má jen žena.']]);
+assert.deepEqual(readDescription('žena s kouty', 'female').dropped, ['Kouty, pleš a tonzuru má jen muž.']);
+assert.equal(describe(readDescription('muž s copem', 'male').character), 'Rozpuštěné vlasy.');
+assert.equal(readDescription('stařenka 165 cm', 'male').character.shape.height ?? 0, 0); // průměrná výška ženy
 
 // Každá značka jde zapnout, popis ji zná a druhé kliknutí ji zruší.
 const TAGS = [
@@ -117,7 +136,7 @@ for (const tag of TAGS) {
   assert.deepEqual(difference(read(describe(base)), base), [], tag);
   if (difference(base, newCharacter()).length) assert.ok(!hasTag(toggleTag(base, tag), tag), `${tag} vypnout`);
 }
-// Náhodné postavy ze značek i posuvníků: popis se musí přečíst zpátky na tutéž postavu.
+// Náhodné postavy ze značek i posuvníků: slovní popis je čitelný a JSON uchová každý parametr.
 let seed = 1;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const choose = (list) => list[Math.floor(random() * list.length)];
@@ -130,7 +149,28 @@ for (let i = 0; i < 1000; i++) {
     else if (kind < 0.87) c = { ...c, shape: { ...c.shape, [choose([...PARAMS, ...FACE.flatMap((f) => f.params)])[0]]: value } };
     else c = { ...c, groom: choose(Object.values(GROOM_ROWS).flat())[3](c.groom, value) };
   }
-  assert.deepEqual(difference(read(describe(c)), c), [], describe(c));
+  const sex = groomSex(c.groom) ?? choose(['male', 'female']);
+  c = { ...c, groom: groomFor(sex, c.groom) };
+  const words = describe(c);
+  assert.doesNotMatch(words, /[0-9#+−]/);
+  const named = readDescription(`${sex === 'male' ? 'Muž' : 'Žena'}. ${words}`, sex === 'male' ? 'female' : 'male');
+  assert.equal(named.sex, sex, words);
+  assert.deepEqual(named.unknown, [], words);
+  assert.deepEqual(loadConfig(JSON.stringify({ sex, ...c })).character, c, words);
+}
+
+// Obě předloktí u objemnější postavy. Korekce nesmí přepsat zadanou pózu.
+for (const sex of ['male', 'female']) {
+  const rig = loadRig(sex);
+  new BodyShape(rig, []).apply({ hips: 1, fat: 1 });
+  const pose = new Map([['upperarm_l.abduct', 0], ['upperarm_r.abduct', 0]]);
+  rig.setBones(pose);
+  const before = armContacts(rig);
+  rig.apply(pose);
+  armContacts(rig).forEach((angle, i) => {
+    assert.ok(before[i] > 5 && angle < before[i] * 0.2, sex);
+  });
+  assert.deepEqual([...pose.values()], [0, 0]);
 }
 
 const SHAPES = {
@@ -175,7 +215,7 @@ for (const sex of ['male', 'female']) for (const [shapeName, params] of Object.e
         m.sink = Math.max(m.sink, (ballHeight[f] - ball.y) * 1000);
         m.auto = Math.max(m.auto, brain.feet[f].auto);
       }
-      const now = new Map([...rig.joints].flatMap(([n, j]) => j.dofs.map((d) => [`${n}.${d.key}`, rig.value(brain.pose, n, d)])));
+      const now = new Map([...rig.joints].flatMap(([n, j]) => j.dofs.map((d) => [`${n}.${d.key}`, rig.value(rig.appliedPose, n, d)])));
       if (prev) for (const [k, v] of now) {
         assert.ok(Number.isFinite(v), `${text}: ${k} není číslo`);
         const d = Math.abs(v - prev.get(k));
@@ -190,7 +230,7 @@ for (const sex of ['male', 'female']) for (const [shapeName, params] of Object.e
       if (text && !brain.busy && !brain.move) break;
     }
     const f = (n) => n.toFixed(1);
-    const bad = m.ankle > 8 || m.jump > 14 / Math.sqrt(rig.build.size) || t >= 29.9 && text;
+    const bad = m.sink > 12 || m.tilt > 4 || m.com > 160 || m.ankle > 8 || m.jump > 14 / Math.sqrt(rig.build.size) || t >= 29.9 && text;
     if (bad) failed++;
     console.log(`${bad ? '!!' : 'ok'} ${(text || 'klid 2 min').padEnd(16)} | ${t.toFixed(1)} | ${f(m.ankle)} | ${f(m.tilt)} | ${f(m.sink)} | ${f(m.jump)} (${m.where}) | ${f(m.com)} | ${f(m.auto)} | ${m.low.toFixed(2)}–${m.high.toFixed(2)} | ${(brain.body.x - start.x).toFixed(2)}, ${(brain.body.z - start.z).toFixed(2)}, ${Math.round(THREE.MathUtils.radToDeg(brain.body.yaw - start.yaw))}°`);
   }

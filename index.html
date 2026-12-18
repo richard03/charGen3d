@@ -15,17 +15,31 @@
     <button type="button" data-side="words">Slova</button>
     <button type="button" data-side="detail">Detaily</button>
   </div>
-  <fieldset class="who"><legend>Upravit</legend><div class="seg">
-    <label><input type="radio" name="who" value="male"><span>Muž</span></label>
-    <label><input type="radio" name="who" value="female"><span>Žena</span></label>
-    <label><input type="radio" name="who" value="all" checked><span>Oba</span></label>
+  <fieldset><legend>Postava</legend><div class="seg">
+    <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
+    <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
   </div></fieldset>
   <div class="field">
     <label for="description">Popis postavy</label>
-    <textarea id="description" rows="9" spellcheck="false" placeholder="Obyčejná postava. Napište, čím je zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem a orlím nosem" aria-describedby="descriptionReply"></textarea>
+    <textarea id="description" rows="9" spellcheck="false" placeholder="Napište, čím je postava zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem, nebo: malá zrzavá dívka s culíky" aria-describedby="descriptionReply"></textarea>
     <p class="hint" id="descriptionReply" role="status"></p>
     <div class="seg"><button type="button" id="descriptionSubmit">Použít popis</button></div>
   </div>
+  <div class="seg">
+    <button type="button" id="undo">Zpět</button>
+    <button type="button" id="redo">Znovu</button>
+    <button type="button" id="generate">Náhodná postava</button>
+  </div>
+  <div class="seg">
+    <button type="button" id="savePerson">Uložit TXT</button>
+    <button type="button" id="loadPerson">Načíst TXT/JSON</button>
+    <button type="button" id="exportGlb">Export GLB</button>
+  </div>
+  <input type="file" id="personFile" accept=".txt,.json,text/plain,application/json" hidden>
+  <p class="hint" role="status" id="fileStatus" hidden></p>
+  <label class="field">Výraz tváře
+    <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
+  </label>
   <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
   <div class="seg" role="tablist" aria-label="Co popsat">
     <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
@@ -52,16 +66,10 @@
     <button type="button" role="tab" id="detailTabColor" aria-controls="detailColor" aria-selected="false">Barvy</button>
     <button type="button" role="tab" id="detailTabRig" aria-controls="detailRig" aria-selected="false">Kostra</button>
   </div>
-  <fieldset class="who"><legend>Upravit</legend><div class="seg">
-    <label><input type="radio" name="detailWho" value="male"><span>Muž</span></label>
-    <label><input type="radio" name="detailWho" value="female"><span>Žena</span></label>
-    <label><input type="radio" name="detailWho" value="all" checked><span>Oba</span></label>
-  </div></fieldset>
   <div class="pane" id="detailModel" role="tabpanel" aria-labelledby="detailTabModel">
-  <fieldset><legend>Model</legend><div class="seg">
-    <label><input type="radio" name="model" value="male"><span>Muž</span></label>
-    <label><input type="radio" name="model" value="female"><span>Žena</span></label>
-    <label><input type="radio" name="model" value="both" checked><span>Oba</span></label>
+  <fieldset><legend>Postava</legend><div class="seg">
+    <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
+    <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
   </div></fieldset>
   <fieldset><legend>Trojúhelníků na postavu</legend>
     <div class="count">
@@ -89,6 +97,10 @@
   <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
   <label class="row" id="wireRow">Síť polygonů<input type="checkbox" id="wire"></label>
   <label class="row">Otáčet <input type="checkbox" id="spin"></label>
+  <fieldset><legend>Konfigurace postavy (JSON)</legend>
+    <textarea id="config" rows="12" readonly spellcheck="false" aria-label="Konfigurace postavy jako JSON"></textarea>
+    <div class="seg"><button type="button" id="saveConfig">Uložit JSON</button><button type="button" id="copyConfig">Kopírovat</button></div>
+  </fieldset>
   </div>
   <div class="pane" id="detailShape" role="tabpanel" aria-labelledby="detailTabShape" hidden>
     <p class="hint" id="shapeSize"></p>
@@ -124,7 +136,7 @@
 <form id="command" autocomplete="off">
   <p id="reply" role="status"></p>
   <div class="line">
-    <input id="commandText" type="text" placeholder="Např. muž 3 dřepy a pak mávni" aria-label="Příkaz pro postavy">
+    <input id="commandText" type="text" placeholder="Např. 3 dřepy a pak mávni" aria-label="Příkaz pro postavy">
     <button type="submit">Provést</button>
   </div>
   <div class="chips">

@@ -114,7 +114,9 @@ function takeUnits(input, sex, put) {
   };
   const age = (years) => {
     const word = years < 4 ? 'batole' : years < 14 ? 'dite' : years < 23 ? 'mlady' : years >= 75 ? 'starec' : years >= 55 ? 'stary' : null;
-    return put(word ? meaningOps(meaningOf(word), 1) : []);
+    const ops = word ? meaningOps(meaningOf(word), 1) : [];
+    if (years > 35) ops.push({ rank: 0.5, set: { wrinkles: round((years - 35) / 55) } });
+    return put(ops);
   };
   return input
     .replace(/(?<![\d.,])([12])[.,](\d{1,2})\s*(?:m|metr\w*)(?![a-z])/g, (_, m, cm) => height(Number(m) * 100 + Number(cm.padEnd(2, '0'))))
@@ -165,6 +167,12 @@ function tokenize(text, sex, report) {
   const exact = (ops) => put({ kind: 'noun', topic: 'exact', ops });
   let plain = normalize(text).replace(/@/g, ' ').replace(/−/g, '-').replace(/[„“”"'()*_]/g, ' ').replace(/[ \t]+/g, ' ');
   plain = takeNumbers(plain, (op) => exact([op]));
+  plain = plain.replace(/\b(?:(bez|jemn(?:e|ymi)|vyrazn(?:e|ymi)|hlubok(?:e|ymi)) )?(pih(?:y|a|u|ami|ou|ama|ovat\w*)?|vrask\w*)\b/g, (_, grade, word) => {
+    const value = grade === 'bez' ? 0 : !grade ? 0.65 : grade.startsWith('jemn') ? 0.3 : 1;
+    return exact([{ rank: 1, set: { [word.startsWith('pih') ? 'freckles' : 'wrinkles']: value } }]);
+  });
+  plain = plain.replace(/\b(leva|prava) tvar vys\b/g, (_, side) =>
+    exact([{ rank: 1, set: { asymmetry: side === 'leva' ? 0.6 : -0.6 } }]));
   plain = plain.replace(/([a-z]+) (#[0-9a-f]{6})(?![0-9a-z])/g, (all, noun, hex) => {
     const topic = nounOf(noun);
     return GROOMED.has(topic) ? exact(paintGroom(topic, hex)) : COLORED[topic] ? exact(paint(COLORED[topic], hex)) : all;
@@ -283,6 +291,7 @@ function tokenize(text, sex, report) {
 
 // Shoda přídavných jmen podle koncovky. Měkká („orlí“) se shodují s každým.
 const ENDINGS = [/ymi$|yma$/, /ych$/, /eho$/, /emu$/, /ym$/, /em$/, /ou$/, /y$/, /a$/, /e$/];
+const [MASCULINE, FEMININE] = [7, 8]; // „vysoký“ a „vysoká“ v seznamu ENDINGS
 const ending = (word = '') => (/(i|iho|imu|im|ich|imi|ima)$/.test(word) ? 'any' : ENDINGS.findIndex((re) => re.test(word)));
 const agree = (a, b) => {
   const [x, y] = [ending(a?.word), ending(b?.word)];
@@ -415,7 +424,7 @@ function resolve(noun, topic, adj, grade, adjs) {
 
 // Přečte text. Vrátí operace, neznámá slova, věci, které postava zatím neumí, a opravené překlepy [původní, opravené].
 export function readOps(text, sex = null) {
-  const report = { ops: [], unknown: [], unseen: [], guessed: [] };
+  const report = { ops: [], unknown: [], unseen: [], guessed: [], male: 0, female: 0 };
   const segments = tokenize(text, sex, report);
   const sentences = [];
   segments.forEach((segment, i) => {
@@ -425,6 +434,12 @@ export function readOps(text, sex = null) {
   for (const groups of sentences) {
     attach(groups);
     for (const g of groups) emit(g, report);
+    // Přídavné jméno bez podstatného popisuje postavu a prozradí její rod: „vysoký“, „vysoká“. „Orlí“ nic neřekne.
+    for (const { word } of groups.filter((g) => !g.noun).flatMap((g) => g.adjs)) {
+      const kind = ending(word);
+      if (kind === MASCULINE) report.male++;
+      if (kind === FEMININE) report.female++;
+    }
   }
   // „urostlý voják“: co text říká o postavě výslovně, nahradí celý dojem, ne jen část jeho hodnot.
   const said = new Set(report.ops.flatMap(({ rank, set }) => (rank === 1 && set ? Object.keys(set) : [])));

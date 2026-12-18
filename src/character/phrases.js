@@ -69,7 +69,7 @@ export const MEANINGS = [
   // vlasy a vousy jako člověk
   ['blond(?:yn|ynk|ynec|ynk)\\w*|blondat\\w*|blondak\\w*|plavovlask\\w*|zlatovlask\\w*', 'blond vlasy'], ['brunet\\w*|hnedovlask\\w*', 'hnědé vlasy'], ['cernovlask\\w*|cernovlas(?:ek|ka)', 'černé vlasy'], ['zrzk\\w*|zrzoun\\w*|zrzek|ryzovlask\\w*', 'rezavé vlasy'],
   ['kudrnac\\w*|kudrnack(?:a|u)', 'kudrnaté vlasy'], ['plesoun\\w*|plesatec|plesatc\\w*|holohlavec|holohlavc\\w*', 'holá hlava'], ['vousac\\w*|fousac\\w*|bradac\\w*', 'plnovous'], ['vousat\\w*|fousat\\w*|bradat\\w*', 'plnovous'], ['knirat\\w*|knirac\\w*', 'knír'],
-  ['vlasat\\w*|vlasac\\w*|hippie\\w*|hipik\\w*|hippi\\w*|metalis\\w*|mani(?:cka|cky)', 'dlouhé vlasy'], ['hipster\\w*', 'undercut, plnovous'], ['metrosexual\\w*', 'ulízané vlasy'], ['rastaman\\w*|rasta', 'dredy'], ['chlupat\\w*', 'husté vlasy, husté obočí'],
+  ['vlasat\\w*|vlasac\\w*|hippie\\w*|hipik\\w*|hippi\\w*|metalis\\w*|mani(?:cka|cky)', 'dlouhé vlasy'], ['hipster\\w*', 'podhol, plnovous'], ['metrosexual\\w*', 'ulízané vlasy'], ['rastaman\\w*|rasta', 'dredy'], ['chlupat\\w*', 'husté vlasy, husté obočí'],
   // rysy v jednom slově
   ['nosat\\w*|nosac\\w*|nosal\\w*', 'velký nos'], ['usat\\w*|uchat\\w*|usac\\w*|usak\\w*', 'velké odstávající uši'], ['okat\\w*|velkook\\w*', 'velké oči'], ['rtat\\w*|pyskat\\w*|hubat\\w*', 'plné rty, široká ústa'], ['krkat\\w*|bycisij\\w*', 'silný krk'],
   ['zubat\\w*|zubic\\w*', 'široká ústa'], ['tvarnat\\w*|tvarat\\w*|lice?nat\\w*', 'plné tváře'], ['celat\\w*', 'vysoké čelo'], ['sikmook\\w*|kocicook\\w*', 'šikmé oči'], ['krivonos\\w*', 'orlí nos'], ['bledolic\\w*|bezkrevn\\w*(?! rt)', 'bledá kůže'], ['ruzolic\\w*|cervenolic\\w*', 'růžová kůže, plné tváře'],

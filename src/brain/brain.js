@@ -176,7 +176,7 @@ export class Brain {
     const single = count === 1;
     const step = length ?? (dir < 0 ? 0.45 : single ? 0.62 : 0.74) * LEG * this.stride;
     const reach = step / (0.58 * this.stride); // náklon chodidla roste s délkou kroku vůči noze
-    const time = dir < 0 ? 0.66 : single ? 0.72 : 0.56;
+    const time = (dir < 0 ? 0.66 : single ? 0.72 : 0.56) / (this.build.pace ?? 1);
     const gait = dir < 0 ? { time, push: 12, strike: 16, pre: 0, swing: 0.6, gain: 0.6 }
       : { time, push: 42 * reach, strike: -17.5 * reach, pre: 20 * reach, swing: 1, gain: single ? 0.75 : 0.5 };
     let f = this.load.x >= 0 ? 'r' : 'l'; // vykročí odlehčená noha
@@ -488,7 +488,7 @@ export class Brain {
     }
 
     this.place(dt, value('root.drop'), Math.max(0, value('root.heel')), air);
-    this.rig.apply(pose);
+    this.rig.apply(pose, dt);
     this.measureBalance(dt);
   }
 

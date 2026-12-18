@@ -16,6 +16,8 @@ const INTO = `(?:${MADE} )?(?:(?:dozadu|nahoru|vzadu|pevne|volne) )?(?:do|v|ve) 
 const TWO = '(?:dva|dve|dvou|dvema|dvojit\\w*|par)';
 const BEARDED = '(?:vous\\w*|fous\\w*|brad(?:a|y|e|u|ou)|plnovous\\w*)';
 const STYLES = [
+  ['hair', '(?:strih )?pixie(?: cut)?', 'pixie'],
+  ['hair', '(?:strih )?shag(?: cut)?', 'shag'],
   // vousy, které by jinak zachytil účes
   ['beard', `(?:${MADE}) ${BEARDED}|${BEARDED} (?:ma )?(?:${MADE})(?: (?:do|v) (?:${TWO} )?(?:cop\\w*|copank\\w*))?|${BEARDED} (?:do|v) (?:cop\\w*|copank\\w*)|vikinsk\\w* (?:vous\\w*|brad\\w*)`, 'braided'],
   ['beard', '(?:zakroucen\\w*|nakroucen\\w*|natocen\\w*|kroucen\\w*|stacen\\w*|stoceny\\w*|navoskovan\\w*|husarsk\\w*) (?:knir\\w*|vous\\w*|fous\\w*)|knir\\w* (?:do spicky|do spicek|nahoru)|riditk\\w*', 'handlebar'],
@@ -48,7 +50,7 @@ const STYLES = [
   ['hair', `(?:${INTO})?(?:drd(?:ol|u)\\w*|uzl(?:u|iku|icku)|uzel|bambul\\w* na hlav\\w*)|vycesan\\w*(?: uces\\w*| vlas\\w*| nahoru)?`, 'bun'],
   ['hair', 'mikad\\w*|bob(?:em|a|u)?|kare(?:m)?|(?:vlas\\w* )?po (?:bradu|celist)|na paze|pazeci strih\\w*', 'bob'],
   ['hair', 'cir(?:o|a|em|u)|irok(?:ez\\w*|y)|mohaw?k\\w*|pankac\\w*|punk\\w*|kohout(?:a|em)', 'mohawk'],
-  ['hair', 'undercut\\w*|podholen\\w*(?: vlas\\w*)?|vyholen\\w* (?:stran\\w*|bok\\w*|spank\\w*|po stranach|na bocich|na stranach)', 'undercut'],
+  ['hair', 'undercut\\w*|podhol(?:a|u|em|y)?|podholen\\w*(?: vlas\\w*)?|vyholen\\w* (?:stran\\w*|bok\\w*|spank\\w*|po stranach|na bocich|na stranach)', 'undercut'],
   ['hair', 'patk\\w* dozadu|(?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu|(?:vlas\\w*|uces\\w*) (?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu', 'slick'],
   ['hair', 'patk(?:a|u|ou|y)|elvis\\w*|quiff\\w*|lokn\\w* nad celem|kohoutk\\w*', 'quiff'],
   ['hair', 'mulet\\w*|mullet\\w*|na nemce|na ceko|deka', 'mullet'],

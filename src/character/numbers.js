@@ -1,4 +1,4 @@
-// Číselné hodnoty postavy: posuvníky vlasů v panelu a výrazy „šířka nosu +63“, kterými popis zapíše, pro co nemá slovo.
+// Číselné hodnoty postavy: posuvníky, interní nastavení a čtení starších popisů s čísly.
 import { FACE } from '../face/face.js';
 import { normalize } from '../grades.js';
 import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardSize, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';

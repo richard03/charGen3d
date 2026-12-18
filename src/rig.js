@@ -1,3 +1,4 @@
+import { armContacts } from './contacts.js';
 import * as THREE from 'three';
 import { JOINT_GROUPS, POSES } from './poses.js';
 
@@ -111,7 +112,25 @@ export class Rig {
     return clamp(pose.get(`${name}.${dof.key}`) ?? dof.rest, dof.min, dof.max);
   }
 
-  apply(pose) {
+  apply(pose, dt = null) {
+    this.setBones(pose);
+    const corrections = armContacts(this);
+    this.clearance ??= [0, 0];
+    let adjusted;
+    for (const [i, side] of ['l', 'r'].entries()) {
+      const rate = dt === null ? 1 : 1 - Math.exp(-22 * dt);
+      this.clearance[i] += (corrections[i] - this.clearance[i]) * rate;
+      if (this.clearance[i] < 0.05) continue;
+      const name = 'upperarm_' + side;
+      const dof = this.joints.get(name).dofs.find((d) => d.key === 'abduct');
+      adjusted ??= new Map(pose);
+      adjusted.set(name + '.abduct', this.value(pose, name, dof) + this.clearance[i]);
+    }
+    if (adjusted) this.setBones(adjusted);
+  }
+
+  setBones(pose) {
+    this.appliedPose = pose;
     for (const [name, { bone, rest, dofs }] of this.joints) {
       bone.quaternion.copy(rest);
       for (const d of dofs) {

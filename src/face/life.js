@@ -1,0 +1,65 @@
+import { MathUtils, Vector2, Vector4 } from 'three';
+
+export class FaceMotion {
+  constructor() {
+    this.gaze = { value: new Vector2() };
+    this.motion = { value: new Vector4(0, 0, 0, 0) };
+    this.target = new Vector2();
+    this.blinkIn = 2;
+    this.lookIn = 0;
+    this.attention = 0;
+  }
+
+  update(dt, brain, manual, expression) {
+    const m = this.motion.value;
+    if (manual) {
+      this.gaze.value.set(0, 0);
+      m.set(0, expression, 0, 0);
+      return;
+    }
+    dt = Math.min(dt, 0.05);
+    this.attention -= dt;
+    this.lookIn -= dt;
+    if (this.lookIn <= 0 && this.attention <= 0) {
+      this.lookIn = 0.45 + Math.random() * 2.5;
+      this.target.set(MathUtils.randFloatSpread(0.18), MathUtils.randFloatSpread(0.09));
+    }
+    this.gaze.value.lerp(this.target, 1 - Math.exp(-32 * dt));
+    this.blinkIn -= dt;
+    const t = -this.blinkIn;
+    m.x = MathUtils.smoothstep(t, 0, 0.075) * (1 - MathUtils.smoothstep(t, 0.095, 0.23));
+    if (t > 0.23) this.blinkIn = 2.2 + Math.random() * 4;
+    m.y = MathUtils.damp(m.y, expression, 7, dt);
+    m.z = (1 - Math.cos(brain.breath * 2 * Math.PI)) * 0.5;
+    m.w = m.z * Math.min(1, brain.effort);
+  }
+
+  follow(x, y) {
+    this.attention = 2;
+    this.lookIn = 0;
+    this.target.set(x * 0.28, y * 0.17);
+  }
+}
+
+// Klidové souřadnice udrží masky na obličeji i po změně pózy.
+export const animateSkin = `
+  vec3 localEye = vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz;
+  float lidWeight = 1.0 - smoothstep(0.014, 0.024, length(localEye));
+  float closeBy = motion.x * lidWeight * smoothstep(-0.002, 0.005, localEye.z);
+  float arc = max(0.0, 1.0 - localEye.x*localEye.x / 0.00022);
+  float shutY = -0.0018 * arc + 0.00055 * smoothstep(-0.011,0.012,localEye.x);
+  // V klidu horní víčko překrývá okraj duhovky, při mrknutí sjíždí po rohovce.
+  float rest = 0.13 * smoothstep(-0.002, 0.004, localEye.y) * arc * lidWeight * smoothstep(0.0,0.006,localEye.z);
+  float newY = mix(localEye.y, shutY, rest + (1.0 - rest) * closeBy);
+  lidTravel = newY - localEye.y;
+  transformed.y += newY - localEye.y;
+  transformed.z += max(rest, closeBy) * (sqrt(max(0.0, dot(localEye.yz,localEye.yz) - newY*newY)) - localEye.z + 0.0011);
+  vec2 mouth = vec2(abs(vHead.x), vHead.y - eyeAt.y - lipShape.x);
+  float front = smoothstep(0.005, 0.05, vHead.z);
+  float corner = exp(-dot((mouth - vec2(lipShape.y, 0.0)) / vec2(0.017, 0.014),
+                           (mouth - vec2(lipShape.y, 0.0)) / vec2(0.017, 0.014)));
+  transformed.y += front * (motion.y * corner * 0.005 - motion.w * 0.002 * exp(-abs(mouth.y+0.006)*80.0));
+  transformed.x += front * sign(vHead.x) * motion.y * corner * 0.002;
+  float chest = (1.0-smoothstep(0.06,0.19,abs(vHead.y+0.31))) * (1.0-smoothstep(0.10,0.18,abs(vHead.x)));
+  transformed.z += chest * front * motion.z * 0.003;
+`;

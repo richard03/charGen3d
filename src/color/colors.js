@@ -118,3 +118,31 @@ const NAMES = new Map(COLOR_MENU.map(({ part, words, more }) => {
   return [part, names];
 }));
 export const colorName = (part, hex) => NAMES.get(part).get(hex);
+
+// Volná barva z výběru dostane nejbližší název z palety dané části těla.
+export function nearestColorName(part, hex) {
+  const channels = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const [r, g, b] = channels(hex);
+  const palette = NAMES.get(part);
+  const channelSpread = Math.max(r, g, b) - Math.min(r, g, b);
+  // U velmi sytých barev má přednost odstín před jasem přirozené palety.
+  if (channelSpread > 125) {
+    const hue = (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180 / Math.PI + 360) % 360;
+    const stem = hue < 16 || hue >= 345 ? 'červen' : hue < 45 ? 'oranžov' : hue < 80 ? 'zlat'
+      : hue < 165 ? 'zelen' : hue < 194 ? 'tyrkysov' : hue < 258 ? 'modr' : hue < 295 ? 'fialov' : 'růžov';
+    const word = stem + (part === 'skin' ? 'á' : 'é');
+    if (colorOf(part, normalize(word))) return word;
+  }
+  let distance = Infinity;
+  let name;
+  for (const [candidate, word] of palette) {
+    if (/^(tmavě|světle) (bíl|čern|světl|tmav|bled|tělov|přirozen)/.test(word)) continue;
+    const [x, y, z] = channels(candidate);
+    const error = 2 * (r - x) ** 2 + 4 * (g - y) ** 2 + 3 * (b - z) ** 2;
+    if (error < distance) {
+      distance = error;
+      name = word;
+    }
+  }
+  return name;
+}

@@ -4,6 +4,24 @@ import { FACE_PARAMS, measureFace } from '../face/face.js';
 const { clamp, radToDeg, smoothstep } = THREE.MathUtils;
 const FACE_DETAIL = 1.6; // o kolik je obličej při zjednodušování důležitější než zbytek těla
 
+// Souřadnice v metrech od roviny očí. Plynulé váhy nevytvoří na hranici oblasti šev.
+export function detailWeight(x, y, z, eyeX, head, trunk, nz, joint = 0) {
+  if (head > 0 && z > -0.035) {
+    const eye = 1 - smoothstep(Math.hypot(x - eyeX, y * 1.4), 0.012, 0.032);
+    const lips = 1 - smoothstep(Math.hypot(x, (y + 0.069) * 2), 0.02, 0.043);
+    const nose = 1 - smoothstep(Math.hypot(x, (y + 0.032) * 0.68), 0.012, 0.03);
+    const nostril = 1 - smoothstep(Math.hypot(x - 0.01, y + 0.042), 0.004, 0.013);
+    const corner = 1 - smoothstep(Math.hypot(x - 0.027, y + 0.071), 0.004, 0.013);
+    return 1 + head * smoothstep(z, -0.035, -0.005) * Math.max(eye * 0.85, lips * 0.65, nose * 0.5, nostril * 1.65, corner * 1.4);
+  }
+  if (head > 0 && x > 0.065) {
+    const ear = 1 - smoothstep(Math.hypot(y + 0.02, z + 0.087), 0.022, 0.048);
+    return 1 + 1.25 * head * ear * smoothstep(x, 0.065, 0.079);
+  }
+  // Ramena a přechody ke končetinám mají malý podíl vah páteře.
+  return 1 + 0.18 * joint - smoothstep(trunk, 0.45, 1) * (0.5 + 0.18 * smoothstep(-nz, 0, 0.8));
+}
+
 // Parametry postavy, každý v rozsahu −1 až 1, 0 = původní model.
 export const PARAMS = [
   ['height', 'Výška', 'Celková velikost'],
@@ -30,6 +48,8 @@ function bonePlan(name, p) {
   const base = name.replace(/_[lr]$/, '').replace(/_twist_\d+$/, '');
   const waist = Math.min(0, belly);
   const limb = (f, fMinus, m, length = 1) => ({
+    // Nejširší část předloktí a lýtka leží blíž lokti a kolenu.
+    peak: base === 'calf' || base === 'lowerarm' ? 0.34 : base === 'thigh' ? 0.41 : 0.5,
     length, radius: [0, 1, 2].map((i) => Math.max(0.5, 1 + pick(fat, f[i], fMinus[i]) + pick(muscle, m[i], m[i] * 0.6))),
   });
   const trunk = (x, z) => ({ trunk: [Math.max(0.6, x), Math.max(0.6, z)] });
@@ -93,6 +113,12 @@ export class BodyShape {
     this.meshes = meshes.map((mesh) => this.prepare(mesh));
     this.skin = this.meshes.find((m) => m.mesh === rig.skin);
     this.face = this.skin ? measureFace(this.skin, this.meshes.filter((m) => m !== this.skin)) : null; // testy jsou bez sítě
+    if (this.skin) {
+      this.face.sculpt(this.skin.position0);
+      this.skin.position.array.set(this.skin.position0);
+      this.updateNormals(this.skin);
+      this.skin.normal0.set(this.skin.normal.array);
+    }
     this.top = Math.max(...this.meshes.map((m) => m.top));
     this.metrics = { height: this.top, size: 1, stance: 0, arms: 0 };
   }
@@ -121,12 +147,33 @@ export class BodyShape {
   }
 
   // Podklad pro zjednodušení sítě: původní tvar se zvětšeným obličejem, aby na něj zbylo víc trojúhelníků.
-  detailSource(mesh) {
+  detailSource(mesh, budget = 7000) {
     const { position0, normal0, headWeight } = this.meshes.find((m) => m.mesh === mesh);
     const position = position0.slice();
+    const normal = normal0.slice();
     if (mesh === this.skin.mesh) {
-      const { y, z } = this.face.eye;
+      const { x, y, z } = this.face.eye;
+      const { bones, weights } = this.skin;
+      const spine = this.bones.map((b) => b.name.startsWith('spine_'));
+      const limbs = this.bones.map((b) => /^(upperarm|lowerarm|thigh|calf)_/.test(b.name));
+      const strength = smoothstep(budget, 800, 5000);
       for (let i = 0; i < position.length; i += 3) {
+        const v = i / 3;
+        let trunk = 0;
+        let limb = 0;
+        let dominant = 0;
+        for (let j = 4 * v; j < 4 * v + 4; j++) {
+          if (spine[bones[j]]) trunk += weights[j];
+          if (limbs[bones[j]]) limb += weights[j];
+          dominant = Math.max(dominant, weights[j]);
+        }
+        // V místech ohybu se na jednom vrcholu podílí víc kostí.
+        const joint = limb * (1 - smoothstep(dominant, 0.55, 1));
+        const importance = detailWeight(Math.abs(position[i]), position[i + 1] - y, position[i + 2] - z,
+          x, headWeight[v], trunk, normal0[i + 2], joint);
+        // Pouze pro metriku meshoptimizeru, skutečné normály při vykreslení se nemění.
+        const factor = 1 + strength * (importance - 1);
+        for (let axis = 0; axis < 3; axis++) normal[i + axis] *= factor;
         const grow = FACE_DETAIL * headWeight[i / 3] * smoothstep(position[i + 2] - z, -0.075, 0);
         if (!grow) continue;
         position[i] *= 1 + grow;
@@ -134,7 +181,7 @@ export class BodyShape {
         position[i + 2] += (position[i + 2] - z + 0.08) * grow;
       }
     }
-    return { position, normal: normal0 };
+    return { position, normal };
   }
 
   // Nové klidové polohy kloubů (v souřadnicích postavy, chodidla na zemi).
@@ -191,7 +238,8 @@ export class BodyShape {
       for (let i = 1; i < m.position.array.length; i += 3) top = Math.max(top, m.position.array[i]);
     }
 
-    this.metrics = { height: top, size, ...this.posture(size) };
+    const pace = clamp(1 + 0.055 * p.muscle - 0.07 * Math.max(0, p.fat) - 0.05 * p.legs, 0.9, 1.08);
+    this.metrics = { height: top, size, pace, ...this.posture(size) };
     this.rig.build = this.metrics;
     this.rig.root.updateMatrixWorld(true);
   }
@@ -207,6 +255,12 @@ export class BodyShape {
     const shoulder = get('upperarm_l').next.x / size - get('upperarm_l').pos.x;
     const arm = 0.028 * (get('lowerarm_l').plan.radius[1] - 1) + 0.04 * (get('upperarm_l').plan.radius[1] - 1);
     return {
+      radii: {
+        waist: 0.118 * get('spine_01').plan.trunk[0],
+        chest: 0.12 * get('spine_03').plan.trunk[0],
+        thigh: 0.077 * thigh.plan.radius[1],
+        arm: 0.038 * get('lowerarm_l').plan.radius[1],
+      },
       stance: Math.max(-0.015, hipShift * 0.6 + thighGrowth * 0.8) * size,
       arms: clamp(radToDeg(Math.atan((hip + arm - shoulder) / 0.42)), -3, 24),
     };
@@ -234,6 +288,10 @@ export class BodyShape {
       if (features.active && onHead) {
         if (m === this.skin) features.skin(Math.abs(x), y - eyeY, z, move);
         else features.eyeball(Math.abs(x), y - eyeY, z, move);
+        // Stejný posun oka i jeho okolí, s plynulým přechodem k lebce.
+        const side = clamp(x / 0.03, -1, 1);
+        const mask = (1 - smoothstep(Math.abs(y - eyeY + 0.028), 0.04, 0.11)) * smoothstep(z - features.eye.z, -0.035, 0);
+        y += p.asymmetry * 0.002 * side * mask * onHead;
         x += Math.sign(x) * move[0] * onHead;
         y += move[1] * onHead;
         z += move[2] * onHead;
@@ -267,7 +325,8 @@ export class BodyShape {
           // Poloha podél hlavní kosti určuje tloušťku; mezi třemi hodnotami se plynule přechází.
           const t = clamp(((x - main.pos.x) * axis.x + (y - main.pos.y) * axis.y + (z - main.pos.z) * axis.z) / span, 0, 1);
           const [r0, r1, r2] = plan.radius;
-          const bell = Math.sin(Math.PI * t) ** 2;
+          const phase = t < plan.peak ? t / plan.peak : (1 - t) / (1 - plan.peak);
+          const bell = Math.sin(Math.PI * 0.5 * phase) ** 2;
           const r = (r0 * (1 - t) + r2 * t) * (1 - bell) + r1 * bell;
           const along = dx * axis.x + dy * axis.y + dz * axis.z;
           const stretch = along * (plan.length - r);
@@ -306,7 +365,8 @@ export class BodyShape {
     const { weld, index, position, normal } = m;
     const pos = position.array;
     const idx = index.array;
-    const sum = new Float32Array(pos.length);
+    const sum = m.normalSum ??= new Float32Array(pos.length);
+    sum.fill(0);
     for (let i = 0; i < idx.length; i += 3) {
       const a = idx[i] * 3;
       const b = idx[i + 1] * 3;

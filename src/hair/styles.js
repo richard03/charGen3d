@@ -17,6 +17,8 @@ export const HAIR = {
   short: { length: 0.28, sides: 0.45 }, // obyčejné vlasy postavy, o které nikdo nic neřekl
   medium: { length: 0.5, part: 'left', messy: 0.3 },
   long: { length: 0.78, part: 'center' },
+  pixie: { length: 0.34, sides: 0.2, fringe: 0.44, volume: 0.48, part: 'right', messy: 0.42 },
+  shag: { length: 0.69, fringe: 0.65, volume: 0.62, curl: 0.32, messy: 0.68, part: 'center' },
   bob: { length: 0.64, part: 'left', messy: 0.05, volume: 0.5 },
   afro: { length: 0.5, comb: 'up', curl: 1, volume: 0.6, messy: 0.3 },
   ponytail: { length: 0.68, tie: 'ponytail', comb: 'back', messy: 0.1 },
@@ -77,12 +79,25 @@ export const beardLength = (v) => 0.05 * v + 0.27 * v ** 3;
 
 export const emptyGroom = () => ({ hair: { ...NO_HAIR, ...HAIR.short }, beard: { ...NO_BEARD }, brow: { ...BROWS.natural }, color: DEFAULT_HAIR }); // vlasy a vousy mají společnou barvu
 
-// Žena vousy nikdy nemá, ať už o ně řekne kdokoli.
-export const groomFor = (sex, groom) => (sex === 'female' && hasBeard(groom.beard) ? { ...groom, beard: { ...NO_BEARD } } : groom);
-
 export const hasHair = (hair) => hair.length > 0.005;
 const BEARD_PARTS = ['mustache', 'chin', 'jaw', 'burns', 'soul'];
 export const hasBeard = (beard) => BEARD_PARTS.some((k) => beard[k] > 0);
+
+// Co smí mít jen jedno pohlaví: muž vousy a pleš, žena culíky, copy a drdol. Druhé postavě se to vždy odebere,
+// místo cizího účesu dostane obyčejný: krátký sestřih, nebo rozpuštěné vlasy.
+const MALE_CROWNS = new Set(['receding', 'balding', 'tonsure']);
+const FEMALE_TIES = new Set(['ponytail', 'low', 'twintails', 'bun', 'braid', 'braids']);
+const ONLY = [
+  { sex: 'male', has: (g) => hasBeard(g.beard), strip: (g) => ({ ...g, beard: { ...NO_BEARD } }), note: 'Vousy má jen muž.' },
+  { sex: 'male', has: (g) => MALE_CROWNS.has(g.hair.crown), strip: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR.short, curl: g.hair.curl } }), note: 'Kouty, pleš a tonzuru má jen muž.' },
+  { sex: 'female', has: (g) => FEMALE_TIES.has(g.hair.tie), strip: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR.loose, curl: g.hair.curl } }), note: 'Culíky, copy a drdol má jen žena.' },
+];
+const foreign = (sex, groom) => ONLY.filter((o) => o.sex !== sex && o.has(groom));
+export const groomFor = (sex, groom) => foreign(sex, groom).reduce((g, o) => o.strip(g), groom);
+// Proč groomFor něco odebere, jako věty pro uživatele.
+export const groomNotes = (sex, groom) => foreign(sex, groom).map((o) => o.note);
+// Pohlaví, které účes nebo vousy prozrazují, jinak null.
+export const groomSex = (groom) => ONLY.find((o) => o.has(groom))?.sex ?? null;
 export const beardSize = (beard) => Math.max(...BEARD_PARTS.map((k) => beard[k]));
 
 // Prodlouží nebo zkrátí všechny narostlé části vousů ve stejném poměru.
@@ -96,7 +111,7 @@ export function resizeBeard(beard, size) {
 // more = další tvary, které umí použít popis postavy.
 export const GROOM_MENU = [
   { key: 'hair', title: 'Účes', noun: 'vlasy',
-    shapes: ['holá hlava', 'vyholená hlava', 'ježek', 'sestřih', 'patka', 'undercut', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'dva copy', 'drdol', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura'],
+    shapes: ['holá hlava', 'vyholená hlava', 'ježek', 'sestřih', 'patka', 'podhol', 'pixie', 'shag', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'dva copy', 'drdol', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura'],
     traits: ['krátké', 'polodlouhé', 'dlouhé', 'husté', 'řídké', 'rovné', 'vlnité', 'kudrnaté', 'učesané', 'rozcuchané'],
     details: ['pěšinka vlevo', 'pěšinka uprostřed', 'pěšinka vpravo', 'ofina'],
     more: ['bez ofiny', 'patka dozadu', 'nízký culík', 'vlasy po pas', 'ulízané vlasy', 'dlouhá ofina', 'krátká ofina', 'vlasy dozadu', 'vlasy dopředu', 'vlasy nahoru', 'krátké po stranách', 'sestříhané po stranách', 'po stranách dohola'], moreTraits: ['jemné'] },

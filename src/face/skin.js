@@ -1,0 +1,61 @@
+// Všechny masky používají klidové souřadnice v mm. Šum se pohybuje s kůží.
+export const skinFunctions = `
+  float skinHash(vec2 p) {
+    vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float skinNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(skinHash(i), skinHash(i+vec2(1,0)), f.x),
+               mix(skinHash(i+vec2(0,1)), skinHash(i+vec2(1,1)), f.x), f.y) - 0.5;
+  }
+  float patchAt(vec2 xy, vec2 center, vec2 width) {
+    vec2 d = (xy - center) / width;
+    return exp(-dot(d,d));
+  }
+`;
+
+export const skinTone = `
+  vec2 skinUV = vec2(vHead.x * 1000.0, eye.y);
+  vec2 faceXY = vec2(abs(skinUV.x), skinUV.y);
+  float faceMask = smoothstep(0.003,0.049,vHead.z) * (1.0-smoothstep(105.0,142.0,abs(eye.y)));
+  float sheen = 0.0;
+  float grain = 0.0;
+  float pixel = length(fwidth(skinUV));
+  if (faceMask > 0.0) {
+    float cheek = patchAt(faceXY, vec2(41,-27), vec2(23,18));
+    float nose = patchAt(faceXY, vec2(0,-32), vec2(16,18));
+    float brow = patchAt(faceXY, vec2(0,32), vec2(40,26));
+    float socket = patchAt(faceXY, vec2(31,-6), vec2(22,12));
+    // Úhel kolem hlavy brání roztažení pórů na spáncích.
+    vec2 uv = vec2(atan(vHead.x, max(0.001,vHead.z)) * 92.0, eye.y);
+    float pigment = skinNoise(uv * 0.16) + skinNoise(uv * 0.47) * 0.55;
+    grain = skinNoise(uv * 2.1) * (1.0-smoothstep(0.35,1.3,pixel)) * faceMask;
+    vec3 warmth = vec3(0.075,-0.115,-0.08) * (cheek + nose * 0.65);
+    vec3 shadow = vec3(0.075,0.14,0.105) * socket;
+    diffuseColor.rgb *= 1.0 + faceMask * (warmth - shadow + pigment * vec3(0.042,0.062,0.065)) + grain * 0.072;
+    sheen = faceMask * (nose * 0.13 + brow * 0.08 + cheek * 0.04);
+  }
+`;
+
+export const lidShade = `
+  if (eye.z > 0.0 && lid < 24.0) {
+    float outer = smoothstep(-11.0, 12.0, eye.x);
+    float upper = smoothstep(-1.5, 2.0, eye.y);
+    float arc = max(0.0,1.0-eye.x*eye.x/220.0);
+    float crease = abs(eye.y - (2.7 + 4.7*arc + 0.9*outer));
+    float edge = 1.0-smoothstep(12.0,17.0,abs(eye.x));
+    float shade = exp(-abs(lid - 13.3)*0.45) * mix(0.28, 0.8, upper);
+    shade += edge * exp(-crease * 1.05) * 0.46 * (1.0-motion.x);
+    diffuseColor.rgb *= 1.0 - vec3(0.33,0.48,0.42) * shade;
+    float width = mix(0.25, mix(0.45, 1.18, outer), upper) * (0.45 + 0.55 * eyeAt.w);
+    float lash = 1.0 - smoothstep(12.4,13.2+width,lid);
+    float seam = abs(eye.y + 1.8*arc - 0.55*outer);
+    float shut = (1.0 - smoothstep(0.12,0.51+0.55*pixel,seam)) * edge * (0.62+0.28*outer);
+    float line = mix(lash * mix(0.26,0.93,upper), shut, smoothstep(0.72,1.0,motion.x));
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.019,0.009,0.007),line * min(1.0,0.48+0.46*eyeAt.w));
+  }
+`;

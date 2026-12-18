@@ -1,0 +1,108 @@
+import { describe, newCharacter, readDescription } from './describe.js';
+import { groomNotes } from '../hair/styles.js';
+import { PARAMS } from '../shape/shape.js';
+import { FACE_PARAMS } from '../face/face.js';
+
+// Každý výběr používá stejná česká slova jako editor.
+export function generate(sex, random = Math.random) {
+  const choose = (...list) => list[Math.floor(random() * list.length)];
+  const cuts = ['sestřih', 'dlouhé vlasy', 'dredy', 'afro', 'mikádo', 'podhol', 'patka', 'vlasy s ofinou', 'pixie', 'shag'];
+  if (sex === 'female') cuts.push('culík', 'cop', 'dva copy', 'drdol');
+  else cuts.push('holá hlava', 'ježek', 'kouty');
+  const hair = choose(...cuts);
+  const age = choose('', '', 'jemné vrásky', 'vrásky', 'hluboké vrásky');
+  const color = age && random() < 0.4 ? 'šedivé' : choose('černé', 'rezavé', 'blond', 'tmavě hnědé', 'kaštanové');
+  const traits = [
+    sex === 'male' ? 'Muž' : 'Žena',
+    choose('štíhlá postava', 'atletická postava', 'statná postava', 'vysoká postava', 'drobná postava', 'baculatá postava'),
+    choose('dlouhé nohy', 'široká ramena', 'úzké boky', 'krátké nohy', ''),
+    choose('oválný obličej', 'kulatý obličej', 'výrazné lícní kosti', 'hranatý obličej', 'plné tváře'),
+    choose('široký nos', 'orlí nos', 'malý nos', 'dlouhý nos', 'zdvižený nos'),
+    choose('plné rty', 'malá ústa', 'široká ústa', 'úzké rty', ''),
+    choose('', '', 'pihy', 'jemné pihy'), age, hair,
+    color + (hair === 'holá hlava' ? ' obočí' : ' vlasy'),
+    choose('modré oči', 'zelené oči', 'šedé oči', 'oříškové oči', 'tmavě hnědé oči'),
+    choose('bledá kůže', 'opálená kůže', 'olivová kůže', 'snědá kůže', 'hnědá kůže', ''),
+  ];
+  return readDescription(traits.filter(Boolean).join('. '), sex).character;
+}
+
+export function saveText(sex, person) {
+  return ((sex === 'male' ? 'Muž. ' : 'Žena. ') + describe(person)).trim();
+}
+
+const ranges = new Map([...PARAMS, ...FACE_PARAMS].map(([key,,,min = -1]) => [key, min]));
+const allowed = {
+  comb: ['side', 'forward', 'back', 'up'], part: ['none', 'left', 'right', 'center'],
+  tie: ['none', 'ponytail', 'low', 'twintails', 'bun', 'braid', 'braids'],
+  crown: ['full', 'receding', 'balding', 'tonsure', 'mohawk'], tip: ['none', 'curled'],
+};
+
+export function loadConfig(text) {
+  const invalid = () => { throw new Error('Neplatná konfigurace postavy.'); };
+  const { sex, shape, groom, colors } = JSON.parse(text);
+  if (!['male', 'female'].includes(sex) || !shape || typeof shape !== 'object' || Array.isArray(shape)) invalid();
+  const person = newCharacter();
+  for (const [key, value] of Object.entries(shape)) {
+    if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key) || value > 1) invalid();
+    person.shape[key] = value;
+  }
+  const hex = (v) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v);
+  for (const key of Object.keys(person.colors)) {
+    if (!hex(colors?.[key]) && !(key === 'lips' && colors?.lips === null)) invalid();
+    person.colors[key] = colors[key];
+  }
+  if (!hex(groom?.color)) invalid();
+  person.groom.color = groom.color;
+  for (const part of ['hair', 'beard', 'brow']) {
+    for (const [key, base] of Object.entries(person.groom[part])) {
+      const value = groom[part]?.[key];
+      if (typeof value !== typeof base) invalid();
+      if (typeof base === 'number' && !(value >= 0 && value <= 1)) invalid();
+      if (typeof base === 'string' && !allowed[key]?.includes(value)) invalid();
+      person.groom[part][key] = value;
+    }
+  }
+  if (groomNotes(sex, person.groom).length) invalid();
+  return { sex, character: person };
+}
+
+export function loadText(text) {
+  if (!/^(Muž|Žena)\./i.test(text.trim()) || text.length > 8192) throw new Error('Soubor musí začínat slovem Muž. nebo Žena.');
+  const result = readDescription(text.trim(), 'male');
+  if (result.unknown.length || result.unseen.length || result.dropped.length) throw new Error('Popis obsahuje nepodporované vlastnosti.');
+  return result;
+}
+
+export function download(data, name, type) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([data], { type }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+export function historyOf(initial, restore, back, forward) {
+  const entries = [structuredClone(initial)];
+  let cursor = 0;
+  const sync = () => {
+    back.disabled = cursor === 0;
+    forward.disabled = cursor === entries.length - 1;
+  };
+  const go = (step) => {
+    if (!entries[cursor + step]) return;
+    cursor += step;
+    restore(structuredClone(entries[cursor]));
+    sync();
+  };
+  back.onclick = () => go(-1);
+  forward.onclick = () => go(1);
+  sync();
+  return (state) => {
+    if (JSON.stringify(entries[cursor]) === JSON.stringify(state)) return;
+    entries.splice(cursor + 1, Infinity, structuredClone(state));
+    if (entries.length > 80) entries.shift();
+    cursor = entries.length - 1;
+    sync();
+  };
+}

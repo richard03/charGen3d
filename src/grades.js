@@ -4,7 +4,8 @@ export const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u030
 
 const LITTLE = 0.5;
 const GRADES = [
-  [/^(trochu|trosicku|trosku|trosinku|mirne|lehce|lehounce|malinko|ponekud|nepatrne|drobet|spise?|vic|vice|nepatrne|snad|priblizne)$/, LITTLE],
+  [/^nepatrne$/, 0.25],
+  [/^(trochu|trosicku|trosku|trosinku|mirne|lehce|lehounce|malinko|ponekud|drobet|spise?|vic|vice|snad|priblizne)$/, LITTLE],
   [/^(dost|dosti|celkem|docela|pomerne|relativne|vcelku|slusne|taky?ze)$/, 1.15],
   [/^(velmi|velice|hodne|moc|mnohem|opravdu|fakt|vazne|znacne|poradne|neobycejne|nezvykle|neuveritelne|priserne|pekelne|vyjimecne|mimoradne|zvlast|obzvlast|nadmiru|nadprumerne|prilis|notne|hrozne|tuze|prevelice|enormne|napadne|vyslovene|skutecne)$/, 1.35],
   [/^(extremne|maximalne|uplne|strasne|naprosto|zcela|nesmirne|absolutne|obludne|totalne|krajne|brutalne|desne)$/, Infinity],
