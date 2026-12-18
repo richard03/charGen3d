@@ -26,19 +26,25 @@
   </div>
   <div class="pane" id="paneClothes" role="tabpanel" aria-labelledby="tabClothes" hidden></div>
   <div class="pane picks" id="paneShape" role="tabpanel" aria-labelledby="tabShape">
-    <div class="seg" role="group" aria-label="Pohlaví">
-      <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
-      <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
+    <div class="seg"><button type="button" id="generate">Náhodná postava</button></div>
+    <div class="pick" role="group" aria-labelledby="sexLabel">
+      <span id="sexLabel">Pohlaví</span>
+      <div class="seg">
+        <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
+        <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
+      </div>
     </div>
   </div>
-  <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden></div>
-  <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden></div>
-  <div class="pane picks" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden></div>
-  <div class="seg">
-    <button type="button" id="generate">Náhodná postava</button>
-    <button type="button" id="generateFace">Náhodný obličej</button>
+  <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
+    <div class="seg"><button type="button" id="generateFace">Náhodný obličej</button></div>
   </div>
-  <label class="field">Výraz tváře
+  <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
+    <div class="seg"><button type="button" id="generateHair">Náhodné vlasy</button></div>
+  </div>
+  <div class="pane picks" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden>
+    <div class="seg"><button type="button" id="generateColor">Náhodné barvy</button></div>
+  </div>
+  <label class="pick"><span>Výraz tváře</span>
     <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
   </label>
   <div class="seg">

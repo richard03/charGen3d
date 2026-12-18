@@ -29,6 +29,7 @@ legend { padding: 0 0 5px; color: var(--dim); }
 .pickset legend { padding: 4px 0 2px; color: var(--ink); font-weight: 600; }
 .pick { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; color: var(--dim); }
 .pick select { padding: 4px 6px; }
+.pick .seg span { padding: 4px; }
 .swatch { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 1px solid #ffffff40; border-radius: 50%; vertical-align: -1px; }
 #views { position: fixed; right: 16px; bottom: 14px; background: #22262aee; }
 [hidden] { display: none !important; }

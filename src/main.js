@@ -934,17 +934,22 @@ $('#generate').onclick = () => {
   replacePerson(sex, generate(sex));
   report('');
 };
-// Nový obličej, účes a barva očí a vlasů. Postava, kůže a oblečení zůstanou.
-$('#generateFace').onclick = () => {
+// Náhodná jen jedna část postavy, ostatní zůstane: obličej, účes (bez barvy vlasů), nebo barvy.
+function randomPart(change) {
   const fresh = generate(sex);
+  replacePerson(sex, { ...change(fresh), outfit: outfits[sex] });
+  report('');
+}
+const current = () => ({ shape: shapes[sex], groom: grooms[sex], colors: colors[sex] });
+$('#generateFace').onclick = () => randomPart((fresh) => {
   const shape = Object.fromEntries(Object.entries(shapes[sex]).filter(([key]) => !FACE_KEYS.includes(key)));
   for (const key of FACE_KEYS) if (fresh.shape[key] !== undefined) shape[key] = fresh.shape[key];
-  replacePerson(sex, {
-    shape, outfit: outfits[sex], groom: fresh.groom,
-    colors: { ...colors[sex], eyes: fresh.colors.eyes ?? colors[sex].eyes },
-  });
-  report('');
-};
+  return { ...current(), shape };
+});
+$('#generateHair').onclick = () => randomPart((fresh) => ({ ...current(), groom: { ...fresh.groom, color: grooms[sex].color } }));
+$('#generateColor').onclick = () => randomPart((fresh) => ({
+  ...current(), colors: fresh.colors, groom: { ...grooms[sex], color: fresh.groom.color },
+}));
 $('#loadPerson').onclick = () => $('#personFile').click();
 $('#personFile').onchange = async (e) => {
   const file = e.target.files[0];
