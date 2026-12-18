@@ -17,6 +17,9 @@ const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 for (const sex of ['male', 'female']) {
   for (let i = 0; i < 80; i++) {
     const original = generate(sex, random);
+    const { mouthWidth = 0, cheekbones = 0 } = original.shape;
+    assert.ok(mouthWidth >= -0.45 && mouthWidth <= 0.225);
+    assert.ok(cheekbones <= 0.45);
     const saved = saveText(sex, original);
     assert.doesNotMatch(saved, /[0-9#+−]/);
     const result = loadText(saved);
