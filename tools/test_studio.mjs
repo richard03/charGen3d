@@ -21,7 +21,7 @@ for (const [key,,,min = -1] of FACE_PARAMS) {
     assert.ok(shapeValue(key, i / 100) < shapeValue(key, (i + 1) / 100), key);
   }
 }
-assert.ok(Math.abs(shapeValue('cheeks', 1) - 0.65) < 1e-8);
+assert.ok(Math.abs(shapeValue('cheeks', 1) - 0.85) < 1e-8);
 assert.equal(shapeValue('cheeks', -1), -1);
 assert.ok(shapeValue('mouthWidth', 1) < 0.55);
 

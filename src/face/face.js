@@ -204,10 +204,24 @@ export class FaceShape {
     // Líce, čelist a brada
     if (u < 0.03 && z > 0) {
       const bone = this.boneLift * bell(ax, 0.056, 0.022) * bell(below, 0.023, this.boneWidth) * step(z, 0.04, 0.085);
-      const cheek = p.cheeks * (p.cheeks > 0 ? 0.011 : 0.008) * bell(ax, 0.052, 0.02) * bell(below, 0.06, 0.022) * step(z, 0.035, 0.075);
       const temple = this.boneLift * 0.18 * bell(ax, 0.066, 0.016) * bell(below, 0.002, 0.019) * step(z, 0.025, 0.07);
-      dx += temple + bone * 0.75 + cheek * 0.8;
-      dz += bone * 0.6 + cheek * 0.45;
+      dx += temple + bone * 0.75;
+      dz += bone * 0.6;
+      if (p.cheeks < 0) {
+        // Propadlé tváře: prohlubeň pod lícní kostí.
+        const hollow = p.cheeks * 0.008 * bell(ax, 0.052, 0.02) * bell(below, 0.06, 0.022) * step(z, 0.035, 0.075);
+        dx += hollow * 0.8;
+        dz += hollow * 0.45;
+      } else if (p.cheeks > 0) {
+        // Plné tváře: široké ploché vyklenutí od lícní kosti po čelist, kolmo k povrchu obličeje.
+        // Nejvíc pod vnějším koutkem oka, k nosu, ke spánku i ke krku plynule ubývá.
+        const pad = bell(ax, 0.047, 0.03) * bell(below, 0.058, 0.032) * fade(ax, 0.075, 0.09) * step(z, 0.0, 0.06) * step(ax, 0.012, 0.032);
+        const fill = p.cheeks * 0.0085 * pad;
+        const out = Math.hypot(ax, z - 0.01) || 1;
+        dx += fill * ax / out;
+        dz += fill * (z - 0.01) / out;
+        dy += fill * 0.15; // tuk tváře lehce nadzvedne kůži pod okem
+      }
       dx += p.jawWidth * 0.0095 * step(ax, 0.01, 0.052) * bell(below, 0.08, 0.037) * step(z, 0.015, 0.05);
       const chin = step(below, 0.08, 0.11) * step(z, 0.06, 0.115);
       dy -= p.chinLength * 0.012 * chin * fade(ax, 0.035, 0.075);

@@ -42,7 +42,7 @@ const ALL = [...PARAMS, ...FACE_PARAMS].map(([key, , , min = -1]) => [key, min])
 // Rozsah ovladačů i uložených popisů zůstává stejný. Extrémy převádíme
 // na menší anatomické posuny až při tvorbě sítě, před výpočtem očí i kostry.
 const upper = {
-  cheeks: 0.65, cheekbones: 0.64, jawWidth: 0.68, chinWidth: 0.72, chinLength: 0.8,
+  cheeks: 0.85, cheekbones: 0.64, jawWidth: 0.68, chinWidth: 0.72, chinLength: 0.8,
   mouthWidth: 0.54, lips: 0.74, mouthCorners: 0.7,
   eyeSize: 0.75, eyeOpen: 0.7, eyeDepth: 0.7, brow: 0.82,
   noseSize: 0.78, noseBulb: 0.8, noseWidth: 0.85, noseTip: 0.85,
