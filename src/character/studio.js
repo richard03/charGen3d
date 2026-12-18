@@ -1,7 +1,7 @@
 import { loadOutfit, outfitWords } from '../clothes/outfit.js';
 import { describe, newCharacter, readDescription } from './describe.js';
 import { groomNotes } from '../hair/styles.js';
-import { ageOf } from '../shape/age.js';
+import { ageOf, AUTOMATIC } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { FACE_PARAMS } from '../face/face.js';
 
@@ -12,13 +12,17 @@ export function generate(sex, random = Math.random) {
   if (sex === 'female') cuts.push('culík', 'cop', 'dva copy', 'drdol');
   else cuts.push('holá hlava', 'ježek', 'kouty');
   const hair = choose(...cuts);
-  const age = choose('', '', '20 let', '45 let', '60 let', '75 let');
-  const color = /[67]/.test(age) && random() < 0.5 ? 'šedivé' : choose('černé', 'rezavé', 'blond', 'tmavě hnědé', 'kaštanové');
+  const age = choose('', '', '20 let', '45 let', '60 let', '75 let', '85 let');
+  const color = choose('černé', 'rezavé', 'blond', 'tmavě hnědé', 'kaštanové');
   const build = choose('štíhlá postava', 'atletická postava', 'statná postava', 'vysoká postava', 'drobná postava', 'baculatá postava');
   // Tělesný tuk už rozšiřuje tváře i čelist při tvarování sítě.
   const fuller = build === 'statná postava' || build === 'baculatá postava';
   const traits = [
     sex === 'male' ? 'Muž' : 'Žena', build,
+    sex === 'male' ? choose('', '', 'výrazně maskulinní obličej', 'neutrální obličej', 'maskulinní obličej')
+      : choose('', '', 'výrazně femininní obličej', 'neutrální obličej', 'femininní obličej'),
+    sex === 'male' ? choose('', '', 'trochu široká čelist', 'trochu výrazná brada')
+      : choose('', '', 'trochu úzká čelist', 'trochu malá brada'),
     choose('dlouhé nohy', 'široká ramena', 'úzké boky', 'krátké nohy', ''),
     // Dvě míry vystouplosti lící, výrazné krajní tvary zůstávají pro ruční zadání.
     choose('oválný obličej', 'oválný obličej', 'trochu kulatý obličej', fuller ? 'nepatrně kulatý obličej' : 'kulatý obličej',
@@ -47,12 +51,25 @@ const allowed = {
   crown: ['full', 'receding', 'balding', 'tonsure', 'mohawk'], tip: ['none', 'curled'],
 };
 
+// V JSON jsou i nulové hodnoty. Automatické vlastnosti vynecháme, dokud je uživatel nepřepíše.
+export function saveConfig(sex, { shape, ...rest }) {
+  const full = {};
+  for (const key of ranges.keys()) {
+    if (!AUTOMATIC.includes(key) || key in shape) full[key] = shape[key] ?? 0;
+  }
+  return JSON.stringify({ version: 2, sex, shape: full, ...rest }, null, 2);
+}
+
 export function loadConfig(text) {
   const invalid = () => { throw new Error('Neplatná konfigurace postavy.'); };
-  let { sex, shape, groom, colors, outfit } = JSON.parse(text);
+  let { sex, shape, groom, colors, outfit, version } = JSON.parse(text);
   if (!['male', 'female'].includes(sex) || !shape || typeof shape !== 'object' || Array.isArray(shape)) invalid();
+  if (version != null && version !== 2) invalid();
   const person = newCharacter(sex);
   person.outfit = loadOutfit(outfit, sex);
+  if (version == null && Number.isFinite(shape.age) && shape.age > 0 && shape.age <= 1) {
+    shape.age = ageOf(Math.round(30 + 50 * shape.age));
+  }
   // Starší konfigurace měly místo věku hloubku vrásek.
   if ('wrinkles' in shape && !('age' in shape)) {
     const { wrinkles, ...rest } = shape;

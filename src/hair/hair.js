@@ -43,7 +43,7 @@ function scalpLine(hair, phi) {
   const az = Math.abs(phi);
   const temple = 1 - smoothstep(az, 0.7, 1.35);
   const uneven = 0.0014 * Math.sin(9 * phi) + 0.0007 * Math.sin(24 * phi + 1);
-  return curve(hairlineOf(hair), az) + temple * (uneven - 0.0025 * bump(phi, 0.21));
+  return curve(hairlineOf(hair), az) + temple * ((hair.thinning ?? 0) * (0.008 + 0.016 * bump(az - 0.66, 0.26)) + uneven - 0.0025 * bump(phi, 0.21));
 }
 
 function scalpMask(hair, x, u, z) {
@@ -333,11 +333,12 @@ export class Hair {
     this.mesh = null;
     this.triangles = 0;
     this.swayUniform = { value: vec() };
+    this.hairAge = { value: new THREE.Vector2() };
     this.solid = this.hairMaterial('solid');
     this.soft = this.hairMaterial('soft');
     this.lashes = LASHES[body.sex];
     this.lips = { color: { value: new THREE.Color() }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
-    this.detail = { value: new THREE.Vector2() };
+    this.detail = { value: new THREE.Vector4() };
     this.paintSkin(skinMaterial, body.life);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
   }
@@ -352,6 +353,7 @@ export class Hair {
     });
     material.customProgramCacheKey = () => `hair-${kind}`;
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.hairAge = this.hairAge;
       shader.uniforms.sway = this.swayUniform;
       shader.uniforms.curls = { value: curls };
       shader.uniforms.roots = { value: roots };
@@ -360,8 +362,11 @@ export class Hair {
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         vRest = position;\nvSide = normal;\nvFuzz = fuzz;\nvShell = shell;\nvRoot = root;\nvCard = card;
         transformed += sway * swayWeight;`);
-      shader.fragmentShader = `uniform sampler2D curls;\nuniform sampler2D roots;\n${shared}${shader.fragmentShader}`
+      shader.fragmentShader = `uniform vec2 hairAge; uniform sampler2D curls;\nuniform sampler2D roots;\n${shared}${shader.fragmentShader}`
+        // Původní barva vrcholu musí být známá před přimícháním stříbrných vlasů.
+        .replace('#include <color_fragment>', '')
         .replace('#include <map_fragment>', `
+        #include <color_fragment>
         vec4 strand = texture2D(map, vMapUv);
         if (vShell > 3.5) {
           // Jemné vlasy u čela zůstávají průsvitné i uprostřed pásku.
@@ -388,6 +393,12 @@ export class Hair {
         ${soft ? `if (strand.a >= ${CUT.toFixed(2)}) discard; // to už nakreslilo jádro` : ''}
         // Tmavší kořínky a mírně světlejší konce, plynule po délce pramene.
         float lift = mix(0.83, 1.06, smoothstep(0.0, 0.88, vMapUv.y)) * (1.0 - 0.22 * vRoot);
+        // Stejný odstín po celé délce pramene. Při oddálení splyne do průměru.
+        float strandId = vMapUv.x * 164.0;
+        float seedHair = fract(sin(floor(strandId) * 17.371 + vShell * 9.43) * 1254.51);
+        float grey = mix(1.0 - step(hairAge.x, seedHair), hairAge.x, 0.44 + 0.56 * smoothstep(0.35, 1.5, fwidth(strandId)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.64, 0.63, 0.60) * (0.22 + 0.78 * hairAge.x * hairAge.x), grey);
+        strand.a *= 1.0 - hairAge.y * (0.18 + 0.36 * step(0.5, vShell));
         diffuseColor.rgb *= strand.r * 2.0 * mix(lift, 1.0, step(0.5, vFuzz));
         diffuseColor.a *= strand.a;`)
         // Rub pláště je vidět hlavně v záhybech, kde se plášť přeloží. Svítí se proto jako líc, jinak by záhyby
@@ -449,7 +460,7 @@ export class Hair {
       shader.vertexShader = `attribute vec3 restPosition;\nattribute float blood;\nuniform vec4 motion, eyeAt, lipShape; uniform vec3 headCenter;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${shader.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec2 skinDetail; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
@@ -489,7 +500,7 @@ export class Hair {
           float inside = v > 0.0 ? lipShape.z * pow(curve, 0.8) * bow - v : lipShape.w * pow(curve, 0.7) + v;
           lipMask = smoothstep(-0.0014, 0.0015, inside) * smoothstep(0.0, 0.06, curve);
           // Barva je poloprůhledná, kůže pod ní prosvítá. Míchá se v odmocnině, tedy zhruba tak, jak světlost vnímá oko.
-          vec3 tint = mix(sqrt(diffuseColor.rgb), sqrt(lipColor), 0.48);
+          vec3 tint = mix(sqrt(diffuseColor.rgb), sqrt(lipColor), 0.48 - skinDetail.z * 0.18);
           float lines = skinNoise(vec2(vHead.x * (970.0 - v*8500.0), v*160.0));
           tint *= 1.0 + 0.07 * lines * (1.0 - smoothstep(0.5, 1.6, pixel)) - 0.055 * smoothstep(0.0,0.004,v);
           diffuseColor.rgb = mix(diffuseColor.rgb, tint * tint * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.0015, abs(v)))), lipMask);
@@ -501,7 +512,7 @@ export class Hair {
             diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
           }
           // Obočí se promítá zepředu, na obě strany stejně.
-          vec2 browUv = vec2(abs(vHead.x) / ${BROW_AREA.width}, (vHead.y + ${(center0.y - this.surface.eyeY - BROW_AREA.low).toFixed(5)}) / ${(BROW_AREA.high - BROW_AREA.low).toFixed(5)});
+          vec2 browUv = vec2(abs(vHead.x) / ${BROW_AREA.width}, (vHead.y + 0.003 * skinDetail.w + ${(center0.y - this.surface.eyeY - BROW_AREA.low).toFixed(5)}) / ${(BROW_AREA.high - BROW_AREA.low).toFixed(5)});
           vec4 brow = texture2D(browPaint, browUv); // mimo podmínku, jinak na hraně výřezu vzniká linka
           if (vHead.z > 0.0 && browUv.x < 1.0 && browUv.y > 0.0 && browUv.y < 1.0) {
             diffuseColor.rgb = mix(diffuseColor.rgb, brow.rgb, brow.a);
@@ -514,7 +525,16 @@ export class Hair {
   }
 
   // Postaví účes a vousy znovu podle parametrů a současného tvaru postavy.
-  build(groom) {
+  build(source, { silver = 0, thinning = 0, character = 0 } = {}) {
+    this.hairAge.value.set(silver, thinning);
+    const { hair: cut, brow } = source;
+    const groom = {
+      ...source,
+      hair: { ...cut, thinning, volume: cut.volume * (1 - 0.65 * thinning) },
+      brow: { ...brow, arch: clamp(brow.arch - 0.22 * character, 0, 1),
+        thick: Math.min(1, brow.thick * (1 + 0.32 * character)),
+        density: Math.min(1, brow.density * (1 + 0.18 * character) * (1 - 0.3 * thinning)) },
+    };
     if (this.mesh) {
       this.mesh.removeFromParent();
       this.mesh.geometry.dispose();
@@ -528,7 +548,8 @@ export class Hair {
     this.bound = null;
     this.field = null;
     this.drawPaint(groom);
-    this.paintBrow(groom);
+    const browColor = new THREE.Color(source.color).lerp(new THREE.Color('#cecac2'), 0.65 * silver ** 2);
+    this.paintBrow({ ...groom, color: '#' + browColor.getHexString() });
     const { hair, beard } = groom;
     if (!hasHair(hair) && !hasBeard(beard)) return;
     this.surface.update();
@@ -1198,7 +1219,7 @@ export class Hair {
   }
 
   drawPaint({ hair, beard, color }) {
-    const key = JSON.stringify([hair, beard, color]);
+    const key = JSON.stringify([hair, beard, color, this.hairAge.value.x]);
     if (key === this.painted) return; // tvar postavy na malbě nic nemění
     this.painted = key;
     const { surface } = this;
@@ -1207,7 +1228,7 @@ export class Hair {
     const empty = !hasHair(hair) && !hasBeard(beard);
     const data = new Uint8Array(empty ? 4 : W * H * 4);
     const length = hasHair(hair) ? hairLength(hair.length) : 0;
-    const c = new THREE.Color(color);
+    const c = new THREE.Color(color).lerp(new THREE.Color('#cac6bf'), this.hairAge.value.x ** 1.6);
     const p = [0, 0, 0];
     const areas = beardAreas(beard);
     const bushy = Math.max(beard.mustache, beard.chin, beard.jaw, beard.burns, beard.soul);
@@ -1217,7 +1238,7 @@ export class Hair {
       let alpha = 0;
       let light = 0.6 + 0.2 * grain;
       if (length && p[1] > -0.08) {
-        alpha = scalpMask(hair, ...p) * 0.95;
+        alpha = scalpMask(hair, ...p) * 0.95 * (1 - 0.7 * hair.thinning);
         const shaved = length < 0.02 || (hair.crown === 'mohawk' ? Math.abs(p[0]) > 0.02 : hair.sides <= 0.02 && p[1] < curve(TOP_LINE, azimuth(p[0], p[2])));
         // Pod vlasy je kůže pokrytá jako u vyholené hlavy: na kraji účesu prosvítá a vlasy z ní plynule vyrůstají.
         alpha *= (shaved ? (length < 0.008 || length > 0.02 ? 0.5 : 0.85) : 0.6) * (0.7 + 0.5 * grain);

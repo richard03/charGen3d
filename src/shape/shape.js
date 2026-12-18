@@ -24,7 +24,7 @@ export function detailWeight(x, y, z, eyeX, head, trunk, nz, joint = 0) {
 
 // Parametry postavy, každý v rozsahu −1 až 1, 0 = původní model.
 export const PARAMS = [
-  ['age', 'Věk', '18 – 80 let'],
+  ['age', 'Věk', '18 – 90 let'],
   ['height', 'Výška', 'Celková velikost'],
   ['fat', 'Tloušťka', 'Hubený – tlustý'],
   ['muscle', 'Svaly', 'Slabý – svalnatý'],
@@ -231,6 +231,7 @@ export class BodyShape {
 
   apply(params) {
     const p = this.params = Object.fromEntries(ALL.map(([k, min]) => [k, shapeValue(k, clamp(params[k] ?? 0, min, 1))]));
+    p.neckWidth += 0.17 * p.character * (1 - Math.abs(p.neckWidth));
     this.face?.set(p);
     const neutral = Object.values(p).every((v) => v === 0);
     const size = this.layout(p);
@@ -327,6 +328,16 @@ export class BodyShape {
         x += Math.sign(x) * move[0] * onHead;
         y += move[1] * onHead;
         z += move[2] * onHead;
+      }
+      // Krk zasahuje za váhy hlavy, proto se tvaruje ještě před transformací kostí.
+      const down = eyeY - y;
+      if (m === this.skin && down > 0.09 && down < 0.26 && z > 0 && Math.abs(x) < 0.065) {
+        const mid = Math.exp(-((x / 0.033) ** 2)) * smoothstep(z, 0, 0.048);
+        const throat = mid * Math.exp(-(((down - 0.168) / 0.034) ** 2));
+        const loose = features.old * mid * Math.exp(-(((down - 0.126) / 0.024) ** 2)) * (1 - smoothstep(z, 0.088, 0.13));
+        y -= loose * (0.007 + fat * 0.004);
+        z += loose * 0.005 + throat * (features.old * 0.0028 * Math.cos(x * 270)
+          + Math.max(0, p.character) * 0.006 * Math.exp(-((x / 0.013) ** 2)));
       }
       let nx = 0;
       let ny = 0;

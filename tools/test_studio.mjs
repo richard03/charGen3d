@@ -1,5 +1,6 @@
+import { ageOf, yearsOf, appearance } from '../src/shape/age.js';
 import assert from 'node:assert/strict';
-import { generate, historyOf, loadConfig, loadText, saveText } from '../src/character/studio.js';
+import { generate, historyOf, loadConfig, loadText, saveConfig, saveText } from '../src/character/studio.js';
 import { HIDDEN, describe, difference, readDescription } from '../src/character/describe.js';
 import { detailWeight, shapeValue } from '../src/shape/shape.js';
 import { FaceShape, FACE_PARAMS } from '../src/face/face.js';
@@ -66,10 +67,34 @@ assert.throws(() => loadText('bez hlavičky'));
 assert.throws(() => loadText('Žena. qqqqq.'));
 const person = readDescription('Žena s pihami, 65 let, shag', 'male').character;
 assert.equal(person.shape.freckles, 0.65);
-assert.equal(person.shape.age, 0.7); // 65 let
+assert.equal(yearsOf(person.shape.age), 65); // 65 let
 assert.match(describe(person), /Shag/);
 assert.equal(readDescription('Muž bez pih', 'female').character.shape.freckles ?? 0, 0);
 
+// Automatika a explicitní nula se liší i po uložení a opětovném načtení.
+for (let years = 18; years <= 90; years++) {
+  const t = readDescription('Žena. ' + years + ' let.', 'female').character;
+  assert.equal(yearsOf(t.shape.age), years);
+  assert.equal(yearsOf(loadText(saveText('female', t)).character.shape.age), years);
+}
+for (const [words, years] of [['šedesát let', 60], ['sedmdesát pět let', 75], ['devadesát let', 90]]) {
+  assert.equal(yearsOf(readDescription(words, 'male').character.shape.age), years);
+}
+const older = readDescription('Žena. 75 let. Jemné vrásky. Neutrální obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
+assert.deepEqual(older.shape, { age: ageOf(75), creases: 0.23, character: 0, silver: 0, thinning: 0 });
+assert.deepEqual(loadText(saveText('female', older)).character.shape, older.shape);
+const auto = { ...older, shape: { age: ageOf(75) } };
+assert.equal(difference(older, auto).length, 4);
+for (const c of [older, auto]) {
+  const restored = loadConfig(saveConfig('female', c)).character;
+  assert.deepEqual(appearance(restored.shape, 'female'), appearance(c.shape, 'female'));
+}
+assert.equal(yearsOf(loadConfig(JSON.stringify({ ...auto, sex: 'female', shape: { age: 0.9 } })).character.shape.age), 75);
+assert.equal(readDescription('Stařenka bez vrásek', 'male').character.shape.creases, 0);
+assert.ok(appearance(auto.shape, 'male').silver > 0.75);
+assert.ok(appearance({}, 'male').character > appearance({}, 'female').character);
+assert.ok(offset({ character: 1 }, 0.05, -0.08) > offset({ character: -1 }, 0.05, -0.08));
+assert.ok(offset({ age: ageOf(90) }, 0.043, -0.094) > offset({ age: ageOf(75) }, 0.043, -0.094));
 const back = {}, forward = {};
 let state = { n: 1 };
 const record = historyOf(state, (value) => { state = value; }, back, forward);
@@ -106,7 +131,7 @@ for (const [value, words] of [[14, 'Ježek.'], [60, 'Polodlouhé vlasy.'], [80, 
   const { character } = loadText('Muž. Délka vlasů ' + value);
   assert.equal(describe(character), words);
 }
-assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 'male').character), '75 let. Pihy.');
+assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 'male').character), 'Hluboké vrásky, pihy.');
 assert.equal(describe(readDescription('Muž, 37 let', 'female').character), '37 let.');
 assert.equal(loadConfig(JSON.stringify({ ...JSON.parse(json), shape: { wrinkles: 1 } })).character.shape.age, 1); // starý formát: plné vrásky = 90 let
 assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);

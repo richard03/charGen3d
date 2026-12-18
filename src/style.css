@@ -39,6 +39,7 @@ select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font
 .dof { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
 .dof input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--on); }
 .dof output, .dof small { font-variant-numeric: tabular-nums; }
+.dof button { background: transparent; padding: 1px 5px; font: inherit; font-size: 11px; color: var(--on); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
 .dof small { color: var(--dim); font-size: 12px; }
 .hint { margin: 0; color: var(--dim); font-size: 13px; }
 .count { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

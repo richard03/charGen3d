@@ -9,7 +9,7 @@ import { graded, gradeOf, normalize, wordGrade, wordTable } from '../grades.js';
 import { emptyGroom } from '../hair/styles.js';
 import { BARE_GROOM, GROOM_NOUNS, NO_GROOM, STYLE_WORDS, groomWord, paintGroom, takeStyles } from '../hair/words.js';
 import { BODY_KEYS, SHAPE_TOPICS } from '../shape/adjectives.js';
-import { ageOf } from '../shape/age.js';
+import { ageOf, AUTOMATIC } from '../shape/age.js';
 import { takeNumbers } from './numbers.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';
 
@@ -26,7 +26,7 @@ export const applyOps = (character, ops) => ops.toSorted((a, b) => a.rank - b.ra
 const TOPICS = { ...SHAPE_TOPICS, ...FACE_TOPICS };
 const overTopics = (read) => Object.fromEntries(Object.entries(TOPICS).map(([topic, [nouns, rows]]) => [topic, read(rows, nouns)]));
 const TABLES = overTopics((rows) => wordTable(rows));
-const KEYS = { ...overTopics((rows) => [...new Set(rows.flatMap((r) => Object.keys(r[2])))]), body: BODY_KEYS, head: FACE_KEYS };
+const KEYS = { ...overTopics((rows) => [...new Set(rows.flatMap((r) => Object.keys(r[2])))]), body: BODY_KEYS, head: FACE_KEYS.filter((key) => !AUTOMATIC.includes(key)) };
 const NOUNS = Object.entries({ ...overTopics((rows, nouns) => nouns), ...GROOM_NOUNS, ...COLOR_NOUNS }).map(([topic, nouns]) => [topic, new RegExp(`^(?:${nouns})$`)]);
 const COLORED = { skin: 'skin', eyes: 'eyes', lips: 'lips', mouth: 'lips' };
 const GROOMED = new Set(['hair', 'beard', 'eyebrow']);
@@ -130,7 +130,7 @@ function takeUnits(input, sex, put) {
     .replace(/(?<!\d)(\d{2,3})\s*(?:kg|kil(?:o|a|ogram\w*)?)(?![a-z])/g, (_, kg) => weight(Number(kg)))
     .replace(/(?<![a-z])metrak\w*/g, () => weight(105))
     .replace(/(?<!\d)(\d{1,3}) ?(?:-?ti ?|-?i )?(?:let\w*|rok\w*)/g, (_, years) => age(Number(years)))
-    .replace(new RegExp(`(?<![a-z])(${TEN})(?:i|ti)?(?:${UNIT})?(?:i|ti)?(?: let|let\\w*)(?![a-z])`, 'g'), (_, ten) => age(TENS[ten] + 1))
+    .replace(new RegExp(`(?<![a-z])(${TEN})(?:i|ti)?(?: ?(${UNIT}))?(?:i|ti)?(?: let|let\\w*)(?![a-z])`, 'g'), (_, ten, unit) => age(TENS[ten] + (UNITS[unit] ?? 0)))
     .replace(/(?<![a-z])(tri|ctyri|pade|sede|sedmde|osmde|devade)(?:cat|sat)ni[kc]\w*/g, (_, ten) => age({ tri: 30, ctyri: 40, pade: 50, sede: 60, sedmde: 70, osmde: 80, devade: 90 }[ten]));
 }
 
@@ -170,10 +170,19 @@ function tokenize(text, sex, report) {
   const exact = (ops) => put({ kind: 'noun', topic: 'exact', ops });
   let plain = normalize(text).replace(/@/g, ' ').replace(/−/g, '-').replace(/[„“”"'()*_]/g, ' ').replace(/[ \t]+/g, ' ');
   plain = takeNumbers(plain, (op) => exact([op]));
+  plain = plain.replace(/\bpredcasne (?=sediv)/g, '');
+  const trait = (key, value) => exact([{ rank: 1, set: { [key]: value } }]);
+  plain = plain
+    .replace(/\b(vyrazne |velmi )?(femininn\w*|maskulinn\w*|neutraln\w*) (?:oblicej\w*|rys\w*|tvar\w*)\b/g,
+      (_, strong, kind) => trait('character', (kind[0] === 'f' ? -1 : kind[0] === 'm' ? 1 : 0) * (strong ? 1 : 0.55)))
+    .replace(/\b(?:hladk\w* plet\w*|bez vrasek)\b/g, () => trait('creases', 0))
+    .replace(/\b(bez sedin|prvni sedin\w*|sedin\w*|uplne zesediveni)\b/g, (s) =>
+      trait('silver', s.startsWith('bez') ? 0 : s.startsWith('prvni') ? 0.2 : s.startsWith('uplne') ? 1 : 0.6))
+    .replace(/\b(bez ridnuti vlasu|mirne ridnuti vlasu|ridnouci vlas\w*|silne ridnuti vlasu)\b/g, (s) =>
+      trait('thinning', s.startsWith('bez') ? 0 : s.startsWith('mirne') ? 0.25 : s.startsWith('silne') ? 1 : 0.6));
   plain = plain.replace(/\b(?:(bez|jemn(?:e|ymi)|vyrazn(?:e|ymi)|hlubok(?:e|ymi)) )?(pih(?:y|a|u|ami|ou|ama|ovat\w*)?|vrask\w*)\b/g, (_, grade, word) => {
     if (word.startsWith('pih')) return exact([{ rank: 1, set: { freckles: grade === 'bez' ? 0 : !grade ? 0.65 : grade.startsWith('jemn') ? 0.3 : 1 } }]);
-    // Vrásky patří k věku: jemné ve 45, obyčejné v 60, hluboké v 75 letech.
-    return exact([{ rank: 1, set: { age: grade === 'bez' ? 0 : ageOf(!grade ? 60 : grade.startsWith('jemn') ? 45 : 75) } }]);
+    return trait('creases', grade === 'bez' ? 0 : !grade ? 0.6 : grade.startsWith('jemn') ? 0.23 : 1);
   });
   plain = plain.replace(/\b(leva|prava) tvar vys\b/g, (_, side) =>
     exact([{ rank: 1, set: { asymmetry: side === 'leva' ? 0.6 : -0.6 } }]));

@@ -36,7 +36,16 @@ export async function exportBody(body, colors) {
     mesh.geometry = geometry;
     if (source === body.hair.mesh) {
       mesh.name = 'Vlasy';
-      geometry.setAttribute('color', source.geometry.attributes.color.clone());
+      // GLB nemá shader jednotlivých vlasů. Uložíme jejich průměrnou barvu.
+      const strands = source.geometry.attributes.color.clone();
+      const grey = body.hair.hairAge.value.x;
+      const tint = new THREE.Color(0.64, 0.63, 0.60).multiplyScalar(0.22 + 0.78 * grey ** 2);
+      const strand = new THREE.Color();
+      for (let i = 0; i < strands.count; i++) {
+        strand.fromBufferAttribute(strands, i).lerp(tint, grey);
+        strands.setXYZ(i, strand.r, strand.g, strand.b);
+      }
+      geometry.setAttribute('color', strands);
       mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 });
     } else if (clothes.has(source)) {
       mesh.material = new THREE.MeshStandardMaterial({ color: source.material.color, roughness: 0.91, side: THREE.DoubleSide });

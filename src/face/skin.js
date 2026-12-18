@@ -33,12 +33,15 @@ export const skinFunctions = `
 `;
 
 // Vrásky podle věku jako výška povrchu v mm (záporná = rýha). Světlo je pak ukáže reliéfem, ne jen barvou.
-// skinDetail.y je hloubka vrásek 0–1 (od 30 do 75 let). Souřadnice: faceXY od osy obličeje, eye od středu oka.
+// skinDetail.y je hloubka vrásek 0–1. Souřadnice: faceXY od osy obličeje, eye od středu oka.
 export const skinWrinkles = `
   float wrinkle = 0.0;
   float age = skinDetail.y;
   if (age > 0.0 && vHead.z > 0.0) {
     vec2 f = faceXY;
+    f.y += age * (skinNoise(skinUV * 0.19) + 0.65 * sin(skinUV.x * 0.12));
+    float fine = skinNoise(skinUV * vec2(0.32, 1.45)) + 0.4 * skinNoise(skinUV * 0.6);
+    wrinkle -= 0.12 * age * smoothstep(0.21, 0.52, fine) * faceMask * (1.0 - smoothstep(0.45, 1.6, pixel));
     vec2 e = eye.xy;
     // Čelo: vodorovné vlnky, ke spánkům se zvedají a slábnou. S věkem jich přibývá.
     if (f.y > 20.0 && f.y < 64.0 && f.x < 52.0) {
@@ -90,7 +93,7 @@ export const skinWrinkles = `
     }
   }
   // Rýhy jsou trochu tmavší, protože se do nich dostane méně světla.
-  diffuseColor.rgb *= 1.0 + 0.32 * clamp(wrinkle, -0.6, 0.0);
+  diffuseColor.rgb *= 1.0 + 0.52 * clamp(wrinkle, -0.68, 0.0);
 `;
 
 export const skinTone = `
@@ -120,7 +123,12 @@ export const skinTone = `
     vec3 warmth = vec3(0.075,-0.115,-0.08) * (cheek + nose * 0.65);
     vec3 shadow = vec3(0.075,0.14,0.105) * socket;
     diffuseColor.rgb *= 1.0 + faceMask * (warmth - shadow + pigment * vec3(0.042,0.062,0.065)) + grain * 0.072;
-    sheen = faceMask * (nose * 0.13 + brow * 0.08 + cheek * 0.04);
+    float maturity = skinDetail.z * faceMask;
+    float spots = smoothstep(0.38, 0.55, pigment) * smoothstep(0.0, 0.36, flush + 0.2);
+    diffuseColor.rgb *= 1.0 + maturity * (pigment * 0.13 - spots * vec3(0.24,0.37,0.43)
+      + flush * vec3(0.13,-0.12,-0.09) * (cheek + nose) - socket * vec3(0.08,0.14,0.1));
+    grain *= 1.0 + maturity;
+    sheen = -maturity * (0.11 + 0.1 * pigment) + faceMask * (nose * 0.13 + brow * 0.08 + cheek * 0.04);
   }
 `;
 

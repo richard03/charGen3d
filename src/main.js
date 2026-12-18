@@ -1,6 +1,6 @@
 import { Wardrobe } from './clothes/linen.js';
 import { garments, linen, piece, underwear } from './clothes/outfit.js';
-import { download, generate, historyOf, loadConfig, loadText, saveText } from './character/studio.js';
+import { download, generate, historyOf, loadConfig, loadText, saveConfig, saveText } from './character/studio.js';
 import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -11,7 +11,7 @@ import { SkinnedLines, Rig, createPosing } from './rig.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
 import { BodyShape, PARAMS } from './shape/shape.js';
-import { wrinkleDepth, yearsOf } from './shape/age.js';
+import { ageOf, appearance, AUTOMATIC, oldness, yearsOf } from './shape/age.js';
 import { FACE, FACE_KEYS } from './face/face.js';
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, naturalLips } from './color/colors.js';
 import { Eyes, KEY_LIGHT } from './face/eyes.js';
@@ -261,7 +261,7 @@ let body = null; // zobrazený model; po přepnutí pohlaví chvíli ještě ten
 const shapes = { male: {}, female: {} };
 function reshape() {
   if (!body || body.shapeUsed === shapes[body.sex]) return;
-  body.shape.apply(shapes[body.sex]);
+  body.shape.apply({ ...shapes[body.sex], ...appearance(shapes[body.sex], body.sex) });
   body.flesh.setShape(body.shape.params);
   for (const update of body.correctives) update(body.shape.params);
   body.shapeUsed = shapes[body.sex];
@@ -275,7 +275,7 @@ const grooms = { male: emptyGroom(), female: emptyGroom() };
 const setGroom = (who, groom) => { grooms[who] = groomFor(who, groom); };
 function regroom() {
   if (!body || body.groomUsed === grooms[body.sex]) return;
-  body.hair.build(grooms[body.sex]);
+  body.hair.build(grooms[body.sex], body.shape.params);
   body.groomUsed = grooms[body.sex];
 }
 
@@ -348,7 +348,7 @@ function applyLook() {
   const surface = new FormData(detail).get('surface');
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
-  body.hair.detail.value.set(shapes[body.sex].freckles ?? 0, wrinkleDepth(shapes[body.sex].age));
+  body.hair.detail.value.set(shapes[body.sex].freckles ?? 0, body.shape.params.creases, oldness(body.shape.params.age), body.shape.params.character);
   body.eyes.color.value.set(colorFor(body.sex, 'eyes'));
   body.hair.setColors(colorFor(body.sex, 'skin'), colorFor(body.sex, 'lips'));
   body.hair.show(surface === 'normal' ? surfaces.normal : null);
@@ -381,7 +381,6 @@ async function refresh() {
     b.root.rotation.set(0, brain.body.yaw, 0);
     stage.add(b.root);
     body = b;
-    if (!b.shapeUsed && !Object.keys(shapes[who]).length) b.shapeUsed = shapes[who];
     reshape();
     regroom();
     brain.setRig(b.rig);
@@ -505,13 +504,8 @@ function syncRows() {
   syncConfig();
 }
 
-// Celá konfigurace upravované postavy: pohlaví, tvar, účes a barvy. Tvar si pamatuje jen změněné parametry,
-// tady se vypíšou všechny, nezměněné s výchozí nulou.
-const SHAPE_KEYS = [...PARAMS.map(([key]) => key), ...FACE_KEYS];
 function syncConfig() {
-  const { shape, ...rest } = character();
-  const full = Object.fromEntries(SHAPE_KEYS.map((key) => [key, shape[key] ?? 0]));
-  const text = JSON.stringify({ sex, shape: full, ...rest }, null, 2);
+  const text = saveConfig(sex, character());
   if ($('#config').value !== text) $('#config').value = text;
 }
 $('#copyConfig').addEventListener('click', async () => {
@@ -590,10 +584,16 @@ function shapeRow([key, label, hint, min = -1], box) {
   const output = document.createElement('output');
   const input = Object.assign(document.createElement('input'), { type: 'range', min, max: 1, step: 0.01, value: 0 });
   input.addEventListener('input', () => {
-    const value = Math.abs(input.value) < 0.04 ? 0 : Number(input.value); // střed se přichytí
+    const value = key === 'age' ? ageOf(Number(input.value)) : Math.abs(input.value) < 0.04 ? 0 : Number(input.value); // střed se přichytí
     shapes[sex] = { ...shapes[sex], [key]: value };
     queueShape();
   });
+  if (key === 'age') Object.assign(input, { min: 18, max: 90, step: 1, value: 30 });
+  if (AUTOMATIC.includes(key)) {
+    const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Auto', title: 'Obnovit automatické nastavení' });
+    reset.addEventListener('click', (e) => { e.preventDefault(); resetShape([key]); commit(); });
+    title.append(' ', reset);
+  }
   row.append(title, output, input);
   box.append(row);
   return { key, input, output };
@@ -674,9 +674,10 @@ function queueShape() {
 
 function syncShape() {
   for (const { key, input, output } of shapeRows) {
-    const value = shapes[sex][key] ?? 0;
-    input.value = value;
-    output.textContent = key === 'age' ? `${yearsOf(value)} let` : `${value > 0 ? '+' : ''}${Math.round(value * 100)}`;
+    const auto = AUTOMATIC.includes(key) && shapes[sex][key] == null;
+    const value = auto ? appearance(shapes[sex], sex)[key] : shapes[sex][key] ?? 0;
+    input.value = key === 'age' ? yearsOf(value) : value;
+    output.textContent = auto ? 'auto' : key === 'age' ? `${yearsOf(value)} let` : `${value > 0 ? '+' : ''}${Math.round(value * 100)}`;
   }
   $('#shapeSize').textContent = body?.sex === sex ? `${NAMES[sex]}, ${Math.round(body.shape.metrics.height * 100)} cm` : '';
 }

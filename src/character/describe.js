@@ -6,7 +6,7 @@ import { FACE, FACE_KEYS } from '../face/face.js';
 import { normalize } from '../grades.js';
 import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
-import { AGES } from '../shape/age.js';
+import { AGES, AUTOMATIC } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { NUMBERS } from './numbers.js';
 import { applyOps, newCharacter, paintOps, readOps } from './read.js';
@@ -53,7 +53,7 @@ export const HIDDEN = ['asymmetry'];
 // Části popisu: co porovnávat (view) a jakými slovy a čísly se dá rozdíl popsat.
 const WEIGHT = { tie: 10, crown: 10, dreads: 10, braid: 10, part: 3 }; // změní je jen celý střih nebo pěšinka, ty proto musí přijít první
 const bare = { hair: (g) => !hasHair(g.hair), beard: (g) => !hasBeard(g.beard), brow: (g) => g.brow.thick < 0.005 };
-const shapeView = (keys) => (c) => Object.fromEntries(keys.map((k) => [k, c.shape[k] ?? 0]));
+const shapeView = (keys) => (c) => Object.fromEntries(keys.map((k) => [k, c.shape[k] ?? (AUTOMATIC.includes(k) ? -2 : 0)]));
 const groomView = (part, empty) => (c) => (bare[part](c.groom) ? empty : c.groom[part]);
 const SECTIONS = {
   body: { view: shapeView(PARAMS.map(([k]) => k)), words: grade(shapeWords), numbers: NUMBERS.body },
@@ -67,13 +67,18 @@ const SECTIONS = {
 // Interní operace drží přesné hodnoty i při odebrání jiné značky.
 const exactValue = (number, character) => ({ order: number.order, rank: 3, ops: [number.op(number.get(character))] });
 
-const detailWords = ['pihy', 'jemné pihy', 'výrazné pihy',
+const detailWords = [
+  'femininní obličej', 'výrazně femininní obličej', 'neutrální obličej', 'maskulinní obličej', 'výrazně maskulinní obličej',
+  'hladká pleť', 'jemné vrásky', 'vrásky', 'hluboké vrásky',
+  'bez šedin', 'první šediny', 'šediny', 'úplné zešedivění',
+  'bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů',
+  'pihy', 'jemné pihy', 'výrazné pihy',
   'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: 0 }));
 SECTIONS.face.words.push(...detailWords);
 // Věk se popisuje v letech; vrásky a stárnutí obličeje z něj plynou.
-// Panel nabízí jen několik věků, popis zvládne každý rok od 18 do 80.
+// Panel nabízí jen několik věků, popis zvládne každý rok od 18 do 90.
 export const AGE_WORDS = AGES.map((years) => `${years} let`);
-export const ALL_AGE_WORDS = Array.from({ length: 63 }, (_, i) => `${18 + i} let`).filter((text) => text !== '30 let');
+export const ALL_AGE_WORDS = Array.from({ length: 73 }, (_, i) => `${18 + i} let`).filter((text) => text !== '30 let');
 SECTIONS.body.words.unshift(...ALL_AGE_WORDS.map((text) => toPhrase(text, { order: -1 }))); // věk jde v popisu první
 
 // Najde slova, která z obyčejné postavy udělají danou: pokaždé vezme to, které srovná nejvíc hodnot.
@@ -217,7 +222,7 @@ export function difference(a, b) {
     ...Object.fromEntries(['hair', 'beard', 'brow'].flatMap((part) => Object.entries(SECTIONS[part].view({ groom })).map(([k, v]) => [`${part}.${k}`, v]))),
   });
   const [x, y] = [flat(a), flat(b)];
-  return Object.keys({ ...x, ...y }).filter((k) => !same(x[k] ?? 0, y[k] ?? 0));
+  return Object.keys({ ...x, ...y }).filter((k) => AUTOMATIC.includes(k) ? !same(x[k], y[k]) : !same(x[k] ?? 0, y[k] ?? 0));
 }
 
 // Vrátí test, jestli značka na postavě platí: buď je v popisu, nebo by na postavě nic nezměnila.

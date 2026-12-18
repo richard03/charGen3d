@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { loadConfig } from '../src/character/studio.js';
+import { loadConfig, saveConfig } from '../src/character/studio.js';
 import { armContacts } from '../src/contacts.js';
 import { Brain } from '../src/brain/brain.js';
 import { parseCommand } from '../src/brain/commands.js';
@@ -156,7 +156,8 @@ for (let i = 0; i < 1000; i++) {
   const named = readDescription(`${sex === 'male' ? 'Muž' : 'Žena'}. ${words}`, sex === 'male' ? 'female' : 'male');
   assert.equal(named.sex, sex, words);
   assert.deepEqual(named.unknown, [], words);
-  assert.deepEqual(loadConfig(JSON.stringify({ sex, ...c })).character, c, words);
+  const restored = loadConfig(saveConfig(sex, c)).character;
+  assert.deepEqual(restored, { ...c, shape: { ...Object.fromEntries(Object.keys(restored.shape).map(k => [k, 0])), ...c.shape } }, words);
 }
 
 // Obě předloktí u objemnější postavy. Korekce nesmí přepsat zadanou pózu.

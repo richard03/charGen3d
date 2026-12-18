@@ -14,7 +14,11 @@ Zadejte celý popis a potvrďte ho klávesou Enter. Shift+Enter vloží nový ř
 
 > Muž. Štíhlá postava, krátké černé vlasy, plnovous, hnědé oči.
 
-Detaily tváře zahrnují asymetrii, pihy a vrásky. Věk uvedený v letech se převádí na vzhled. Popis používá pouze slova. Hodnoty posuvníků a vlastní barvy převádí na nejbližší slovní výrazy. Výraz tváře, směr pohledu a póza jsou dočasné.
+Věk od 18 do 90 let mění geometrii obličeje a krku, pleť, obočí a vlasy. V části **Tvar hlavy** lze zvlášť nastavit charakter rysů, vrásky, šedivění a řídnutí vlasů. Tlačítko **Auto** vrátí danou vlastnost k výchozímu nastavení podle modelu a věku. Barva vlasů určuje původní odstín. Pro zachování barvy i ve vysokém věku přidejte „bez šedin“.
+
+> Žena. 75 let. Jemné vrásky, femininní obličej. Hnědé vlasy bez šedin.
+
+Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a vlastní barvy převádí na nejbližší slovní výrazy. Výraz tváře, směr pohledu a póza jsou dočasné.
 
 - **Zpět a Znovu** procházejí až 80 stavů vzhledu. Mimo vstupní pole fungují také Ctrl/Cmd+Z a Ctrl/Cmd+Shift+Z.
 - **Náhodná postava** vytvoří novou kombinaci rysů pro zvolené pohlaví.
@@ -39,3 +43,8 @@ Vlasy používají vodicí body a trojúhelníky kůže v aktuální póze. Samo
 Testy pokrývají zpětné čtení popisů, historii, mrkání, kontakt vlasů a paží a pohyb obou koster ve čtyřech sadách proporcí. V prohlížeči lze navíc ověřit materiály, doznění pohybu vlasů ve dřepu, přepínání detailu a otevření GLB v nezávislém prohlížeči.
 
 Původ a licence modelů jsou v [public/models/LICENSE.txt](public/models/LICENSE.txt).
+
+
+### Vizuální kontrola obličejů
+
+Po sestavení projektu spustí `node tools/compare_faces.mjs` lokální Vite a Chrome bez okna. Cestu k prohlížeči lze nastavit proměnnou `CHROME`. Skript ověří posuvníky a uloží do `dist/faces` srovnávací obrázky pro oba modely zepředu, ze tří čtvrtin a z profilu. Varianta `age` ukazuje pleť bez vlasů, `hair` přidává účes, `clay` ukazuje samotný tvar při stárnutí a `character` porovnává charakter rysů. Volitelný první argument určuje jinou výstupní složku.

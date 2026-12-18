@@ -1,0 +1,140 @@
+// node tools/compare_faces.mjs [adresář] — srovnání v lokálním Chromu, cesta v CHROME.
+import { createServer } from 'vite';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const output = process.argv[2] ?? 'dist/faces';
+mkdirSync(output, { recursive: true });
+// Přístup ke scéně je součástí pouze tohoto testovacího serveru.
+const comparison = `
+renderer.setAnimationLoop(null);
+window.checkSliders = async () => {
+  await refresh();
+  const next = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const move = async (key, value) => {
+    const { input } = shapeRows.find(r => r.key === key);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await next();
+    return input;
+  };
+  await move('age', 85);
+  if (yearsOf(body.shape.params.age) !== 85 || body.hair.hairAge.value.x < 0.9) throw Error('Věk nebo šedivění');
+  const input = await move('creases', 0);
+  if (body.hair.detail.value.y !== 0) throw Error('Ruční nastavení vrásek');
+  input.closest('label').querySelector('button').click();
+  await next();
+  if (body.hair.detail.value.y < 0.9) throw Error('Automatické vrásky');
+};
+window.compareFaces = async (who, mode) => {
+  sex = who;
+  tris = MAX_TRIS;
+  const labels = mode === 'character' ? ['výrazně femininní obličej', 'neutrální obličej', 'výrazně maskulinní obličej']
+    : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let'];
+  const w = 290, h = 352;
+  const sheet = document.createElement('canvas');
+  sheet.width = labels.length * w;
+  sheet.height = h * 3 + 32;
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = '#242529';
+  ctx.fillRect(0,0,sheet.width,sheet.height);
+  ctx.font = '16px sans-serif';
+  ctx.fillStyle = 'white';
+  ctx.textAlign = 'center';
+  renderer.setSize(w,h,false);
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  for (const [i,label] of labels.entries()) {
+    const cut = mode === 'hair' ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
+    setCharacter(readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + label + '. ' + cut, who).character);
+    await refresh();
+    if (body?.sex !== who) throw Error(statusEl.textContent);
+    body.life.motion.value.set(0,0,0,0);
+    body.root.rotation.set(0,0,0);
+    const target = facePoint();
+    target.z += 0.012;
+    target.y += 0.021;
+    ctx.fillText(label,(i+0.5)*w,22);
+    const material = body.skins[0].material;
+    if (mode === 'character' || mode === 'clay') for (const mesh of body.skins) mesh.material = surfaces.clay;
+    for (const [row,angle] of [0,0.78,Math.PI/2].entries()) {
+      camera.position.set(Math.sin(angle)*0.68,0,Math.cos(angle)*0.68).add(target);
+      camera.lookAt(target);
+      renderer.render(scene,camera);
+      ctx.drawImage(canvas,i*w,32+row*h,w,h);
+    }
+    for (const mesh of body.skins) mesh.material = material;
+  }
+  return sheet.toDataURL();
+};
+`;
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 0, open: false, hmr: false },
+  plugins: [{ name: 'face-review', transform(code, id) {
+    if (id.endsWith('/src/main.js')) return code + comparison;
+  } }],
+});
+await server.listen();
+const profile = mkdtempSync(join(tmpdir(), 'face-review-'));
+const chrome = process.env.CHROME ?? (process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
+const proc = spawn(chrome, ['--headless', '--disable-background-networking', '--no-first-run',
+  '--user-data-dir=' + profile, '--enable-unsafe-swiftshader', '--remote-debugging-pipe', 'about:blank'],
+{ stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+let id = 0, sessionId, buffer = '';
+const pending = new Map();
+const send = (method, params = {}) => new Promise((resolve, reject) => {
+  pending.set(++id, { resolve, reject });
+  proc.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+});
+proc.stdio[4].setEncoding('utf8').on('data', data => {
+  buffer += data;
+  while (buffer.includes('\0')) {
+    const end = buffer.indexOf('\0');
+    const m = JSON.parse(buffer.slice(0, end));
+    buffer = buffer.slice(end + 1);
+    if (m.id) {
+      const job = pending.get(m.id);
+      pending.delete(m.id);
+      if (m.error) job.reject(Error(m.error.message));
+      else job.resolve(m.result);
+    }
+    if (m.method === 'Runtime.exceptionThrown') console.error(m.params.exceptionDetails.exception?.description);
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+      console.error(m.params.args.map(a => a.description ?? a.value));
+      process.exitCode = 1;
+    }
+  }
+});
+const closed = new Promise(resolve => proc.once('close', () => {
+  for (const job of pending.values()) job.reject(Error('Chrome skončil předčasně'));
+  resolve();
+}));
+const timeout = setTimeout(() => proc.kill(), 180000);
+try {
+  const { targetId } = (await send('Target.getTargets')).targetInfos.find(t => t.type === 'page');
+  sessionId = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+  await send('Runtime.enable');
+  await send('Page.navigate', { url: server.resolvedUrls.local[0] });
+  const evaluate = async expression => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description);
+    return r.result.value;
+  };
+  while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
+  await evaluate('checkSliders()');
+  for (const sex of ['female', 'male']) for (const mode of ['age', 'character', 'hair', 'clay']) {
+    const png = await evaluate(`compareFaces("${sex}", "${mode}")`);
+    const path = join(output, sex + '-' + mode + '.png');
+    writeFileSync(path, Buffer.from(png.split(',')[1], 'base64'));
+    console.log(path);
+  }
+} finally {
+  clearTimeout(timeout);
+  proc.kill();
+  await closed;
+  await server.close();
+  rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+}

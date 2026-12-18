@@ -1,13 +1,26 @@
-// Věk postavy. Parametr age je jako ostatní v rozsahu −1 až 1: 0 = 30 let, −1 = 18 let, 1 = 80 let.
-// Podle věku se nastaví vrásky (v shaderu kůže) a drobné změny obličeje (face.js).
-const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+// Nula je výchozích 30 let, krajní hodnoty jsou 18 a 90 let.
+export const AGES = [20, 45, 60, 75, 90];
+const unit = (v) => Math.min(1, Math.max(0, v));
+export const yearsOf = (age = 0) => Math.round(30 + age * (age < 0 ? 12 : 60));
+export const ageOf = (years) => Math.round(Math.max(-1, Math.min(1, (years - 30) / (years < 30 ? 12 : 60))) * 100) / 100;
+const curve = (years, start, end) => {
+  const x = unit((years - start) / (end - start));
+  return x * x * (3 - 2 * x);
+};
+export const oldness = (age) => curve(yearsOf(age), 31, 94);
+export const youth = (age) => 1 - curve(yearsOf(age), 17, 30);
+export const wrinkleDepth = (age) => curve(yearsOf(age), 26, 91);
+export const AUTOMATIC = ['character', 'creases', 'silver', 'thinning'];
 
-// Věk, který nabízí panel a používá popis („45 let“). Výchozích 30 let se nezmiňuje.
-export const AGES = [20, 45, 60, 75];
-export const yearsOf = (age = 0) => Math.round(age < 0 ? 30 + 12 * age : 30 + 50 * age);
-export const ageOf = (years) => Math.round(clamp(years < 30 ? (years - 30) / 12 : (years - 30) / 50, -1, 1) * 100) / 100;
-// Hloubka vrásek 0–1: od 30 let přibývá, v 75 letech je plná.
-export const wrinkleDepth = (age = 0) => clamp((30 + 50 * age - 30) / 45, 0, 1);
-// Jak moc obličej stárne (0–1, od 35 let) a jak moc je mladistvý (0–1, pod 25 let).
-export const oldness = (age = 0) => clamp((30 + 50 * age - 35) / 40, 0, 1);
-export const youth = (age = 0) => clamp(-age * 12 / 7 - 5 / 7, 0, 1);
+// Chybějící klíč znamená automatiku. Nula je platné ruční nastavení.
+export function appearance(p, sex) {
+  const years = yearsOf(p.age);
+  const character = p.character ?? (sex === 'male' ? 0.55 : sex === 'female' ? -0.55 : 0);
+  const variation = 4 * (p.asymmetry ?? 0) + 2 * (p.noseLength ?? 0);
+  return {
+    character,
+    creases: p.creases ?? wrinkleDepth(ageOf(years + variation)),
+    silver: p.silver ?? curve(years - variation, 34, 86),
+    thinning: p.thinning ?? curve(years + variation, 32, 90) * (0.46 + character * 0.25),
+  };
+}
