@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { generate, historyOf, loadConfig, loadText, saveText } from '../src/character/studio.js';
 import { describe, difference, readDescription } from '../src/character/describe.js';
-import { detailWeight } from '../src/shape/shape.js';
+import { detailWeight, shapeValue } from '../src/shape/shape.js';
 import { FaceShape, FACE_PARAMS } from '../src/face/face.js';
 import { Flesh } from '../src/shape/flesh.js';
 import { FaceMotion } from '../src/face/life.js';
@@ -13,6 +13,17 @@ assert.ok(priority(0, -0.069) > 1);
 assert.ok(priority(0, -0.032) > 1);
 assert.ok(detailWeight(0, -0.3, -0.15, 0.031, 0, 1, -1) < 1);
 assert.ok(detailWeight(0.2, -0.3, 0, 0.031, 0, 0, -1, 1) > 1);
+
+// Po zmírnění extrémů musí mít každý krok posuvníku stále účinek.
+for (const [key,,,min = -1] of FACE_PARAMS) {
+  assert.equal(shapeValue(key, 0), 0);
+  for (let i = min * 100; i < 100; i++) {
+    assert.ok(shapeValue(key, i / 100) < shapeValue(key, (i + 1) / 100), key);
+  }
+}
+assert.ok(Math.abs(shapeValue('cheeks', 1) - 0.65) < 1e-8);
+assert.equal(shapeValue('cheeks', -1), -1);
+assert.ok(shapeValue('mouthWidth', 1) < 0.55);
 
 const model = new FaceShape({ x: 0.031, z: 0.1 }, -0.034);
 const offset = (params, x, y) => {
@@ -32,14 +43,17 @@ const firm = tissue.frequency;
 tissue.setShape({ fat: 1, hips: 1 });
 assert.ok(tissue.frequency < firm && tissue.damping > 1 && tissue.amount.glutes > 0.9);
 
+assert.equal(loadText('Žena. Plné tváře.').character.shape.cheeks, 0.9);
 let seed = 59;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 for (const sex of ['male', 'female']) {
   for (let i = 0; i < 80; i++) {
     const original = generate(sex, random);
-    const { mouthWidth = 0, cheekbones = 0 } = original.shape;
+    const { mouthWidth = 0, cheekbones = 0, cheeks = 0, fat = 0 } = original.shape;
     assert.ok(mouthWidth >= -0.45 && mouthWidth <= 0.225);
     assert.ok(cheekbones <= 0.45);
+    assert.ok(cheeks <= 0.65);
+    if (fat >= 0.25) assert.ok(cheeks <= 0.3);
     const saved = saveText(sex, original);
     assert.doesNotMatch(saved, /[0-9#+−]/);
     const result = loadText(saved);

@@ -12,14 +12,16 @@ export function generate(sex, random = Math.random) {
   const hair = choose(...cuts);
   const age = choose('', '', 'jemné vrásky', 'vrásky', 'hluboké vrásky');
   const color = age && random() < 0.4 ? 'šedivé' : choose('černé', 'rezavé', 'blond', 'tmavě hnědé', 'kaštanové');
+  const build = choose('štíhlá postava', 'atletická postava', 'statná postava', 'vysoká postava', 'drobná postava', 'baculatá postava');
+  // Tělesný tuk už rozšiřuje tváře i čelist při tvarování sítě.
+  const fuller = build === 'statná postava' || build === 'baculatá postava';
   const traits = [
-    sex === 'male' ? 'Muž' : 'Žena',
-    choose('štíhlá postava', 'atletická postava', 'statná postava', 'vysoká postava', 'drobná postava', 'baculatá postava'),
+    sex === 'male' ? 'Muž' : 'Žena', build,
     choose('dlouhé nohy', 'široká ramena', 'úzké boky', 'krátké nohy', ''),
     // Dvě míry vystouplosti lící, výrazné krajní tvary zůstávají pro ruční zadání.
-    choose('oválný obličej', 'oválný obličej', 'kulatý obličej', 'kulatý obličej',
+    choose('oválný obličej', 'oválný obličej', 'trochu kulatý obličej', fuller ? 'nepatrně kulatý obličej' : 'kulatý obličej',
       'nepatrně výrazné lícní kosti', 'trochu výrazné lícní kosti',
-      'hranatý obličej', 'hranatý obličej', 'plné tváře', 'plné tváře'),
+      'hranatý obličej', 'hranatý obličej', 'nepatrně plné tváře', fuller ? '' : 'trochu plné tváře'),
     choose('široký nos', 'orlí nos', 'malý nos', 'dlouhý nos', 'zdvižený nos'),
     choose('plné rty', 'plné rty', 'trochu malá ústa', 'nepatrně malá ústa',
       'nepatrně široká ústa', '', 'úzké rty', 'úzké rty', '', ''),

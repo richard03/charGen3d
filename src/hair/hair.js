@@ -679,12 +679,12 @@ export class Hair {
       const top = THREE.MathUtils.smootherstep(q.y, curve(TOP_LINE, az) - 0.045, curve(TOP_LINE, az) + 0.035); // bez schodu mezi temenem a boky
       let t = bodyOf * (loose ? 1 : lerp(hair.sides, 1, top));
       if (!tied) t *= lerp(0.85, 1.2, top);
-      if (hair.comb === 'back' && !tied) t += length * 0.45 * hair.volume * smoothstep(q.z, 0.04, 0.12) * top; // vyčesané čelo
+      if (hair.comb === 'back' && !tied) t += Math.min(length, 0.09) * 0.45 * hair.volume * smoothstep(q.z, 0.04, 0.12) * top; // vyčesané čelo
       if (part !== undefined && q.z > -0.01) t *= 1 - 0.7 * bump(q.x - part, 0.011) * top;
       // Hrubé vlny a chomáče místo jednotlivých pramenů.
-      const clump = (0.14 + 0.32 * hair.messy) * ridge[c];
+      const clump = (0.12 + 0.23 * hair.messy) * ridge[c];
       t *= 1 + clump * smoothstep(along, 0.15, 0.7);
-      if (!tied) t *= 1 + hair.messy * 0.55 * Math.sin(c * 5.3 + along * 17) * smoothstep(along, 0, 0.2);
+      if (!tied) t *= 1 + hair.messy * 0.32 * Math.sin(c * 5.3 + along * 17) * smoothstep(along, 0, 0.2);
       return t * (1 + hair.curl * 0.3 * Math.sin(q.y * 190 + c * 2.4) * Math.cos(q.x * 130 + q.z * 110));
     };
 
@@ -838,31 +838,39 @@ export class Hair {
   growAfro(hair) {
     const { surface } = this;
     const s = surface.scale;
-    const size = Math.min(0.13, hairLength(hair.length) * lerp(0.45, 0.85, hair.volume) + 0.008);
-    const n = 22;
-    const rows = 10;
+    // Stočené vlasy přidávají s délkou stále méně na poloměru.
+    const size = (0.004 + hair.length * (0.117 - 0.026 * hair.length)) * lerp(0.64, 1.08, hair.volume);
+    const n = 32;
+    const rows = 14;
     const R = 0.1; // zhruba poloměr hlavy
     const phis = Array.from({ length: n + 1 }, (_, i) => -Math.PI + (i / n) * Math.PI * 2);
-    const lump = (a, b) => 1 + (0.05 + 0.08 * hair.messy) * (Math.sin(a * 3 + b * 5) + Math.sin(a * 5 - b * 4 + 1) * 0.7) * smoothstep(b, 0, 0.5);
+    const lump = (a, b) => 1 + (0.023 + 0.045 * hair.messy) * (Math.sin(a * 3 + b * 5) + Math.sin(a * 5 - b * 4 + 1) * 0.7) * smoothstep(b, 0, 0.5);
     // Jádro a dvě průhledné vrstvy kudrlinek nad ním.
     for (const [layer, lift] of [[1, 0], [2, 0.0035], [3, 0.007]]) {
       const columns = phis.map((phi) => {
         const az = Math.abs(phi);
-        const end = (this.rowAt(phi, curve(hairlineOf(hair), az)) / (ROWS - 1)) * THETA;
-        const over = 0.5 * smoothstep(az, 0.35, 1.7) * size;
-        const turn = Math.min(size / R, end * 0.6); // úhel, na kterém se povrch stáčí ke kůži
-        const center = end - turn + over / R;
+        // Objem končí nad zátylkem. Ke skutečné vlasové hranici se
+        // vrací už jen tenká vrstva, takže se pod ušima netvoří cíp.
+        const line = scalpLine(hair, phi);
+        const angleAt = (height) => this.rowAt(phi, height) * THETA / (ROWS - 1);
+        const end = angleAt(line);
+        const rim = angleAt(Math.max(line, 0.012 - 0.038 * smoothstep(az, 1.7, 2.8)));
+        const turn = Math.min(size / R, rim * 0.48);
+        const center = rim - turn * (1 - 0.52 * smoothstep(az, 0.5, 1.6));
         return Array.from({ length: rows + 1 }, (_, i) => {
           const k = i / rows;
           let theta = (center * k) / 0.55;
           let h = size;
           if (k > 0.55) {
             const a = ((k - 0.55) / 0.45) * (Math.PI / 2);
-            theta = center + turn * Math.sin(a);
+            theta = center + (rim - center) * Math.sin(a) + (end - rim) * smoothstep(k, 0.82, 1);
             h = size * Math.cos(a);
           }
           const { p, n: out } = this.spot(phi, (theta / THETA) * (ROWS - 1));
-          const tall = i === rows ? -0.002 : h * lump(phi, theta) + lift;
+          // Oblouk nad uchem volně přesahuje dolů a vrací se ke kořínkům.
+          const drop = smoothstep(az, 0.72, 1.5) * (1 - smoothstep(az, 1.9, 2.85));
+          p.y -= s * size * 0.46 * drop * smoothstep(k, 0.38, 0.78) * (1 - smoothstep(k, 0.78, 1));
+          const tall = i === rows ? -0.002 : h * lump(phi, theta) + lift * Math.min(1, h / 0.025);
           return { p: p.addScaledVector(out, tall * s), tone: 0.9 + 0.35 * smoothstep(out.y, -0.2, 0.9) - 0.35 * smoothstep(k, 0.8, 1) };
         });
       });
@@ -894,7 +902,7 @@ export class Hair {
   // Číro: hladký hřeben od čela k týlu, nahoře se prameny rozpadají do špiček.
   growMohawk(hair) {
     const s = this.surface.scale;
-    const height = Math.min(0.17, hairLength(hair.length) * lerp(0.9, 1.4, hair.volume));
+    const height = 0.112 * Math.tanh(hairLength(hair.length) * lerp(0.9, 1.4, hair.volume) / 0.112);
     const front = this.rowAt(0, 0.068);
     const back = this.rowAt(Math.PI, -0.035);
     const n = 16;

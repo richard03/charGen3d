@@ -39,6 +39,27 @@ export const PARAMS = [
 // Rysy obličeje jsou ve stejném objektu parametrů jako postava.
 const ALL = [...PARAMS, ...FACE_PARAMS].map(([key, , , min = -1]) => [key, min]);
 
+// Rozsah ovladačů i uložených popisů zůstává stejný. Extrémy převádíme
+// na menší anatomické posuny až při tvorbě sítě, před výpočtem očí i kostry.
+const upper = {
+  cheeks: 0.65, cheekbones: 0.64, jawWidth: 0.68, chinWidth: 0.72, chinLength: 0.8,
+  mouthWidth: 0.54, lips: 0.74, mouthCorners: 0.7,
+  eyeSize: 0.75, eyeOpen: 0.7, eyeDepth: 0.7, brow: 0.82,
+  noseSize: 0.78, noseBulb: 0.8, noseWidth: 0.85, noseTip: 0.85,
+  earOut: 0.72, earSize: 0.8, neckWidth: 0.78,
+};
+const lower = { mouthCorners: 0.72, jawWidth: 0.82, eyeOpen: 0.8 };
+
+export function shapeValue(key, value) {
+  const max = (value < 0 ? lower : upper)[key] ?? 1;
+  const x = Math.abs(value);
+  // Plynulá křivka s jednotkovým sklonem na začátku a kladným sklonem až do konce.
+  const start = max - 0.24;
+  if (max === 1 || x <= start) return value;
+  const d = x - start;
+  return Math.sign(value) * (start + d / (1 + d * (1 / (max - start) - 1 / (1 - start))));
+}
+
 // Váha kladné a záporné půlky parametru: hubnout jde míň než tloustnout.
 const pick = (v, plus, minus) => (v > 0 ? v * plus : v * minus);
 
@@ -208,7 +229,7 @@ export class BodyShape {
   }
 
   apply(params) {
-    const p = this.params = Object.fromEntries(ALL.map(([k, min]) => [k, clamp(params[k] ?? 0, min, 1)]));
+    const p = this.params = Object.fromEntries(ALL.map(([k, min]) => [k, shapeValue(k, clamp(params[k] ?? 0, min, 1))]));
     this.face?.set(p);
     const neutral = Object.values(p).every((v) => v === 0);
     const size = this.layout(p);
@@ -274,9 +295,11 @@ export class BodyShape {
     const move = [0, 0, 0];
     // Břicho: vyklenutí dopředu kolem pupku.
     const navel = this.byName.get('spine_01').pos;
-    const bulge = Math.max(0, p.belly) * 0.12 + Math.max(0, p.fat) * 0.055;
+    const fat = Math.max(0, p.fat);
+    const belly = Math.max(0, p.belly);
+    const bulge = belly * (0.082 - 0.026 * fat) + fat * 0.038;
     const joint = this.byName.get('head').pos;
-    const cheeks = pick(p.fat, 0.014, 0.004);
+    const cheeks = pick(p.fat, 0.010 * (1 - 0.55 * Math.max(0, p.cheeks)), 0.004);
     const lift = this.bones.map((b) => b.next.clone().divideScalar(size));
     const plans = this.bones.map((b) => b.plan);
 
@@ -347,13 +370,15 @@ export class BodyShape {
         nz += w * (lift[id].z + dz);
       }
       if (bulge && trunk) {
-        const front = clamp((z - navel.z + 0.02) / 0.1, 0, 1);
-        const u = (y - navel.y - 0.02) / (y > navel.y + 0.02 ? 0.15 : 0.1);
-        const side = x / 0.15;
-        const g = bulge * trunk * front * front * (3 - 2 * front) * Math.exp(-u * u - side * side * 0.9);
+        // Širší, zaoblený profil přechází do boků. U pupku se nesmí
+        // výška výdutě násobit místními nerovnostmi povrchu kůže.
+        const front = smoothstep(z - navel.z, -0.035, 0.055);
+        const u = (y - navel.y - 0.035) / 0.155;
+        const side = x / (0.185 + 0.025 * fat);
+        const g = bulge * smoothstep(trunk, 0, 0.9) * front * Math.exp(-u * u - side * side);
         nz += g;
-        ny -= g * 0.12;
-        nx += g * side * 0.35;
+        ny -= g * 0.07;
+        nx += g * side * 0.48;
       }
       if (head && cheeks) {
         // Tváře a čelist, oči a čelo zůstávají.
