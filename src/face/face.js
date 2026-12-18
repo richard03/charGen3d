@@ -109,6 +109,11 @@ export class FaceShape {
 
   set(params) {
     this.p = params;
+    // Čelist už sama posouvá koutky. Doplň jen malou část změny šířky.
+    const { mouthWidth, jawWidth, eyeSpacing, cheeks, cheekbones } = params;
+    this.width = clamp(mouthWidth + (0.055 * jawWidth + 0.095 * eyeSpacing) * (1 - Math.abs(mouthWidth)), -1, 1);
+    this.boneWidth = 0.019 + 0.003 * cheeks;
+    this.boneLift = cheekbones * 0.0065 * (1 - 0.22 * Math.max(0, cheeks));
     this.active = FACE_KEYS.some((k) => params[k]);
     this.atEye = [0, 0, 0];
     if (this.active) this.features(this.eye.x, 0, this.eye.z, this.atEye);
@@ -189,7 +194,7 @@ export class FaceShape {
     // Ústa
     if (z > 0.09 && Math.abs(u - lip) < 0.04) {
       const mouth = bell(u, lip, 0.014);
-      dx += ax * p.mouthWidth * (p.mouthWidth > 0 ? 0.28 : 0.24) * bell(u, lip, 0.018) * fade(ax, 0.028, 0.062);
+      dx += ax * this.width * (this.width > 0 ? 0.28 : 0.24) * bell(u, lip, 0.018) * fade(ax, 0.028, 0.062);
       const fullness = p.lips * bell(u, lip, 0.0115) * fade(ax, 0.014, 0.031);
       dy += (u - lip) * fullness * 0.6;
       dz += fullness * 0.0058;
@@ -198,9 +203,10 @@ export class FaceShape {
 
     // Líce, čelist a brada
     if (u < 0.03 && z > 0) {
-      const bone = p.cheekbones * 0.0075 * bell(ax, 0.056, 0.02) * bell(below, 0.023, 0.015) * step(z, 0.04, 0.085);
+      const bone = this.boneLift * bell(ax, 0.056, 0.022) * bell(below, 0.023, this.boneWidth) * step(z, 0.04, 0.085);
       const cheek = p.cheeks * (p.cheeks > 0 ? 0.011 : 0.008) * bell(ax, 0.052, 0.02) * bell(below, 0.06, 0.022) * step(z, 0.035, 0.075);
-      dx += bone * 0.75 + cheek * 0.8;
+      const temple = this.boneLift * 0.18 * bell(ax, 0.066, 0.016) * bell(below, 0.002, 0.019) * step(z, 0.025, 0.07);
+      dx += temple + bone * 0.75 + cheek * 0.8;
       dz += bone * 0.6 + cheek * 0.45;
       dx += p.jawWidth * 0.0095 * step(ax, 0.01, 0.052) * bell(below, 0.08, 0.037) * step(z, 0.015, 0.05);
       const chin = step(below, 0.08, 0.11) * step(z, 0.06, 0.115);

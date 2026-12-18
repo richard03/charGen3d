@@ -83,11 +83,14 @@ export class Flesh {
 
   setShape(params) {
     const fat = Math.max(0, params.fat ?? 0);
+    const muscle = params.muscle ?? 0;
+    this.frequency = 1 + 0.13 * muscle - 0.09 * fat;
+    this.damping = 1 + 0.16 * muscle + 0.12 * fat;
     const female = this.body.sex === 'female';
     this.amount = {
       chest: (female ? 0.8 : 0.15) + fat * 0.5 + Math.max(0, params.chest ?? 0) * 0.3,
       belly: 0.15 + fat * 0.7 + Math.max(0, params.belly ?? 0) * 0.6,
-      glutes: (female ? 0.6 : 0.35) + fat * 0.5,
+      glutes: (female ? 0.6 : 0.35) + fat * 0.5 + 0.12 * (params.hips ?? 0),
     };
   }
 
@@ -104,10 +107,10 @@ export class Flesh {
       r.last.copy(world);
       r.lastVel.copy(vel);
       // Kmitání hmoty na pružině v soustavě kosti: zrychlení kosti působí jako setrvačná síla opačným směrem.
-      const w = 2 * Math.PI * r.hz;
+      const w = 2 * Math.PI * r.hz * this.frequency;
       for (let t = 0; t < dt; t += STEP) {
         const h = Math.min(STEP, dt - t);
-        const a = r.offset.clone().multiplyScalar(-w * w).addScaledVector(r.velocity, -2 * r.zeta * w).sub(acc);
+        const a = r.offset.clone().multiplyScalar(-w * w).addScaledVector(r.velocity, -2 * r.zeta * this.damping * w).sub(acc);
         r.velocity.addScaledVector(a, h);
         r.offset.addScaledVector(r.velocity, h);
       }

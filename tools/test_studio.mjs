@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { generate, historyOf, loadConfig, loadText, saveText } from '../src/character/studio.js';
 import { describe, difference, readDescription } from '../src/character/describe.js';
 import { detailWeight } from '../src/shape/shape.js';
+import { FaceShape, FACE_PARAMS } from '../src/face/face.js';
+import { Flesh } from '../src/shape/flesh.js';
 import { FaceMotion } from '../src/face/life.js';
 
 // Detail zůstane u očí, rtů a nosu. Záda snesou větší zjednodušení než kloub.
@@ -11,6 +13,24 @@ assert.ok(priority(0, -0.069) > 1);
 assert.ok(priority(0, -0.032) > 1);
 assert.ok(detailWeight(0, -0.3, -0.15, 0.031, 0, 1, -1) < 1);
 assert.ok(detailWeight(0.2, -0.3, 0, 0.031, 0, 0, -1, 1) > 1);
+
+const model = new FaceShape({ x: 0.031, z: 0.1 }, -0.034);
+const offset = (params, x, y) => {
+  model.set({ ...Object.fromEntries(FACE_PARAMS.map(([key]) => [key, 0])), ...params });
+  const result = [];
+  model.features(x, y, 0.12, result);
+  assert.ok(result.every(Number.isFinite));
+  return result[0];
+};
+assert.ok(offset({ eyeSpacing: 1 }, 0.027, -0.071) > offset({ eyeSpacing: -1 }, 0.027, -0.071));
+assert.ok(offset({ jawWidth: 1 }, 0.027, -0.071) > offset({ jawWidth: -1 }, 0.027, -0.071));
+assert.ok(offset({ cheekbones: 1, cheeks: 1 }, 0.056, -0.023) < offset({ cheekbones: 1 }, 0.056, -0.023));
+const tissue = Object.create(Flesh.prototype);
+tissue.body = { sex: 'male' };
+tissue.setShape({ muscle: 1 });
+const firm = tissue.frequency;
+tissue.setShape({ fat: 1, hips: 1 });
+assert.ok(tissue.frequency < firm && tissue.damping > 1 && tissue.amount.glutes > 0.9);
 
 let seed = 59;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;

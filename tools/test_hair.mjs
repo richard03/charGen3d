@@ -19,6 +19,13 @@ const field = new BodyField({
 for (const x of [0, -0.75, 0.4]) {
   bone.matrixWorld.makeTranslation(x, 0, 0);
   field.pose(mesh);
+  // Konce leží mimo trojúhelník, jeho vnitřkem ale prochází článek.
+  const start = new Vector3(x - 0.03, 0.055, 0);
+  const end = new Vector3(x + 0.055, -0.03, 0);
+  assert.equal(field.pushOut(start, 0.003), false);
+  assert.equal(field.pushOut(end, 0.003), false);
+  assert.ok(field.pushSegment(start, end, 0.003, new Vector3()));
+  assert.ok(Math.abs(end.z * 0.5 - 0.003) < 1e-6);
   const p = new Vector3(x + 0.005, 0.005, -0.012);
   assert.equal(field.pushOut(p, 0.015), true);
   assert.ok(Math.abs(p.z - 0.008) < 1e-6);

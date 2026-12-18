@@ -143,8 +143,8 @@ async function loadBody(sex, lod) {
   body.quadWire = body.wire = makeWire(body.skins[0], edges);
   body.skins[0].add(body.wire);
   body.rig = new Rig(root, body.skins[0]);
+  body.correctives = body.skins.map(prepareCorrectives);
   for (const skin of body.skins) {
-    prepareCorrectives(skin);
     prepareBlood(skin);
   }
   body.shape = new BodyShape(body.rig, body.meshes.map((m) => m.mesh));
@@ -254,6 +254,7 @@ function reshape() {
   if (!body || body.shapeUsed === shapes[body.sex]) return;
   body.shape.apply(shapes[body.sex]);
   body.flesh.setShape(body.shape.params);
+  for (const update of body.correctives) update(body.shape.params);
   body.shapeUsed = shapes[body.sex];
   body.groomUsed = null; // vlasy vyrůstají z pokožky, po změně tvaru se postaví znovu
   brain?.setRig(body.rig);

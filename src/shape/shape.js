@@ -291,7 +291,15 @@ export class BodyShape {
         // Stejný posun oka i jeho okolí, s plynulým přechodem k lebce.
         const side = clamp(x / 0.03, -1, 1);
         const mask = (1 - smoothstep(Math.abs(y - eyeY + 0.028), 0.04, 0.11)) * smoothstep(z - features.eye.z, -0.035, 0);
-        y += p.asymmetry * 0.002 * side * mask * onHead;
+        const bias = p.asymmetry * mask * onHead;
+        const u = y - eyeY - features.shift;
+        y += bias * 0.0014 * side;
+        if (m === this.skin && bias) {
+          const brow = smoothstep(u, 0.008, 0.02) * (1 - smoothstep(u, 0.025, 0.045));
+          const corner = 1 - smoothstep(Math.hypot(Math.abs(x) - 0.027, u + 0.071), 0.004, 0.022);
+          y += bias * side * (0.0011 * brow - 0.0021 * corner);
+          x += bias * 0.0018 * (1 - smoothstep(Math.hypot(x, u + 0.034), 0.005, 0.028));
+        }
         x += Math.sign(x) * move[0] * onHead;
         y += move[1] * onHead;
         z += move[2] * onHead;

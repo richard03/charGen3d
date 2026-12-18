@@ -67,6 +67,8 @@ export class Eyes {
         iris *= 1.0 + 0.55 * smoothstep(0.2, 0.9, dot(normalize(irisDir.xy - vec2(gaze)), -lightIn.xy) * 0.5 + 0.5) * smoothstep(0.35, 0.8, r) * (1.0 - smoothstep(0.85, 1.0, r));
         iris *= 1.0 - (1.0 - smoothstep(0.34 - soft, 0.34 + soft, r)) * 0.985; // zornice
         vec3 white = mix(vec3(0.66, 0.64, 0.61), vec3(0.5, 0.32, 0.29), smoothstep(0.55, 1.0, abs(eye.x)));
+        float lowerLid = -eye.y + 0.16 * eye.x * eye.x;
+        white *= 1.0 - vec3(0.11,0.19,0.17) * smoothstep(0.12,0.38, lowerLid);
         white *= 1.0 - 0.35 * exp(-max(0.0, r - 1.0) * 9.0); // tmavší limbus přechází do bělma
         white *= 1.0 + 0.06 * (fibre(atan(eye.y, eye.x), 30.0, 3.0) - 0.5) * smoothstep(1.4, 2.2, r); // jemné žilky
         diffuseColor.rgb = mix(iris, white, smoothstep(1.0 - soft, 1.0 + soft, r));

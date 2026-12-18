@@ -4,6 +4,8 @@ export class FaceMotion {
   constructor() {
     this.gaze = { value: new Vector2() };
     this.motion = { value: new Vector4(0, 0, 0, 0) };
+    this.fixation = new Vector2();
+    this.driftIn = 0;
     this.target = new Vector2();
     this.blinkIn = 2;
     this.lookIn = 0;
@@ -24,7 +26,14 @@ export class FaceMotion {
       this.lookIn = 0.45 + Math.random() * 2.5;
       this.target.set(MathUtils.randFloatSpread(0.18), MathUtils.randFloatSpread(0.09));
     }
-    this.gaze.value.lerp(this.target, 1 - Math.exp(-32 * dt));
+    // Drobné korekce při fixaci pohledu. Sledování kurzoru má přednost.
+    this.driftIn -= dt;
+    if (this.attention > 0) this.fixation.copy(this.target);
+    else if (this.driftIn <= 0 || this.fixation.distanceToSquared(this.target) > 0.0001) {
+      this.driftIn = 0.16 + Math.random() * 0.32;
+      this.fixation.set(this.target.x + MathUtils.randFloatSpread(0.012), this.target.y + MathUtils.randFloatSpread(0.007));
+    }
+    this.gaze.value.lerp(this.fixation, 1 - Math.exp(-32 * dt));
     this.blinkIn -= dt;
     const t = -this.blinkIn;
     m.x = MathUtils.smoothstep(t, 0, 0.075) * (1 - MathUtils.smoothstep(t, 0.095, 0.23));

@@ -411,10 +411,12 @@ export class Hair {
               vec3 H = normalize(L + geometryViewDir);
               float facing = smoothstep(-0.1, 0.35, dot(normal, L));
               // Posun pruhu se mění vlas od vlasu, takže lesk nesleduje hrany sítě.
+              // Na šikmém pohledu rozšiř pruh podle velikosti pixelu.
               float shift = (grain - 1.0) * 0.35;
               float t1 = dot(normalize(along + normal * (0.1 + shift)), H);
               float t2 = dot(normalize(along - normal * (0.2 - shift)), H);
-              float first = pow(max(0.0, 1.0 - t1 * t1), 45.0);
+              float blur = clamp(length(vec2(dux.x, duy.x)) * 30.0, 0.0, 1.0);
+              float first = pow(max(0.0, 1.0 - t1 * t1), mix(48.0, 19.0, blur)) * (1.0 - 0.36 * blur);
               float second = pow(max(0.0, 1.0 - t2 * t2), 12.0);
               reflectedLight.directSpecular += directionalLights[i].color * facing * grain
                 * (mix(vec3(0.01), diffuseColor.rgb * 0.04, 0.5) * first + diffuseColor.rgb * 0.1 * second);
@@ -474,6 +476,8 @@ export class Hair {
         diffuseColor.rgb *= 1.0 - vec3(0.52,0.6,0.61) * nostril - 0.29 * cornerShade * faceMask - vec3(0.18,0.35,0.32)*ear;
         // Boltce proti světlu prosvítají, prsty přidá osvětlení podle zakřivení.
         skinThin = smoothstep(0.066, 0.077, abs(vHead.x)) * patchAt(vec2(vHead.z*1000.0, eye.y), vec2(-9.0, -18.0), vec2(17.0, 26.0));
+        float ala = patchAt(faceXY, vec2(12.0,-38.0), vec2(6.0,6.0));
+        skinThin = max(skinThin, 0.46 * ala * smoothstep(0.08,0.11,vHead.z));
         float bloodAmount = vBlood + 0.4 * skinThin; // uši jsou prokrvené
         ${bloodTint}
         float skinPores = grain * 0.00002;
@@ -769,24 +773,25 @@ export class Hair {
     const random = randomizer(123);
     const scale = this.surface.scale;
     const builder = this.builder;
-    const count = 145;
+    const count = 195;
     for (let i = 0; i < count; i++) {
       const phi = ((i + random()) / count - 0.5) * 2.26;
       if (hair.fringe && Math.abs(phi) < 0.72) continue;
       const side = Math.sign(phi - (part ?? 0) * 12);
       const start = this.rowAt(phi, scalpLine(hair, phi) - random() ** 2 * 0.0045);
       const sweep = side * (0.015 + random() * 0.115);
-      const depth = 2.8 + random() * 3.5;
+      const fine = random() < 0.32;
+      const depth = fine ? 0.8 + random() * 1.8 : 2.8 + random() * 3.5;
       const height = 0.001 + random() * (0.003 + hair.messy * 0.002);
       const width = (0.00034 + random() * 0.00035) * scale;
       const u = random();
       const tone = 0.65 + 0.6 * random();
       for (let j = 0; j <= 4; j++) {
         const t = j / 4;
-        const a = phi + sweep * t * t;
+        const a = phi + sweep * t * t * (fine ? 0.58 : 1);
         const { p, n } = this.spot(a, start - depth * t);
         p.addScaledVector(n, scale * (height * Math.sin(t * Math.PI * 0.8) - 0.0003 + 0.003 * t * t));
-        const across = vec(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(width * (0.4 + t));
+        const across = vec(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(width * (fine ? 0.55 - 0.48 * t : 0.4 + t));
         const v = builder.count;
         for (const sign of [-1, 1]) {
           builder.vertex(p.clone().addScaledVector(across, sign), u + sign * 0.0008, t * 0.3,
@@ -1285,6 +1290,7 @@ export class Hair {
     const a = vec();
     const b = vec();
     const axis = vec();
+    const middle = vec();
     for (const chain of this.chains) {
       const { path, kind } = chain;
       const n = path.length;
@@ -1334,7 +1340,9 @@ export class Hair {
         for (let pass = 0; pass < 3; pass++) {
           const d = a.subVectors(pos[i], pos[i - 1]);
           if (d.length() > length * 1.02) pos[i].copy(pos[i - 1]).addScaledVector(d, length / d.length());
-          if (!this.field.pushOut(pos[i], chain.gaps[i])) break;
+          const contact = pass === 0 && length > 0.018 && i > pins &&
+            this.field.pushSegment(pos[i-1], pos[i], (chain.gaps[i-1] + chain.gaps[i]) * 0.5, middle);
+          if (!this.field.pushOut(pos[i], chain.gaps[i]) && !contact) break;
         }
         // Korekce nesmí přidat rychlost.
         prev[i].add(b.subVectors(pos[i], b));

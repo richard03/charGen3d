@@ -168,4 +168,13 @@ export class BodyField {
     point.set(point.x + nx * push, point.y + ny * push, point.z + nz * push);
     return true;
   }
+
+  // Dlouhý článek může protnout oblouk ramene i s oběma konci nad kůží.
+  // Předchozí bod už je vyřešený, proto posuň jen volný konec.
+  pushSegment(start, end, gap, middle) {
+    middle.lerpVectors(start, end, 0.5);
+    if (!this.pushOut(middle, gap, 0.004)) return false;
+    end.copy(middle).multiplyScalar(2).sub(start);
+    return true;
+  }
 }

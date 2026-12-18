@@ -22,6 +22,7 @@ export function prepareCorrectives(mesh) {
   const main = bones.map((b, i) => byName.get(b.name.replace(/_twist_\d+/, '')) ?? i);
   const n = position.count;
   const joint = new Float32Array(n * 4);
+  const limbs = [];
   const axis = new Float32Array(n * 3);
   const p = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
@@ -44,10 +45,23 @@ export function prepareCorrectives(mesh) {
     const share = (4 * wa * wb) / ((wa + wb) ** 2 || 1); // 1 uprostřed přechodu, 0 kde patří jedné kosti
     p.fromBufferAttribute(position, i);
     joint.set([order[0], order[1], share, p.distanceTo(centers[order[2]])], i * 4);
+    const name = bones[order[2]].name;
+    if (share && /^(upperarm|lowerarm|thigh|calf)_/.test(name)) {
+      limbs.push({ i, radius: joint[4*i+3], leg: /^(thigh|calf)_/.test(name) });
+    }
     axis.set(axes[order[2]].toArray(), i * 3);
   }
-  geo.setAttribute('joint', new THREE.BufferAttribute(joint, 4));
+  const attribute = new THREE.BufferAttribute(joint, 4);
+  geo.setAttribute('joint', attribute);
   geo.setAttribute('jointAxis', new THREE.BufferAttribute(axis, 3));
+  // Všechny úrovně detailu sdílejí atribut. Vždy vycházej z původního poloměru.
+  return ({ fat, muscle, hips, shoulders }) => {
+    const thickness = 1 + 0.17 * fat + 0.12 * muscle;
+    for (const { i, radius, leg } of limbs) {
+      attribute.setW(i, radius * (thickness + 0.06 * (leg ? hips : shoulders)));
+    }
+    attribute.needsUpdate = true;
+  };
 }
 
 // Vloží korekci do vertex shaderu materiálu (po skinningu, v souřadnicích sítě).

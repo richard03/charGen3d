@@ -27,6 +27,7 @@ export function generate(sex, random = Math.random) {
     color + (hair === 'holá hlava' ? ' obočí' : ' vlasy'),
     choose('modré oči', 'zelené oči', 'šedé oči', 'oříškové oči', 'tmavě hnědé oči'),
     choose('bledá kůže', 'opálená kůže', 'olivová kůže', 'snědá kůže', 'hnědá kůže', ''),
+    choose('', '', 'levá tvář výš', 'pravá tvář výš'),
   ];
   return readDescription(traits.filter(Boolean).join('. '), sex).character;
 }
