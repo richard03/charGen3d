@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { oldness, youth } from '../shape/age.js';
 
 const { clamp, lerp, smoothstep: step } = THREE.MathUtils;
 
@@ -9,7 +10,6 @@ export const FACE = [
     more: ['krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
     ['asymmetry', 'Asymetrie tváře', 'Levá – pravá'],
     ['freckles', 'Hustota pih', 'Bez pih – výrazné', 0],
-    ['wrinkles', 'Hloubka vrásek', 'Hladká – vrásčitá', 0],
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
   ] },
@@ -67,6 +67,26 @@ export const FACE_PARAMS = FACE.flatMap((part) => part.params);
 export const FACE_KEYS = FACE_PARAMS.map(([key]) => key);
 
 const bell = (v, center, width) => Math.exp(-(((v - center) / width) ** 2));
+
+// Obličej podle věku: s léty ubývá tuku v tvářích a rtech, nos a uši se prodlužují, koutky a víčka klesají.
+// Mladý obličej má naopak plnější tváře a rty. Mění se jen hodnoty pro tvarování, uložené zadání zůstává.
+function aged(p) {
+  const old = oldness(p.age);
+  const young = youth(p.age);
+  if (!old && !young) return p;
+  const add = (key, by) => clamp((p[key] ?? 0) + by, -1, 1);
+  return {
+    ...p,
+    cheeks: add('cheeks', -0.35 * old + 0.15 * young),
+    lips: add('lips', -0.45 * old + 0.12 * young),
+    noseLength: add('noseLength', 0.25 * old),
+    noseBulb: add('noseBulb', 0.15 * old),
+    earSize: add('earSize', 0.3 * old),
+    mouthCorners: add('mouthCorners', -0.25 * old),
+    eyeOpen: add('eyeOpen', -0.15 * old),
+    brow: add('brow', 0.1 * old),
+  };
+}
 const fade = (v, from, to) => 1 - step(v, from, to);
 
 // Posuny povrchu hlavy v klidové póze. Souřadnice jsou vztažené k očím: ax od osy obličeje do strany, u nad očima, z dopředu.
@@ -107,14 +127,15 @@ export class FaceShape {
     }
   }
 
-  set(params) {
-    this.p = params;
+  set(input) {
+    const params = this.p = aged(input);
+    this.old = oldness(input.age);
     // Čelist už sama posouvá koutky. Doplň jen malou část změny šířky.
     const { mouthWidth, jawWidth, eyeSpacing, cheeks, cheekbones } = params;
     this.width = clamp(mouthWidth + (0.055 * jawWidth + 0.095 * eyeSpacing) * (1 - Math.abs(mouthWidth)), -1, 1);
     this.boneWidth = 0.019 + 0.003 * cheeks;
     this.boneLift = cheekbones * 0.0065 * (1 - 0.22 * Math.max(0, cheeks));
-    this.active = FACE_KEYS.some((k) => params[k]);
+    this.active = FACE_KEYS.some((k) => params[k]) || this.old > 0;
     this.atEye = [0, 0, 0];
     if (this.active) this.features(this.eye.x, 0, this.eye.z, this.atEye);
   }
@@ -223,6 +244,13 @@ export class FaceShape {
         dy += fill * 0.15; // tuk tváře lehce nadzvedne kůži pod okem
       }
       dx += p.jawWidth * 0.0095 * step(ax, 0.01, 0.052) * bell(below, 0.08, 0.037) * step(z, 0.015, 0.05);
+      if (this.old) {
+        // Ve stáří povolí kůže podél čelisti: vedle brady se objeví lalůčky a linie čelisti změkne.
+        const jowl = this.old * bell(ax, 0.043, 0.014) * bell(below, 0.094, 0.013) * step(z, 0.015, 0.05);
+        dy -= jowl * 0.0032;
+        dx += jowl * 0.0012;
+        dz += jowl * 0.0008;
+      }
       const chin = step(below, 0.08, 0.11) * step(z, 0.06, 0.115);
       dy -= p.chinLength * 0.012 * chin * fade(ax, 0.035, 0.075);
       dz += p.chinForward * 0.01 * step(below, 0.078, 0.1) * step(z, 0.07, 0.12) * fade(ax, 0.018, 0.055);

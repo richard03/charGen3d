@@ -6,6 +6,7 @@ import { FACE, FACE_KEYS } from '../face/face.js';
 import { normalize } from '../grades.js';
 import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
+import { AGES } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { NUMBERS } from './numbers.js';
 import { applyOps, newCharacter, paintOps, readOps } from './read.js';
@@ -66,9 +67,14 @@ const SECTIONS = {
 // Interní operace drží přesné hodnoty i při odebrání jiné značky.
 const exactValue = (number, character) => ({ order: number.order, rank: 3, ops: [number.op(number.get(character))] });
 
-const detailWords = ['pihy', 'vrásky', 'jemné pihy', 'jemné vrásky', 'výrazné pihy', 'hluboké vrásky',
+const detailWords = ['pihy', 'jemné pihy', 'výrazné pihy',
   'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: 0 }));
 SECTIONS.face.words.push(...detailWords);
+// Věk se popisuje v letech; vrásky a stárnutí obličeje z něj plynou.
+// Panel nabízí jen několik věků, popis zvládne každý rok od 18 do 80.
+export const AGE_WORDS = AGES.map((years) => `${years} let`);
+export const ALL_AGE_WORDS = Array.from({ length: 63 }, (_, i) => `${18 + i} let`).filter((text) => text !== '30 let');
+SECTIONS.body.words.unshift(...ALL_AGE_WORDS.map((text) => toPhrase(text, { order: -1 }))); // věk jde v popisu první
 
 // Najde slova, která z obyčejné postavy udělají danou: pokaždé vezme to, které srovná nejvíc hodnot.
 function solve({ view, words, numbers }, character, verbal) {

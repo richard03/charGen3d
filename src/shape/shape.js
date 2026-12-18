@@ -24,6 +24,7 @@ export function detailWeight(x, y, z, eyeX, head, trunk, nz, joint = 0) {
 
 // Parametry postavy, každý v rozsahu −1 až 1, 0 = původní model.
 export const PARAMS = [
+  ['age', 'Věk', '18 – 80 let'],
   ['height', 'Výška', 'Celková velikost'],
   ['fat', 'Tloušťka', 'Hubený – tlustý'],
   ['muscle', 'Svaly', 'Slabý – svalnatý'],

@@ -11,6 +11,7 @@ import { SkinnedLines, Rig, createPosing } from './rig.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
 import { BodyShape, PARAMS } from './shape/shape.js';
+import { wrinkleDepth, yearsOf } from './shape/age.js';
 import { FACE, FACE_KEYS } from './face/face.js';
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, naturalLips } from './color/colors.js';
 import { Eyes, KEY_LIGHT } from './face/eyes.js';
@@ -347,7 +348,7 @@ function applyLook() {
   const surface = new FormData(detail).get('surface');
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
-  body.hair.detail.value.set(shapes[body.sex].freckles ?? 0, shapes[body.sex].wrinkles ?? 0);
+  body.hair.detail.value.set(shapes[body.sex].freckles ?? 0, wrinkleDepth(shapes[body.sex].age));
   body.eyes.color.value.set(colorFor(body.sex, 'eyes'));
   body.hair.setColors(colorFor(body.sex, 'skin'), colorFor(body.sex, 'lips'));
   body.hair.show(surface === 'normal' ? surfaces.normal : null);
@@ -609,12 +610,14 @@ function pickGroups(box, groups) {
     for (const row of group.rows) {
       const label = Object.assign(document.createElement('label'), { className: 'pick' });
       const select = document.createElement('select');
-      select.append(new Option(row.none, ''), ...row.options.map(({ label: text, tag }) => {
+      const options = row.options.map(({ label: text, tag }) => {
         const option = new Option(text, tag);
         const color = row.color && tagColor(tag);
         if (color) option.style.setProperty('--c', color);
         return option;
-      }));
+      });
+      options.splice(row.noneAt ?? 0, 0, new Option(row.none, '')); // výchozí volba je obvykle první, u věku mezi ostatními
+      select.append(...options);
       select.addEventListener('change', () => {
         setCharacter(pick(character(), row, select.value));
         syncDescription();
@@ -673,7 +676,7 @@ function syncShape() {
   for (const { key, input, output } of shapeRows) {
     const value = shapes[sex][key] ?? 0;
     input.value = value;
-    output.textContent = `${value > 0 ? '+' : ''}${Math.round(value * 100)}`;
+    output.textContent = key === 'age' ? `${yearsOf(value)} let` : `${value > 0 ? '+' : ''}${Math.round(value * 100)}`;
   }
   $('#shapeSize').textContent = body?.sex === sex ? `${NAMES[sex]}, ${Math.round(body.shape.metrics.height * 100)} cm` : '';
 }

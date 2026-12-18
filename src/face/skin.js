@@ -18,6 +18,79 @@ export const skinFunctions = `
     vec2 d = (xy - center) / width;
     return exp(-dot(d,d));
   }
+  // Příčný profil rýhy (0–1). Když je rýha užší než pixel, rozšíří se a změlčí, aby neblikala.
+  float skinGroove(float d, float width, float px) {
+    float w = max(width, px * 0.8);
+    return width / w * exp(-d * d / (w * w));
+  }
+  // Vzdálenost od úsečky, strana (+1 vlevo od směru a→b) a poloha podél ní 0–1.
+  vec3 skinSegment(vec2 p, vec2 a, vec2 b) {
+    vec2 ab = b - a;
+    float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+    vec2 d = p - a - ab * t;
+    return vec3(length(d), sign(ab.x * d.y - ab.y * d.x), t);
+  }
+`;
+
+// Vrásky podle věku jako výška povrchu v mm (záporná = rýha). Světlo je pak ukáže reliéfem, ne jen barvou.
+// skinDetail.y je hloubka vrásek 0–1 (od 30 do 75 let). Souřadnice: faceXY od osy obličeje, eye od středu oka.
+export const skinWrinkles = `
+  float wrinkle = 0.0;
+  float age = skinDetail.y;
+  if (age > 0.0 && vHead.z > 0.0) {
+    vec2 f = faceXY;
+    vec2 e = eye.xy;
+    // Čelo: vodorovné vlnky, ke spánkům se zvedají a slábnou. S věkem jich přibývá.
+    if (f.y > 20.0 && f.y < 64.0 && f.x < 52.0) {
+      for (int k = 0; k < 4; k++) {
+        float fk = float(k);
+        float y0 = 29.0 + 7.0 * fk + 0.0035 * f.x * f.x + 1.2 * sin(f.x * 0.11 + fk * 1.7);
+        float span = 1.0 - smoothstep(30.0 - 3.0 * fk, 47.0 - 3.0 * fk, f.x);
+        float broken = clamp(0.7 + 1.2 * skinNoise(vec2(f.x * 0.08, fk * 3.1)), 0.0, 1.0);
+        float count = smoothstep(fk * 0.22, fk * 0.22 + 0.25, age);
+        wrinkle -= 0.3 * smoothstep(0.0, 0.7, age) * count * span * broken * skinGroove(f.y - y0, 0.85, pixel);
+      }
+    }
+    // Svislé vrásky mezi obočím.
+    wrinkle -= 0.3 * smoothstep(0.3, 0.9, age) * patchAt(vec2(f.y, 0.0), vec2(15.0, 0.0), vec2(7.0, 1.0)) * skinGroove(f.x - 5.5 - 0.1 * (f.y - 15.0), 0.55, pixel);
+    // Vějířky u vnějšího koutku oka.
+    vec2 c = e - vec2(13.5, -1.0);
+    float r = length(c);
+    if (c.x > -2.0 && r < 18.0) {
+      float crow = 0.0;
+      for (int k = 0; k < 3; k++) {
+        float fk = float(k);
+        float a = -0.5 + 0.45 * fk + 0.012 * r; // paprsky se ke spánku mírně stáčejí nahoru
+        float len = (5.0 + 6.0 * age) * (0.75 + 0.35 * fract(fk * 0.618 + 0.3));
+        float reach = smoothstep(1.0, 3.5, r) * (1.0 - smoothstep(len * 0.6, len, r));
+        crow += reach * skinGroove(dot(c, vec2(-sin(a), cos(a))), 0.7, pixel) * step(0.0, dot(c, vec2(cos(a), sin(a))));
+      }
+      wrinkle -= 0.26 * smoothstep(0.0, 0.6, age) * crow;
+    }
+    // Pod okem: váček a pod ním rýha.
+    float under = (1.0 - smoothstep(-7.0, -3.0, e.y)) * (1.0 - smoothstep(9.0, 17.0, abs(e.x - 1.0)));
+    float orbit = length(eye);
+    wrinkle += under * age * (0.6 * patchAt(vec2(orbit, 0.0), vec2(17.5, 0.0), vec2(2.4, 1.0)) - 0.45 * skinGroove(orbit - 21.0, 0.8, pixel));
+    // Nosoretní rýha od křídla nosu ke koutku, na straně tváře převislá kůže.
+    vec2 corner = vec2(lipShape.y, lipShape.x) * 1000.0;
+    vec3 fold = skinSegment(f, vec2(20.0, -36.0), corner + vec2(6.0, -6.0));
+    float taper = sqrt(max(0.0, sin(3.1416 * fold.z)));
+    float depth = (0.15 + 0.55 * age) * taper;
+    wrinkle -= depth * skinGroove(fold.x, 0.9 + 0.6 * age, pixel);
+    wrinkle += depth * 0.45 * smoothstep(-0.5, 2.0, fold.x * fold.y) * patchAt(vec2(fold.x, 0.0), vec2(2.6, 0.0), vec2(2.4, 1.0));
+    // Od koutků dolů k bradě.
+    vec3 chin = skinSegment(f, corner + vec2(1.0, -3.0), corner + vec2(-1.5, -21.0));
+    wrinkle -= 0.32 * smoothstep(0.45, 0.95, age) * sin(3.1416 * chin.z) * skinGroove(chin.x, 1.3, pixel);
+    // Svislé vrásky nad horním rtem.
+    float above = f.y - corner.y;
+    if (above > 1.5 && above < 12.0 && f.x < corner.x - 2.0) {
+      float s = f.x * 0.5 + 1.6 * skinNoise(vec2(f.x * 0.25, 2.0));
+      float line = skinGroove((fract(s) - 0.5) / 0.5, 0.35, pixel);
+      wrinkle -= 0.16 * smoothstep(0.6, 1.0, age) * line * sin(3.1416 * (above - 1.5) / 10.5);
+    }
+  }
+  // Rýhy jsou trochu tmavší, protože se do nich dostane méně světla.
+  diffuseColor.rgb *= 1.0 + 0.32 * clamp(wrinkle, -0.6, 0.0);
 `;
 
 export const skinTone = `

@@ -1,6 +1,7 @@
 import { loadOutfit, outfitWords } from '../clothes/outfit.js';
 import { describe, newCharacter, readDescription } from './describe.js';
 import { groomNotes } from '../hair/styles.js';
+import { ageOf } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { FACE_PARAMS } from '../face/face.js';
 
@@ -11,8 +12,8 @@ export function generate(sex, random = Math.random) {
   if (sex === 'female') cuts.push('culík', 'cop', 'dva copy', 'drdol');
   else cuts.push('holá hlava', 'ježek', 'kouty');
   const hair = choose(...cuts);
-  const age = choose('', '', 'jemné vrásky', 'vrásky', 'hluboké vrásky');
-  const color = age && random() < 0.4 ? 'šedivé' : choose('černé', 'rezavé', 'blond', 'tmavě hnědé', 'kaštanové');
+  const age = choose('', '', '20 let', '45 let', '60 let', '75 let');
+  const color = /[67]/.test(age) && random() < 0.5 ? 'šedivé' : choose('černé', 'rezavé', 'blond', 'tmavě hnědé', 'kaštanové');
   const build = choose('štíhlá postava', 'atletická postava', 'statná postava', 'vysoká postava', 'drobná postava', 'baculatá postava');
   // Tělesný tuk už rozšiřuje tváře i čelist při tvarování sítě.
   const fuller = build === 'statná postava' || build === 'baculatá postava';
@@ -48,10 +49,15 @@ const allowed = {
 
 export function loadConfig(text) {
   const invalid = () => { throw new Error('Neplatná konfigurace postavy.'); };
-  const { sex, shape, groom, colors, outfit } = JSON.parse(text);
+  let { sex, shape, groom, colors, outfit } = JSON.parse(text);
   if (!['male', 'female'].includes(sex) || !shape || typeof shape !== 'object' || Array.isArray(shape)) invalid();
   const person = newCharacter(sex);
   person.outfit = loadOutfit(outfit, sex);
+  // Starší konfigurace měly místo věku hloubku vrásek.
+  if ('wrinkles' in shape && !('age' in shape)) {
+    const { wrinkles, ...rest } = shape;
+    shape = Number.isFinite(wrinkles) && wrinkles > 0 ? { ...rest, age: ageOf(35 + 55 * Math.min(1, wrinkles)) } : rest;
+  }
   for (const [key, value] of Object.entries(shape)) {
     if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key) || value > 1) invalid();
     person.shape[key] = value;

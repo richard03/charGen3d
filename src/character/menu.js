@@ -1,8 +1,9 @@
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { FACE } from '../face/face.js';
 import { GROOM_MENU } from '../hair/styles.js';
+import { ageOf } from '../shape/age.js';
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR } from '../color/colors.js';
-import { hasTag, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
+import { AGE_WORDS, ALL_AGE_WORDS, hasTag, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
 
 // Nabídka levého panelu: každá vlastnost je jeden výběr. Slova z jedné části nabídky se tu dělí podle toho,
 // co spolu nejde („malá“ a „vysoká“ postava), od toho, co se kombinuje („vysoká“ a „hubená“).
@@ -97,9 +98,9 @@ const strip = (word, noun) => (noun && word.endsWith(` ${noun}`) ? word.slice(0,
 export const PICK_MENU = {
   // Karta Postava i karta Barvy mají jen jednu skupinu bez nadpisu.
   shape: [{
-    title: '', rows: SHAPE_MENU.flatMap(({ title, noun }) => SHAPE_ROWS[title].map(([label, none, list]) => ({
+    title: '', rows: [{ label: 'Věk', none: '30 let', noneAt: 1, options: AGE_WORDS.map((tag) => ({ label: tag, tag })), also: ALL_AGE_WORDS }, ...SHAPE_MENU.flatMap(({ title, noun }) => SHAPE_ROWS[title].map(([label, none, list]) => ({
       label, none, options: list.map((word) => ({ label: noun ? word : strip(word, word.split(' ').at(-1)), tag: noun ? `${word} ${noun}` : word })),
-    }))),
+    })))],
   }],
   // Tvar hlavy je hned pod výrazem tváře, bez vlastního nadpisu.
   face: [...FACE.map(({ title }) => ({
@@ -109,7 +110,6 @@ export const PICK_MENU = {
   })), {
     title: 'Pleť', rows: [
       { label: 'Pihy', none: 'bez pih', options: [['jemné', 'jemné pihy'], ['pihy', 'pihy'], ['výrazné', 'výrazné pihy']].map(([label, tag]) => ({ label, tag })) },
-      { label: 'Vrásky', none: 'bez vrásek', options: [['jemné', 'jemné vrásky'], ['vrásky', 'vrásky'], ['hluboké', 'hluboké vrásky']].map(([label, tag]) => ({ label, tag })) },
     ],
   }],
   hair: GROOM_MENU.map((part) => ({
@@ -156,6 +156,9 @@ export function picked(character, row) {
   const exact = row.options.find((o) => said(o.tag));
   if (exact) return exact.tag;
   for (const o of row.options) for (const grade of GRADES) if (said(graded(o.tag, grade))) return graded(o.tag, grade);
+  // Výraz, který výběr nenabízí, ale popis ho použil („37 let“).
+  const other = row.also?.find((tag) => said(tag));
+  if (other) return other;
   const test = tagTest(character);
   return row.options.find((o) => test(o.tag))?.tag ?? '';
 }
@@ -175,6 +178,10 @@ export function pick(character, row, tag) {
   // Barva se jen přebarví: slovo „vlasy“ by holé hlavě přidalo účes.
   if (row.color === 'hair') return { ...character, groom: { ...character.groom, color: tag ? tagColor(tag) : DEFAULT_HAIR } };
   if (row.color) return { ...character, colors: { ...character.colors, [row.color]: tag ? tagColor(tag) : DEFAULT_COLORS[row.color] } };
+  if (row.also) { // věk
+    const { age, ...shape } = character.shape;
+    return { ...character, shape: tag ? { ...shape, age: ageOf(parseInt(tag, 10)) } : shape };
+  }
   let next = before ? toggleTag(character, before) : character;
   if (tag && !hasTag(next, tag)) next = toggleTag(next, tag);
   return next;

@@ -152,7 +152,7 @@ for (let i = 0; i < 1000; i++) {
   const sex = groomSex(c.groom) ?? choose(['male', 'female']);
   c = { ...c, groom: groomFor(sex, c.groom) };
   const words = describe(c);
-  assert.doesNotMatch(words, /[0-9#+−]/);
+  assert.doesNotMatch(words.replace(/\b\d+ let\b/, ''), /[0-9#+−]/); // čísla jen u věku
   const named = readDescription(`${sex === 'male' ? 'Muž' : 'Žena'}. ${words}`, sex === 'male' ? 'female' : 'male');
   assert.equal(named.sex, sex, words);
   assert.deepEqual(named.unknown, [], words);

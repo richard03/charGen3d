@@ -55,7 +55,7 @@ for (const sex of ['male', 'female']) {
     assert.ok(cheeks <= 0.65);
     if (fat >= 0.25) assert.ok(cheeks <= 0.3);
     const saved = saveText(sex, original);
-    assert.doesNotMatch(saved, /[0-9#+−]/);
+    assert.doesNotMatch(saved.replace(/\b\d+ let\b/, ''), /[0-9#+−]/); // čísla jen u věku
     const result = loadText(saved);
     assert.equal(result.sex, sex);
     assert.doesNotMatch(saved, /tvář výš/); // nepravidelnost tváře popis nezmiňuje
@@ -66,7 +66,7 @@ assert.throws(() => loadText('bez hlavičky'));
 assert.throws(() => loadText('Žena. qqqqq.'));
 const person = readDescription('Žena s pihami, 65 let, shag', 'male').character;
 assert.equal(person.shape.freckles, 0.65);
-assert.equal(person.shape.wrinkles, 0.55);
+assert.equal(person.shape.age, 0.7); // 65 let
 assert.match(describe(person), /Shag/);
 assert.equal(readDescription('Muž bez pih', 'female').character.shape.freckles ?? 0, 0);
 
@@ -106,6 +106,8 @@ for (const [value, words] of [[14, 'Ježek.'], [60, 'Polodlouhé vlasy.'], [80, 
   const { character } = loadText('Muž. Délka vlasů ' + value);
   assert.equal(describe(character), words);
 }
-assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 'male').character), 'Pihy, hluboké vrásky.');
+assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 'male').character), '75 let. Pihy.');
+assert.equal(describe(readDescription('Muž, 37 let', 'female').character), '37 let.');
+assert.equal(loadConfig(JSON.stringify({ ...JSON.parse(json), shape: { wrinkles: 1 } })).character.shape.age, 1); // starý formát: plné vrásky = 90 let
 assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
 console.log('Popis, historie a mimika v pořádku');

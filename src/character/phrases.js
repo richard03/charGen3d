@@ -45,9 +45,10 @@ export const MEANINGS = [
   // kdo to je: věk a pohlaví
   ['miminko|batole|nemluvne|kojenec', 'nejmenší postava, velká hlava, dětský obličej, krátké nohy, baculatá postava'],
   ['dite|ditete|ditko|decko|chlapec(?:ek)?|chlapc\\w*|kluk(?!u)\\w*|klucin\\w*|hol(?:cick\\w*|ci(?:na|ny|ne|nu))|devcatk\\w*|skolak\\w*|skolack\\w*|haranta?|capart\\w*', 'velmi malá postava, dětský obličej'],
-  ['star(?:ec|ce|cem|ik\\w*|en(?:a|ka|ky|ku|kou)|ousek)|ded(?:a|ek|ka|kem|ecek|ula)|babk?(?:a|y|u|ou)|babi(?:cka|cku|cky|ckou|zna|znu)?|kmet\\w*|duchodc\\w*|duchodkyn\\w*|senior\\w*|prestarl\\w*|vetch\\w*', 'bílé vlasy, trochu propadlé tváře, trochu svěšený nos, trochu velké uši'],
-  ['(?:nej)?star(?:y|a|e|eho|ou|ym|si|siho|sim|ejsi)|postarsi\\w*|letit\\w*|v letech|zestarl\\w*', 'šedivé vlasy, trochu propadlé tváře, trochu velké uši'],
-  ['(?:nej)?mlad(?:y|a|e|eho|ou|ym|si|siho|icky|icka|istv\\w*)|mladik\\w*|mlad(?:enec|ence|enka|enku|ice)|divk\\w*|divc(?:e|ina|inu)|divenk\\w*|hol(?:ka|ku|ky|kou)|slecn\\w*|jinoch\\w*|teenager\\w*|puberta\\w*|student\\w*|panna|dospivajic\\w*', 'trochu dětský obličej'],
+  ['star(?:ec|ce|cem|ik\\w*|en(?:a|ka|ky|ku|kou)|ousek)|ded(?:a|ek|ka|kem|ecek|ula)|babk?(?:a|y|u|ou)|babi(?:cka|cku|cky|ckou|zna|znu)?|kmet\\w*|duchodc\\w*|duchodkyn\\w*|senior\\w*|prestarl\\w*|vetch\\w*', '75 let, bílé vlasy'],
+  ['stredn\\w* vek\\w*|stredn\\w* let', '45 let'], ['star(?:si|siho|sim|ejsi)|postarsi\\w*', '60 let'],
+  ['(?:nej)?star(?:y|a|e|eho|ou|ym)|letit\\w*|v letech|zestarl\\w*', '75 let, šedivé vlasy'],
+  ['(?:nej)?mlad(?:y|a|e|eho|ou|ym|si|siho|icky|icka|istv\\w*)|mladik\\w*|mlad(?:enec|ence|enka|enku|ice)|divk\\w*|divc(?:e|ina|inu)|divenk\\w*|hol(?:ka|ku|ky|kou)|slecn\\w*|jinoch\\w*|teenager\\w*|puberta\\w*|student\\w*|panna|dospivajic\\w*', '20 let'],
   ['zensk(?:a|e|ou|y)|zenstejsi|zzenstil\\w*|krivk\\w*|s krivkami|smysln(?:a|e|ou)(?! rt)|svudn\\w*|sexy', 'široké boky, ploché břicho, trochu mohutný hrudník, trochu jemný obličej'],
   ['muzn(?:y|a|e|ou|eho)|muzsk(?:y|a|e|ou|eho)|chlapsk(?:y|a|e|ou|eho)', 'trochu široká ramena, široká čelist, trochu výrazná brada'],
   // kdo to je: pohádka a fantasy

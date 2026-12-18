@@ -1,4 +1,4 @@
-import { skinFunctions, skinTone, lidShade, bloodTint } from '../face/skin.js';
+import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { correctiveShader } from '../shape/correct.js';
 import { animateSkin } from '../face/life.js';
@@ -463,10 +463,8 @@ export class Hair {
           float mask = exp(-abs(eye.y + 17.0) * 0.085) * (1.0 - smoothstep(40.0, 62.0, abs(uv.x)));
           float freckles = (1.0 - smoothstep(0.06, 0.22, length(spot))) * step(seed, skinDetail.x);
           diffuseColor.rgb *= 1.0 - vec3(0.32, 0.48, 0.55) * mask * freckles;
-          float forehead = (1.0 - smoothstep(5.0, 18.0, abs(eye.y - 36.0))) * (1.0 - smoothstep(24.0, 48.0, abs(uv.x)));
-          float crease = pow(max(0.0, cos(eye.y * 1.15 + 0.003 * uv.x * uv.x + sin(uv.x * 0.2) * 0.3)), 8.0);
-          diffuseColor.rgb *= 1.0 - skinDetail.y * (0.25 * forehead * crease + 0.16 * exp(-abs(lid - 18.0) * 0.7) * step(eye.y, -4.0));
         }
+        ${skinWrinkles}
         eye.y += lidTravel * 1000.0;
         ${lidShade}
         // Přirozené zastínění nosních dírek, koutků a vnitřku boltce.
@@ -480,7 +478,7 @@ export class Hair {
         skinThin = max(skinThin, 0.46 * ala * smoothstep(0.08,0.11,vHead.z));
         float bloodAmount = vBlood + 0.4 * skinThin; // uši jsou prokrvené
         ${bloodTint}
-        float skinPores = grain * 0.00002;
+        float skinPores = grain * 0.00002 + wrinkle * 0.001;
         // Rty: obrys se srdíčkem nahoře a obloukem dole, koutky klesají.
         float lipMask = 0.0;
         if (vHead.z > 0.0) {

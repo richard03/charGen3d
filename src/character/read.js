@@ -9,6 +9,7 @@ import { graded, gradeOf, normalize, wordGrade, wordTable } from '../grades.js';
 import { emptyGroom } from '../hair/styles.js';
 import { BARE_GROOM, GROOM_NOUNS, NO_GROOM, STYLE_WORDS, groomWord, paintGroom, takeStyles } from '../hair/words.js';
 import { BODY_KEYS, SHAPE_TOPICS } from '../shape/adjectives.js';
+import { ageOf } from '../shape/age.js';
 import { takeNumbers } from './numbers.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';
 
@@ -113,10 +114,11 @@ function takeUnits(input, sex, put) {
     const fat = round((kg / (tall / 100) ** 2 - 22.5) / 14);
     return put([{ rank: 0.5, set: { fat, belly: round(fat * (fat > 0 ? 0.6 : 0.3)) } }]);
   };
+  // Věk určuje vrásky a stárnutí obličeje. Dětem se navíc změní proporce celé postavy.
   const age = (years) => {
-    const word = years < 4 ? 'batole' : years < 14 ? 'dite' : years < 23 ? 'mlady' : years >= 75 ? 'starec' : years >= 55 ? 'stary' : null;
+    const word = years < 4 ? 'batole' : years < 14 ? 'dite' : null;
     const ops = word ? meaningOps(meaningOf(word), 1) : [];
-    if (years > 35) ops.push({ rank: 0.5, set: { wrinkles: round((years - 35) / 55) } });
+    ops.push({ rank: 0.5, set: { age: ageOf(years) } });
     return put(ops);
   };
   return input
@@ -169,8 +171,9 @@ function tokenize(text, sex, report) {
   let plain = normalize(text).replace(/@/g, ' ').replace(/−/g, '-').replace(/[„“”"'()*_]/g, ' ').replace(/[ \t]+/g, ' ');
   plain = takeNumbers(plain, (op) => exact([op]));
   plain = plain.replace(/\b(?:(bez|jemn(?:e|ymi)|vyrazn(?:e|ymi)|hlubok(?:e|ymi)) )?(pih(?:y|a|u|ami|ou|ama|ovat\w*)?|vrask\w*)\b/g, (_, grade, word) => {
-    const value = grade === 'bez' ? 0 : !grade ? 0.65 : grade.startsWith('jemn') ? 0.3 : 1;
-    return exact([{ rank: 1, set: { [word.startsWith('pih') ? 'freckles' : 'wrinkles']: value } }]);
+    if (word.startsWith('pih')) return exact([{ rank: 1, set: { freckles: grade === 'bez' ? 0 : !grade ? 0.65 : grade.startsWith('jemn') ? 0.3 : 1 } }]);
+    // Vrásky patří k věku: jemné ve 45, obyčejné v 60, hluboké v 75 letech.
+    return exact([{ rank: 1, set: { age: grade === 'bez' ? 0 : ageOf(!grade ? 60 : grade.startsWith('jemn') ? 45 : 75) } }]);
   });
   plain = plain.replace(/\b(leva|prava) tvar vys\b/g, (_, side) =>
     exact([{ rank: 1, set: { asymmetry: side === 'leva' ? 0.6 : -0.6 } }]));
