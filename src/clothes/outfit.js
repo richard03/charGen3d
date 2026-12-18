@@ -4,6 +4,7 @@ import { normalize } from '../grades.js';
 // Pořadí je pořadí vrstev zevnitř ven a pořadí v popisu.
 // form: tvar barvy v popisu (plural „bílé kalhoty“, fem „bílá košile“, masc „bílý ovin“).
 // nouns: jak druh pozná čtení textu (bez diakritiky).
+// off: dočasně vypnutý kus – střih zůstává, ale nenabízí se, nečte se z textu a nenačítá se.
 // options: { klíč: { label, default, values: { hodnota: [slova v popisu, poznávací výraz, před|za podstatným jménem, popisek výběru?] } } }
 const LENGTH_LEG = {
   above: ['nad kolena', 'nad kolen\\w*', 'after'],
@@ -41,7 +42,7 @@ export const GARMENTS = {
       length: { label: 'Délka', default: 'hip', values: {
         crop: ['nad pupek', 'nad pupek|crop ?top\\w*|odhalujici bricho', 'after', 'crop top'], waist: ['krátká', 'kratk\\w*', 'before'], hip: ['přes boky', 'pres bok\\w*', 'after'] } },
     } },
-  skirt: { label: 'Sukně', name: 'sukně', form: 'fem', material: 'wool', color: '#47688a',
+  skirt: { label: 'Sukně', name: 'sukně', form: 'fem', off: true, material: 'wool', color: '#47688a',
     nouns: ['sukn(?:e|i|emi|ich)', 'suknic(?:e|i)'], options: {
       width: { label: 'Šířka', default: 'normal', values: {
         narrow: ['úzká', 'uzk\\w*', 'before'], normal: ['rovná', 'rovn\\w*', 'before'], wide: ['široká', 'sirok\\w*|nabran\\w*|zvonov\\w*', 'before'] } },
@@ -49,7 +50,7 @@ export const GARMENTS = {
         mini: ['velmi krátká', 'velmi kratk\\w*', 'before'], ...LENGTH_LEG,
         floor: ['až na zem', 'az na zem|ke? zemi', 'after'] } },
     } },
-  tunic: { label: 'Tunika', name: 'tunika', form: 'fem', material: 'wool', color: '#8d3932',
+  tunic: { label: 'Tunika', name: 'tunika', form: 'fem', off: true, material: 'wool', color: '#8d3932',
     nouns: ['tunik(?:a|u|y|ou|ach)', 'tunice'], options: {
       sleeves: { label: 'Rukávy', default: 'long', values: SLEEVES },
       length: { label: 'Délka', default: 'thigh', values: {
@@ -68,6 +69,8 @@ export const GARMENTS = {
         calf: ['polovysoké', 'polovysok\\w*', 'before'], knee: ['vysoké', 'vysok\\w*|holink\\w*|cizm\\w*', 'before'] } },
     } },
 };
+// Kusy, které se dají obléct.
+export const WEARABLE = Object.keys(GARMENTS).filter((item) => !GARMENTS[item].off);
 export const garments = Object.fromEntries(Object.entries(GARMENTS).map(([item, g]) => [item, g.label]));
 
 // Odstíny látek a kůže: [barva, množné číslo, rod mužský]. Ženský tvar se odvodí.
@@ -99,6 +102,7 @@ export function loadOutfit(value, sex) {
   const OLD = { mitts: { item: 'gloves', fingers: 'none' }, boots: { item: 'shoes', height: 'knee' } };
   value.forEach((g, i) => {
     if (g && Object.hasOwn(OLD, g.item)) g = { ...g, ...OLD[g.item] };
+    if (g && Object.hasOwn(GARMENTS, g.item) && GARMENTS[g.item].off) return; // vypnutý kus se ze starého souboru vynechá
     const spec = g && typeof g.item === 'string' && Object.hasOwn(GARMENTS, g.item) ? GARMENTS[g.item] : null;
     const bad = !spec || items.has(g.item) || typeof g.material !== 'string' || !Object.hasOwn(fabrics, g.material) || typeof g.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(g.color)
       || Object.entries(g).some(([k, v]) => !['item', 'color', 'material'].includes(k) && (typeof v !== 'string' || !Object.hasOwn(spec.options[k]?.values ?? {}, v)));
@@ -118,7 +122,7 @@ for (const [hex, , masc] of linen) {
 }
 const COLOR = [...colors.keys()].sort((a, b) => b.length - a.length).join('|');
 const MATERIAL = 'lnen\\w*|vlnen\\w*|kozen\\w*|soukenn\\w*';
-const optionWords = (where) => Object.values(GARMENTS).flatMap((g) => Object.values(g.options).flatMap((o) =>
+const optionWords = (where) => Object.values(GARMENTS).filter((g) => !g.off).flatMap((g) => Object.values(g.options).flatMap((o) =>
   Object.values(o.values).filter(([, , place]) => place === where).map(([, re]) => re)));
 const BEFORE = [...new Set([COLOR, MATERIAL, 'polodlouh\\w*', ...optionWords('before')])].join('|');
 const AFTER = [...new Set(optionWords('after'))].join('|');
@@ -128,7 +132,7 @@ const aliases = {
   tunic: { kratk: 'hip', dlouh: 'ankle' },
   shirt: { dlouh: 'hip' },
 };
-const NOUNS = Object.entries(GARMENTS).flatMap(([item, g]) => g.nouns.map((re) => [item, re]));
+const NOUNS = Object.entries(GARMENTS).filter(([, g]) => !g.off).flatMap(([item, g]) => g.nouns.map((re) => [item, re]));
 const pattern = new RegExp(`(^|[^a-z])(?:(bez) +)?(?:ve? +)?((?:(?:${BEFORE}) +)*)(${[...NOUNS.map(([, re]) => re), 'spodni(?:m|ho)? pradl[oaeu]', 'obleceni', 'nahy', 'naha'].join('|')})((?: +(?:${AFTER}))*)(?![a-z])`, 'g');
 const itemOf = (noun) => NOUNS.find(([, re]) => new RegExp(`^(?:${re})$`).test(noun))?.[0];
 
@@ -237,4 +241,25 @@ export function outfitWords(outfit, sex) {
   } else words.push(...under.map(garmentWords));
   words.push(...over.map(garmentWords));
   return words.join(' ');
+}
+
+// --- náhodné oblečení ---
+// Ucelený oděv: spodní prádlo, kalhoty nebo punčochy, košile, většinou boty.
+// Látky mají střídmé odstíny, kůže hnědé nebo černé.
+export function randomOutfit(sex, random = Math.random) {
+  const choose = (list) => list[Math.floor(random() * list.length)];
+  const chance = (p) => random() < p;
+  const any = (item) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) => [key, choose(Object.keys(o.values))]));
+  const cloth = () => choose(linen)[0];
+  const hide = () => choose(['#3b2a20', '#3b2a20', '#78533e', '#292728']);
+  const outfit = underwear(sex);
+  const add = (item, options = {}, color = cloth()) => outfit.push(piece(item, color, { ...any(item), ...options }));
+
+  add(choose(['trousers', 'trousers', 'hose']));
+  add('shirt', {}, chance(0.5) ? '#faf9f3' : cloth());
+  if (chance(0.85)) add('shoes', { material: 'leather' }, hide());
+  if (chance(0.2)) add('gloves', { material: 'leather' }, hide());
+  // Materiál látek: výchozí, jen občas jiný (lněné kalhoty, vlněná košile).
+  for (const g of outfit) if (g.material !== 'leather' && !GARMENTS[g.item].under && chance(0.2)) g.material = g.material === 'linen' ? 'wool' : 'linen';
+  return ordered(new Map(outfit.map((g) => [g.item, g])));
 }

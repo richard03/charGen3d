@@ -1,5 +1,5 @@
 import { Wardrobe } from './clothes/linen.js';
-import { GARMENTS, fabrics, colorWord, linen, piece, underwear } from './clothes/outfit.js';
+import { GARMENTS, WEARABLE, fabrics, colorWord, linen, piece, randomOutfit, underwear } from './clothes/outfit.js';
 import { download, generate, historyOf, loadConfig, loadText, saveConfig, saveText } from './character/studio.js';
 import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
@@ -16,6 +16,7 @@ import { FACE, FACE_KEYS } from './face/face.js';
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, naturalLips } from './color/colors.js';
 import { Eyes, KEY_LIGHT } from './face/eyes.js';
 import { correctiveShader, prepareCorrectives } from './shape/correct.js';
+import { tuckShader } from './clothes/tuck.js';
 import { Flesh } from './shape/flesh.js';
 import { prepareBlood } from './face/skin.js';
 import { HIDDEN, difference, readDescription, tagColor, tagSex } from './character/describe.js';
@@ -112,7 +113,13 @@ const surfaces = {
   uv: new THREE.MeshStandardMaterial({ map: checkerTexture(), roughness: 0.8, ...offset }),
 };
 // Korekce kloubů platí pro všechny povrchy, jinak by se tvar při přepnutí povrchu změnil.
-for (const key of ['normal', 'uv']) surfaces[key].onBeforeCompile = (shader) => { shader.vertexShader = correctiveShader(shader.vertexShader); };
+for (const key of ['normal', 'uv']) surfaces[key].onBeforeCompile = (shader) => {
+  shader.vertexShader = correctiveShader(shader.vertexShader);
+  tuckShader(shader); // kůže v látce
+};
+// Stín kůže: kůže schovaná v látce stín nevrhá, jinak by ho vrhala na látku a kůži těsně nad sebou.
+const skinDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+skinDepth.onBeforeCompile = tuckShader;
 const wireMaterial = new THREE.LineBasicMaterial({ color: '#14181b', transparent: true, opacity: 0.7 });
 
 const gltf = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${BASE}draco/`));
@@ -143,7 +150,10 @@ async function loadBody(sex, lod) {
     o.frustumCulled = false; // obálka platí jen pro klidovou pózu
     body.meshes.push({ mesh: o, full: o.geometry });
     // Názvy meshů se mezi postavami liší, oči spolehlivě poznáme podle velikosti.
-    if (o.geometry.index.count / 3 !== EYE_TRIS) body.skins.push(o);
+    if (o.geometry.index.count / 3 !== EYE_TRIS) {
+      body.skins.push(o);
+      o.customDepthMaterial = skinDepth;
+    }
   });
   body.quadWire = body.wire = makeWire(body.skins[0], edges);
   body.skins[0].add(body.wire);
@@ -806,7 +816,8 @@ const wearChange = (item, update, together = false) => {
   syncPanels();
   queueShape();
 };
-for (const [item, spec] of Object.entries(GARMENTS)) {
+for (const item of WEARABLE) {
+  const spec = GARMENTS[item];
   // Druh oblečení: nadpis se zaškrtávátkem „nosí“, pod ním vlastnosti (barva, délka, šířka…).
   const group = document.createElement('fieldset');
   group.className = 'pickset garmentset';
@@ -1043,6 +1054,14 @@ $('#generateHair').onclick = () => randomPart((fresh) => ({ ...current(), groom:
 $('#generateColor').onclick = () => randomPart((fresh) => ({
   ...current(), colors: fresh.colors, groom: { ...grooms[sex], color: fresh.groom.color },
 }));
+$('#generateClothes').onclick = () => {
+  arrived = null;
+  outfits[sex] = randomOutfit(sex);
+  syncPanels();
+  queueShape();
+  commit();
+  report('');
+};
 $('#loadPerson').onclick = () => $('#personFile').click();
 $('#personFile').onchange = async (e) => {
   const file = e.target.files[0];

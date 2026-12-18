@@ -8,6 +8,8 @@ const base = (name) => name.replace(/_twist_\d+/, '').replace(/_[lr]$/, '');
 const ARM = /^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)/;
 const LEG = /^(thigh|calf|foot|ball)$/;
 const TRUNK = 0, LIMB_ARM = 1, LIMB_LEG = 2, HEAD = 3;
+// Část těla vrcholu kůže: 'trunk', 'arm', 'leg' nebo 'head' podle převažující váhy.
+export const bodyPart = (share, i) => (share[4 * i + LIMB_ARM] > 0.5 ? 'arm' : share[4 * i + LIMB_LEG] > 0.5 ? 'leg' : share[4 * i + HEAD] > 0.5 ? 'head' : 'trunk');
 const groupOf = (name) => (ARM.test(base(name)) ? LIMB_ARM : LEG.test(base(name)) ? LIMB_LEG : base(name) === 'head' ? HEAD : TRUNK);
 
 // Výšky a délky, ke kterým se vztahují střihy: pas, boky, rozkrok, koleno, kotník, délka paže.
@@ -175,7 +177,7 @@ function finish(data, triangles) {
 export function cutShell(shape, field, gaps, smooth, index, binding, last = false, drapes = [], thickness = 0.0015, shoe = false) {
   const { mesh, position0, position, normal } = shape.skin;
   const { share, arm, L } = cuttingMap(shape);
-  const owner = [], part = [];
+  const owner = [], part = [], under = []; // under: část těla kůže pod látkou (konec hrany uvnitř střihu)
   const attrs = mesh.geometry.attributes;
   const data = Object.fromEntries(Object.keys(SIZES).map((k) => [k, []]));
   const triangles = [], cache = new Map(), lining = new Map(), normals = [];
@@ -202,7 +204,8 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
     normals.push(n);
     owner.push(t === 0 ? a : t === 1 ? b : -1);
     const near = t < 0.5 ? a : b;
-    part.push(share[4 * near + LIMB_ARM] > 0.5 ? 'arm' : share[4 * near + LIMB_LEG] > 0.5 ? 'leg' : share[4 * near + HEAD] > 0.5 ? 'head' : 'trunk');
+    part.push(bodyPart(share, near));
+    under.push(bodyPart(share, field[a] >= field[b] ? a : b));
     data.restPosition.push(...rest.toArray());
     data.position.push(...p.toArray());
     data.uv.push(rest.x + rest.z * 0.6, edge);
@@ -283,13 +286,16 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
       values.push(...values.slice(v * size, (v + 1) * size));
       values.push(...(name === 'position' ? p.toArray() : values.slice(v * size, (v + 1) * size)));
     }
+    under.push(under[v], under[v]);
   }
   const outerCount = triangles.length;
   for (let i = 0; i < outerCount; i += 3) for (let j = 0; j < 3; j++) {
     const a = triangles[i + j], b = triangles[i + (j + 1) % 3];
     if (inner.has(a) && inner.has(b)) triangles.push(rim.get(b), rim.get(a), inner.get(a), rim.get(b), inner.get(a), inner.get(b));
   }
-  return { geometry: finish(data, triangles), offset };
+  const geometry = finish(data, triangles);
+  geometry.userData.part = under;
+  return { geometry, offset };
 }
 
 // Splývání předku trupu: výšková mapa (sloupec x, výška y) → jak daleko vpředu látka je. Pod startem látka

@@ -2,7 +2,8 @@ import { Box3, Vector3, Ray } from 'three';
 
 // Hrany první sítě proti trojúhelníkům druhé po aplikaci kostry.
 // Mřížka po 5 cm omezuje počet testů. Dotek samotného koncového bodu se nepočítá.
-export function crossings(a, b) {
+// onHit(i, j, t) dostane vrcholy protnuté hrany a polohu průsečíku na ní (0 u i, 1 u j).
+export function crossings(a, b, onHit = null) {
   const vertices = m => Array.from({ length: m.geometry.attributes.position.count },
     (_, i) => m.getVertexPosition(i, new Vector3()).applyMatrix4(m.matrixWorld));
   const u = vertices(a), v = vertices(b);
@@ -40,7 +41,10 @@ export function crossings(a, b) {
         if (d > 1e-6 && d < len - 1e-6) { hit = true; break; }
       }
     });
-    if (hit) n++;
+    if (hit) {
+      n++;
+      onHit?.(ia, ib, start.distanceTo(pos) / len);
+    }
   }
   return n;
 }

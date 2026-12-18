@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { correctiveShader } from '../shape/correct.js';
 import { Cloth } from './cloth.js';
 import { garments } from './outfit.js';
+import { clearTuck, computeTuck } from './tuck.js';
 import { SHELLS, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
 import { breathe } from '../face/life.js';
 
@@ -303,6 +304,7 @@ export class Wardrobe {
     const skin = this.body.shape.skin.mesh;
     skin.geometry.dispose();
     skin.geometry = this.source;
+    clearTuck(this.source);
     this.source = null;
   }
 
@@ -399,13 +401,14 @@ export class Wardrobe {
     if (changed) this.unmask();
     if (this.source || !this.parts.size) return;
     this.source = skin.geometry;
-    const geo = new THREE.BufferGeometry();
-    for (const [key, attr] of Object.entries(this.source.attributes)) geo.setAttribute(key,attr);
-    const visible = [], idx = index.array;
     const masks = Array.from(this.parts.values(), m => m.pattern.covered);
+    const visible = [], idx = index.array;
     for (let i = 0; i < idx.length; i += 3) {
       if (!masks.some(has => has(idx[i]) && has(idx[i+1]) && has(idx[i+2]))) visible.push(idx[i],idx[i+1],idx[i+2]);
     }
+    this.tuck(visible);
+    const geo = new THREE.BufferGeometry();
+    for (const [key, attr] of Object.entries(this.source.attributes)) geo.setAttribute(key,attr);
     geo.setIndex(visible);
     skin.geometry = geo;
     if (coarse) this.reduce(geo,original.count / index.count);
@@ -456,6 +459,14 @@ export class Wardrobe {
     return { geometry: cutLinen(shape, pattern, index, covers), pattern, height: pattern.high - pattern.low, thickness };
   }
 
+  // Kůže, která leží v látce (paže na boku košile), se kreslí, jen když se od látky odtáhne.
+  // Měří se proti tomu, co se opravdu kreslí, takže znovu po každém zjednodušení látky i kůže:
+  // zjednodušená látka vede mezi vrcholy po tětivách a kůže těsně pod podrobnou látkou by z ní vykukovala.
+  tuck(visible) {
+    if (!this.source) return;
+    computeTuck(this.body.shape, this.source, [...this.parts].filter(([key]) => SHELLS[key]).map(([, mesh]) => mesh), visible);
+  }
+
   // Hrany odkryté maskováním a okraje střihu musí při zjednodušování zůstat na místě.
   async reduce(visible, ratio, garment = null) {
     const { index, attributes } = visible;
@@ -472,6 +483,7 @@ export class Wardrobe {
       if (garment ? !garment.parent || garment.geometry !== visible : this.body.shape.skin.mesh.geometry !== visible) return;
       visible.dispose();
       visible.setIndex(new THREE.BufferAttribute(reduced,1));
+      this.tuck(this.body.shape.skin.mesh.geometry.index.array);
       this.onCount();
     } catch (error) {
       console.warn('Síť zůstává v plném detailu.', error);

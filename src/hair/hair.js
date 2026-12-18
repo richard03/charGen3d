@@ -1,6 +1,7 @@
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { correctiveShader } from '../shape/correct.js';
+import { tuckShader } from '../clothes/tuck.js';
 import { animateSkin } from '../face/life.js';
 import * as THREE from 'three';
 import { separate } from './separate.js';
@@ -460,6 +461,7 @@ export class Hair {
       shader.vertexShader = `attribute vec3 restPosition;\nattribute float blood;\nuniform vec4 motion, eyeAt, lipShape; uniform vec3 headCenter;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${shader.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
+      tuckShader(shader);
       shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
