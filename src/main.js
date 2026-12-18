@@ -23,6 +23,7 @@ import { PICK_MENU, PICK_TAGS, pick, pickLabel, picked } from './character/menu.
 import { GROOM_ROWS } from './character/numbers.js';
 import { Hair } from './hair/hair.js';
 import { GROOM_MENU, carryGroom, emptyGroom, groomFor } from './hair/styles.js';
+import { Toon } from './toon.js';
 
 const BASE = import.meta.env.BASE_URL;
 // Trojúhelníky celé postavy včetně očí v úrovních exportovaných z Blenderu.
@@ -30,7 +31,7 @@ const BASE = import.meta.env.BASE_URL;
 const LOD_TRIS = [23_336, 86_856];
 const PRESETS = [5000, 7000, 15_000, 30_000]; // Základ, 1, 2, Plný
 const MIN_TRIS = 500;
-const DEFAULT_TRIS = 15_000;
+const DEFAULT_TRIS = PRESETS[1];
 const MAX_TRIS = PRESETS[3];
 const EYE_TRIS = 1088;
 const MIDDLE = 0.86;
@@ -46,6 +47,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
+const toon = new Toon(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#3a3f44');
@@ -576,6 +578,14 @@ $('#light').addEventListener('input', setLight);
 for (const input of document.querySelectorAll('input[name=tone]')) {
   input.addEventListener('change', () => { renderer.toneMapping = THREE[`${input.value}ToneMapping`]; });
 }
+function syncRenderStyle() {
+  toon.enabled = $('input[name=look]:checked').value === 'toon';
+  grid.visible = !toon.enabled;
+}
+for (const input of document.querySelectorAll('input[name=look]')) {
+  input.addEventListener('change', syncRenderStyle);
+}
+syncRenderStyle();
 $('#spin').addEventListener('change', (e) => { controls.autoRotate = e.target.checked; });
 addEventListener('resize', resize);
 
@@ -1110,5 +1120,5 @@ renderer.setAnimationLoop((now) => {
   controls.update();
   aimZoom();
   posing.update();
-  renderer.render(scene, camera);
+  toon.render(scene, camera);
 });

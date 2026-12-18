@@ -5,12 +5,23 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const cartoon = process.argv.includes('--toon');
 const clothes = process.argv.includes('--clothes');
-const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (clothes ? 'dist/clothes' : 'dist/faces');
+const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : 'dist/faces');
 mkdirSync(output, { recursive: true });
 // Přístup ke scéně je součástí pouze tohoto testovacího serveru.
 const comparison = `
 renderer.setAnimationLoop(null);
+if (!toon.enabled || grid.visible || !$('input[name=look][value=toon]').checked ||
+    tris !== 7000 || $('#tris').valueAsNumber !== tris || $('[data-lod="1"]').getAttribute('aria-pressed') !== 'true') {
+  throw Error('Výchozí styl nebo počet trojúhelníků');
+}
+$('input[name=look][value=real]').click();
+if (toon.enabled || !grid.visible) throw Error('Přepnutí realistického stylu');
+if (${cartoon}) {
+  document.querySelector('input[name=look][value=toon]').click();
+  if (!toon.enabled || grid.visible) throw Error('Přepnutí kresleného stylu');
+}
 window.checkSliders = async () => {
   await refresh();
   const next = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -78,7 +89,7 @@ window.compareClothes = async (who, mode) => {
     for (const [row,angle] of [0,Math.PI/2,Math.PI,-Math.PI/2].entries()) {
       camera.position.set(Math.sin(angle)*4.12,0,Math.cos(angle)*4.12).add(target);
       camera.lookAt(target);
-      renderer.render(scene,camera);
+      toon.render(scene,camera);
       ctx.drawImage(canvas,i*w,row*h,w,h);
     }
   }
@@ -86,8 +97,8 @@ window.compareClothes = async (who, mode) => {
 };
 window.compareFaces = async (who, mode) => {
   sex = who;
-  tris = MAX_TRIS;
-  const labels = mode === 'character' ? ['výrazně femininní obličej', 'neutrální obličej', 'výrazně maskulinní obličej']
+  tris = mode === 'toon' ? DEFAULT_TRIS : MAX_TRIS;
+  const labels = mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'neutrální obličej', 'výrazně maskulinní obličej']
     : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let'];
   const w = 290, h = 352;
   const sheet = document.createElement('canvas');
@@ -103,7 +114,7 @@ window.compareFaces = async (who, mode) => {
   camera.aspect = w/h;
   camera.updateProjectionMatrix();
   for (const [i,label] of labels.entries()) {
-    const cut = mode === 'hair' ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
+    const cut = mode === 'hair' || mode === 'toon' ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
     setCharacter(readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + label + '. ' + cut, who).character);
     await refresh();
     if (body?.sex !== who) throw Error(statusEl.textContent);
@@ -118,7 +129,7 @@ window.compareFaces = async (who, mode) => {
     for (const [row,angle] of [0,0.78,Math.PI/2].entries()) {
       camera.position.set(Math.sin(angle)*0.68,0,Math.cos(angle)*0.68).add(target);
       camera.lookAt(target);
-      renderer.render(scene,camera);
+      toon.render(scene,camera);
       ctx.drawImage(canvas,i*w,32+row*h,w,h);
     }
     for (const mesh of body.skins) mesh.material = material;
@@ -181,8 +192,9 @@ try {
   };
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
   await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
-  for (const sex of ['female', 'male']) for (const mode of clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay']) {
-    const png = await evaluate(`${clothes ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
+  const modes = cartoon ? ['toon', 'low'] : clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay'];
+  for (const sex of ['female', 'male']) for (const mode of modes) {
+    const png = await evaluate(`${['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');
     writeFileSync(path, Buffer.from(png.split(',')[1], 'base64'));
     console.log(path);

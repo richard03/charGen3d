@@ -26,6 +26,10 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 - **Uložit JSON** v panelu Model zachová přesné hodnoty. **Načíst TXT/JSON** otevře konfiguraci i popis začínající slovem „Muž.“ nebo „Žena.“. Editor rozumí i starším souborům s čísly.
 - **Export GLB** uloží aktuální síť, kostru a pózu. Oči a vlasy používají barvy vrcholů. Vlastní shadery pokožky a pramenů, simulace vlasů, animace a editor se nepřenášejí.
 
+## Kreslený styl
+
+Editor se otevře v kresleném stylu s cílem 7 000 trojúhelníků na postavu. V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým a kresleným vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
+
 ## Oblečení
 
 V režimu **Slova** se spodní prádlo ovládá jako celek. Muž má ve výchozím stavu lněné spodky, žena navíc rovný ovin hrudníku bez ramínek. V režimu **Detaily** lze oba kusy nastavit zvlášť. Starší popisy s výrazy „prsní pás“ a „prsní ovin“ zůstávají platné.
