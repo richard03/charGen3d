@@ -19,7 +19,8 @@ export async function exportBody(body, colors) {
   const copies = new Map();
   let index = 0;
   root.traverse((node) => copies.set(original[index++], node));
-  const parts = new Set([...body.meshes.map(({ mesh }) => mesh), body.hair.mesh]);
+  const clothes = new Set(body.wardrobe.parts.values());
+  const parts = new Set([...clothes, ...body.meshes.map(({ mesh }) => mesh), body.hair.mesh]);
   for (const [source, mesh] of copies) {
     if (!source.isMesh && !source.isLine) continue;
     if (!parts.has(source)) {
@@ -37,6 +38,8 @@ export async function exportBody(body, colors) {
       mesh.name = 'Vlasy';
       geometry.setAttribute('color', source.geometry.attributes.color.clone());
       mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 });
+    } else if (clothes.has(source)) {
+      mesh.material = new THREE.MeshStandardMaterial({ color: source.material.color, roughness: 0.91, side: THREE.DoubleSide });
     } else if (body.skins.includes(source)) {
       mesh.material = new THREE.MeshStandardMaterial({ color: colors.skin, roughness: 0.62 });
     } else {

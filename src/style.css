@@ -25,6 +25,12 @@ legend { padding: 0 0 5px; color: var(--dim); }
 .tabs > :nth-child(n + 4) { border-top: 1px solid var(--line); }
 .pane { display: grid; gap: 14px; }
 .pane.parts { gap: 0; }
+.pickset { display: grid; gap: 6px; }
+.pickset legend { padding: 4px 0 2px; color: var(--ink); font-weight: 600; }
+.pick { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; color: var(--dim); }
+.pick select { padding: 4px 6px; }
+.swatch { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 1px solid #ffffff40; border-radius: 50%; vertical-align: -1px; }
+#views { position: fixed; right: 16px; bottom: 14px; background: #22262aee; }
 [hidden] { display: none !important; }
 .field { display: grid; gap: 5px; color: var(--dim); }
 select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font: inherit; border: 1px solid var(--line); border-radius: 5px; }
@@ -64,7 +70,6 @@ select { width: 100%; padding: 6px; background: #181b1e; color: var(--ink); font
 textarea { width: 100%; padding: 8px 10px; resize: vertical; background: #181b1e; color: var(--ink); font: inherit; line-height: 1.5; border: 1px solid var(--line); border-radius: 5px; }
 textarea:focus-visible { outline: 0; border-color: var(--on); }
 #config { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; }
-#descriptionReply { min-height: 2.8em; }
 .chips button[aria-pressed=true] { background: var(--on); border-color: var(--on); color: #221a14; }
 .parts details { border-top: 1px solid var(--line); }
 .parts details:last-child { border-bottom: 1px solid var(--line); }
@@ -80,7 +85,7 @@ textarea:focus-visible { outline: 0; border-color: var(--on); }
   #detail { left: 16px; right: auto; }
   body:not([data-side=detail]) #detail, body[data-side=detail] #words { display: none; }
   .switch { display: flex; }
-  #command { right: 16px; }
+  #command { right: 260px; }
 }
 @media (max-width: 640px) {
   #command { top: 34px; bottom: auto; left: 10px; right: 10px; }
@@ -90,5 +95,15 @@ textarea:focus-visible { outline: 0; border-color: var(--on); }
   .panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 44dvh; border-radius: 8px 8px 0 0; }
   #detail { left: 0; right: 0; }
   #status { top: 10px; bottom: auto; }
+  #views { right: 10px; bottom: calc(44dvh + 8px); }
 }
 .seg button:disabled { opacity: 0.4; cursor: default; background: none; }
+
+.garment { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.garment label { cursor: pointer; }
+.garment input[type=checkbox] { accent-color: var(--on); }
+.garment input[type=color] { width: 42px; height: 28px; padding: 1px; border: 1px solid var(--line); background: transparent; }
+.garment input:disabled { opacity: 0.35; }
+#detailTabRig { grid-column: 1 / -1; }
+#tabClothes { grid-column: span 2; }
+.garment select { width: 48%; }

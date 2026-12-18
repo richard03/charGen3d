@@ -1,3 +1,4 @@
+import { loadOutfit, outfitWords } from '../clothes/outfit.js';
 import { describe, newCharacter, readDescription } from './describe.js';
 import { groomNotes } from '../hair/styles.js';
 import { PARAMS } from '../shape/shape.js';
@@ -35,7 +36,7 @@ export function generate(sex, random = Math.random) {
 }
 
 export function saveText(sex, person) {
-  return ((sex === 'male' ? 'Muž. ' : 'Žena. ') + describe(person)).trim();
+  return [sex === 'male' ? 'Muž.' : 'Žena.', describe(person), outfitWords(person.outfit, sex)].filter(Boolean).join(' ');
 }
 
 const ranges = new Map([...PARAMS, ...FACE_PARAMS].map(([key,,,min = -1]) => [key, min]));
@@ -47,9 +48,10 @@ const allowed = {
 
 export function loadConfig(text) {
   const invalid = () => { throw new Error('Neplatná konfigurace postavy.'); };
-  const { sex, shape, groom, colors } = JSON.parse(text);
+  const { sex, shape, groom, colors, outfit } = JSON.parse(text);
   if (!['male', 'female'].includes(sex) || !shape || typeof shape !== 'object' || Array.isArray(shape)) invalid();
-  const person = newCharacter();
+  const person = newCharacter(sex);
+  person.outfit = loadOutfit(outfit, sex);
   for (const [key, value] of Object.entries(shape)) {
     if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key) || value > 1) invalid();
     person.shape[key] = value;
@@ -93,8 +95,8 @@ export function historyOf(initial, restore, back, forward) {
   const entries = [structuredClone(initial)];
   let cursor = 0;
   const sync = () => {
-    back.disabled = cursor === 0;
-    forward.disabled = cursor === entries.length - 1;
+    if (back) back.disabled = cursor === 0;
+    if (forward) forward.disabled = cursor === entries.length - 1;
   };
   const go = (step) => {
     if (!entries[cursor + step]) return;
@@ -102,14 +104,15 @@ export function historyOf(initial, restore, back, forward) {
     restore(structuredClone(entries[cursor]));
     sync();
   };
-  back.onclick = () => go(-1);
-  forward.onclick = () => go(1);
+  if (back) back.onclick = () => go(-1);
+  if (forward) forward.onclick = () => go(1);
   sync();
-  return (state) => {
+  // Tlačítka nejsou povinná: krok zpět a vpřed nabízí i vrácená funkce (back, forward).
+  return Object.assign((state) => {
     if (JSON.stringify(entries[cursor]) === JSON.stringify(state)) return;
     entries.splice(cursor + 1, Infinity, structuredClone(state));
     if (entries.length > 80) entries.shift();
     cursor = entries.length - 1;
     sync();
-  };
+  }, { back: () => go(-1), forward: () => go(1) });
 }

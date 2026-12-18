@@ -12,7 +12,7 @@ import { SHAPE_MENU } from '../src/shape/adjectives.js';
 import { FACE, FACE_KEYS } from '../src/face/face.js';
 import { COLOR_MENU } from '../src/color/colors.js';
 import { GROOM_MENU, groomFor, groomSex } from '../src/hair/styles.js';
-import { describe, difference, hasTag, newCharacter, readDescription, toggleTag } from '../src/character/describe.js';
+import { describe, difference, hasTag, newCharacter, readDescription, tagSex, toggleTag } from '../src/character/describe.js';
 import { GROOM_ROWS } from '../src/character/numbers.js';
 
 globalThis.document ??= { querySelector: () => null };
@@ -131,7 +131,7 @@ const TAGS = [
 ];
 assert.equal(TAGS.length, new Set(TAGS).size);
 for (const tag of TAGS) {
-  const base = toggleTag(newCharacter(), tag);
+  const base = toggleTag(newCharacter(tagSex(tag)), tag);
   assert.ok(hasTag(base, tag), tag);
   assert.deepEqual(difference(read(describe(base)), base), [], tag);
   if (difference(base, newCharacter()).length) assert.ok(!hasTag(toggleTag(base, tag), tag), `${tag} vypnout`);

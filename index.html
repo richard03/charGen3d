@@ -15,42 +15,38 @@
     <button type="button" data-side="words">Slova</button>
     <button type="button" data-side="detail">Detaily</button>
   </div>
-  <fieldset><legend>Postava</legend><div class="seg">
-    <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
-    <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
-  </div></fieldset>
-  <div class="field">
-    <label for="description">Popis postavy</label>
-    <textarea id="description" rows="9" spellcheck="false" placeholder="Napište, čím je postava zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem, nebo: malá zrzavá dívka s culíky" aria-describedby="descriptionReply"></textarea>
-    <p class="hint" id="descriptionReply" role="status"></p>
-    <div class="seg"><button type="button" id="descriptionSubmit">Použít popis</button></div>
+  <textarea id="description" rows="7" spellcheck="false" aria-label="Popis postavy" placeholder="Napište, čím je postava zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem, nebo: malá zrzavá dívka s culíky"></textarea>
+  <p class="hint" id="descriptionReply" role="status" hidden></p>
+  <div class="seg tabs" role="tablist" aria-label="Co popsat">
+    <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
+    <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
+    <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
+    <button type="button" role="tab" id="tabColor" aria-controls="paneColor" aria-selected="false">Barvy</button>
+    <button type="button" role="tab" id="tabClothes" aria-controls="paneClothes" aria-selected="false">Oblečení</button>
   </div>
+  <div class="pane" id="paneClothes" role="tabpanel" aria-labelledby="tabClothes" hidden></div>
+  <div class="pane picks" id="paneShape" role="tabpanel" aria-labelledby="tabShape">
+    <div class="seg" role="group" aria-label="Pohlaví">
+      <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
+      <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
+    </div>
+  </div>
+  <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden></div>
+  <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden></div>
+  <div class="pane picks" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden></div>
   <div class="seg">
-    <button type="button" id="undo">Zpět</button>
-    <button type="button" id="redo">Znovu</button>
     <button type="button" id="generate">Náhodná postava</button>
+    <button type="button" id="generateFace">Náhodný obličej</button>
   </div>
+  <label class="field">Výraz tváře
+    <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
+  </label>
   <div class="seg">
-    <button type="button" id="savePerson">Uložit TXT</button>
     <button type="button" id="loadPerson">Načíst TXT/JSON</button>
     <button type="button" id="exportGlb">Export GLB</button>
   </div>
   <input type="file" id="personFile" accept=".txt,.json,text/plain,application/json" hidden>
   <p class="hint" role="status" id="fileStatus" hidden></p>
-  <label class="field">Výraz tváře
-    <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
-  </label>
-  <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
-  <div class="seg" role="tablist" aria-label="Co popsat">
-    <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
-    <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
-    <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
-    <button type="button" role="tab" id="tabColor" aria-controls="paneColor" aria-selected="false">Barvy</button>
-  </div>
-  <div class="pane parts" id="paneShape" role="tabpanel" aria-labelledby="tabShape"></div>
-  <div class="pane parts" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden></div>
-  <div class="pane parts" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden></div>
-  <div class="pane parts" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden></div>
 </form>
 
 <form id="detail" class="panel" aria-label="Podrobné nastavení" onsubmit="return false">
@@ -64,8 +60,10 @@
     <button type="button" role="tab" id="detailTabFace" aria-controls="detailFace" aria-selected="false">Obličej</button>
     <button type="button" role="tab" id="detailTabHair" aria-controls="detailHair" aria-selected="false">Vlasy</button>
     <button type="button" role="tab" id="detailTabColor" aria-controls="detailColor" aria-selected="false">Barvy</button>
+    <button type="button" role="tab" id="detailTabClothes" aria-controls="detailClothes" aria-selected="false">Oblečení</button>
     <button type="button" role="tab" id="detailTabRig" aria-controls="detailRig" aria-selected="false">Kostra</button>
   </div>
+  <div class="pane" id="detailClothes" role="tabpanel" aria-labelledby="detailTabClothes" hidden></div>
   <div class="pane" id="detailModel" role="tabpanel" aria-labelledby="detailTabModel">
   <fieldset><legend>Postava</legend><div class="seg">
     <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
@@ -104,7 +102,7 @@
   <label class="row">Otáčet <input type="checkbox" id="spin"></label>
   <fieldset><legend>Konfigurace postavy (JSON)</legend>
     <textarea id="config" rows="12" readonly spellcheck="false" aria-label="Konfigurace postavy jako JSON"></textarea>
-    <div class="seg"><button type="button" id="saveConfig">Uložit JSON</button><button type="button" id="copyConfig">Kopírovat</button></div>
+    <div class="seg"><button type="button" id="copyConfig">Kopírovat</button></div>
   </fieldset>
   </div>
   <div class="pane" id="detailShape" role="tabpanel" aria-labelledby="detailTabShape" hidden>
@@ -162,6 +160,8 @@
     <button type="button" data-say="vrať se">vrať se</button>
   </div>
 </form>
+
+<div class="seg" id="views" role="group" aria-label="Záběr kamery"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
 
 <p id="status" role="status"></p>
 <script type="module" src="/src/main.js"></script>

@@ -1,5 +1,6 @@
+import { clothesIn } from '../clothes/outfit.js';
 // Popis pojmenovává viditelné rysy. Přesná nastavení zůstávají v konfiguraci a při přepínání značek.
-// Postava = { shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
+// Postava = { outfit, shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf, nearestColorName } from '../color/colors.js';
 import { FACE, FACE_KEYS } from '../face/face.js';
 import { normalize } from '../grades.js';
@@ -168,6 +169,8 @@ export const describe = (character) => phrases(character, true).filter((list) =>
 // nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky. Když text nic neprozradí, platí sex.
 // dropped jsou věty o tom, co postava jiného pohlaví mít nemůže, a proto se nepoužilo.
 export function readDescription(text, sex) {
+  const clothes = clothesIn(text);
+  text = clothes.text;
   const read = (as) => {
     const { ops, ...report } = readOps(text, as);
     return { ...report, character: applyOps(newCharacter(), ops) };
@@ -180,7 +183,7 @@ export function readDescription(text, sex) {
   const { character } = report;
   return {
     sex: found, unknown: report.unknown, unseen: report.unseen, guessed: report.guessed,
-    character: { ...character, groom: groomFor(found, character.groom) }, dropped: groomNotes(found, character.groom),
+    character: { ...character, outfit: clothes.outfit(found), groom: groomFor(found, character.groom) }, dropped: groomNotes(found, character.groom),
   };
 }
 
@@ -198,7 +201,8 @@ export const tagSex = (text) => groomSex(press(TAGS.get(text), newCharacter()).g
 
 // Klíče, ve kterých se dvě postavy liší. Barvy a hodnoty holé hlavy nebo tváře se porovnávají jen tak, jak jsou vidět.
 export function difference(a, b) {
-  const flat = ({ shape, groom, colors }) => ({
+  const flat = ({ shape, groom, colors, outfit }) => ({
+    'clothes.outfit': JSON.stringify(outfit),
     ...shape, 'color.skin': colors.skin, 'color.eyes': colors.eyes, 'color.lips': colors.lips ?? 0, 'color.hair': groom.color,
     ...Object.fromEntries(['hair', 'beard', 'brow'].flatMap((part) => Object.entries(SECTIONS[part].view({ groom })).map(([k, v]) => [`${part}.${k}`, v]))),
   });
@@ -212,17 +216,23 @@ export function tagTest(character) {
   return (text) => said.has(text) || !difference(press(TAGS.get(text), character), character).length;
 }
 export const hasTag = (character, text) => tagTest(character)(text);
+// Jen výrazy, které v popisu opravdu jsou (bez těch, které by jen nic nezměnily).
+export function saidTest(character) {
+  const said = new Set(phrases(character).flat().map((p) => p.text));
+  return (text) => said.has(text);
+}
 
 // Zapne značku, zapnutou vypne.
 export function toggleTag(character, text) {
   const tag = TAGS.get(text);
+  const rebuild = (list) => ({ ...build(list), outfit: character.outfit });
   const list = phrases(character).flat();
   if (hasTag(character, text)) {
     if (tag.color) return applyOps(character, paintOps(tag.color, null));
-    return list.some((p) => p.text === text) ? build(list.filter((p) => p.text !== text)) : character;
+    return list.some((p) => p.text === text) ? rebuild(list.filter((p) => p.text !== text)) : character;
   }
   if (!tag.keys) return press(tag, character);
   // Dřívější slovo, kterému nové přepíše to hlavní, už neplatí: po „kulatém“ obličeji zbude jen „hranatý“.
   const kept = list.filter((p) => !p.peaks?.some((k) => tag.keys.includes(k)));
-  return applyOps(kept.length < list.length ? build(kept) : character, tag.ops);
+  return applyOps(kept.length < list.length ? rebuild(kept) : character, tag.ops);
 }

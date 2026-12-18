@@ -51,6 +51,11 @@ export class FaceMotion {
 }
 
 // Klidové souřadnice udrží masky na obličeji i po změně pózy.
+export const breathe = `
+  float chest = (1.0-smoothstep(0.06,0.19,abs(vHead.y+0.31))) * (1.0-smoothstep(0.10,0.18,abs(vHead.x)));
+  transformed.z += chest * smoothstep(0.005, 0.05, vHead.z) * motion.z * 0.003;
+`;
+
 export const animateSkin = `
   vec3 localEye = vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz;
   float lidWeight = 1.0 - smoothstep(0.014, 0.024, length(localEye));
@@ -69,6 +74,5 @@ export const animateSkin = `
                            (mouth - vec2(lipShape.y, 0.0)) / vec2(0.017, 0.014)));
   transformed.y += front * (motion.y * corner * 0.005 - motion.w * 0.002 * exp(-abs(mouth.y+0.006)*80.0));
   transformed.x += front * sign(vHead.x) * motion.y * corner * 0.002;
-  float chest = (1.0-smoothstep(0.06,0.19,abs(vHead.y+0.31))) * (1.0-smoothstep(0.10,0.18,abs(vHead.x)));
-  transformed.z += chest * front * motion.z * 0.003;
+  ${breathe}
 `;

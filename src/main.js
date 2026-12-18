@@ -1,3 +1,5 @@
+import { Wardrobe } from './clothes/linen.js';
+import { garments, linen, piece, underwear } from './clothes/outfit.js';
 import { download, generate, historyOf, loadConfig, loadText, saveText } from './character/studio.js';
 import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
@@ -9,14 +11,14 @@ import { SkinnedLines, Rig, createPosing } from './rig.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
 import { BodyShape, PARAMS } from './shape/shape.js';
-import { SHAPE_MENU } from './shape/adjectives.js';
 import { FACE, FACE_KEYS } from './face/face.js';
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, naturalLips } from './color/colors.js';
 import { Eyes, KEY_LIGHT } from './face/eyes.js';
 import { correctiveShader, prepareCorrectives } from './shape/correct.js';
 import { Flesh } from './shape/flesh.js';
 import { prepareBlood } from './face/skin.js';
-import { describe, difference, readDescription, tagColor, tagSex, tagTest, toggleTag } from './character/describe.js';
+import { difference, readDescription, tagColor, tagSex } from './character/describe.js';
+import { PICK_MENU, PICK_TAGS, pick, picked } from './character/menu.js';
 import { GROOM_ROWS } from './character/numbers.js';
 import { Hair } from './hair/hair.js';
 import { GROOM_MENU, emptyGroom, groomFor } from './hair/styles.js';
@@ -152,6 +154,7 @@ async function loadBody(sex, lod) {
   body.eyes = new Eyes(body.shape, body.life);
   body.hair = new Hair(body, surfaces.clay);
   body.flesh = new Flesh(body);
+  body.wardrobe = new Wardrobe(body, simplifyParts, showCount);
   const paint = body.hair.skinMaterial.onBeforeCompile;
   body.hair.skinMaterial.onBeforeCompile = (shader, renderer) => {
     paint(shader, renderer);
@@ -195,6 +198,10 @@ function simplifyBody(body, tris, lod) {
     uv: full.attributes.uv.array,
     triangles: body.skins.includes(mesh) ? tris - 2 * eye : eye,
   }));
+  return simplifyParts(parts);
+}
+
+function simplifyParts(parts) {
   return new Promise((resolve, reject) => {
     const id = ++jobId;
     jobs.set(id, { resolve, reject });
@@ -226,6 +233,7 @@ function withIndex(full, index) {
 }
 
 function applyIndices(body, indices) {
+  body.wardrobe.unmask();
   // dispose() uvolní i sdílené vrcholy; three.js je při dalším vykreslení nahraje znovu.
   if (body.reduced) for (const g of body.reduced) g.dispose();
   if (body.wire) {
@@ -261,6 +269,7 @@ function reshape() {
 }
 
 // Účes a vousy patří postavě stejně jako tvar.
+const outfits = { male: underwear('male'), female: underwear('female') };
 const grooms = { male: emptyGroom(), female: emptyGroom() };
 const setGroom = (who, groom) => { grooms[who] = groomFor(who, groom); };
 function regroom() {
@@ -282,12 +291,13 @@ function setColor(part, color) {
 }
 
 // Tvar, účes a barvy dohromady, tak jak je popisuje text v levém panelu.
-const character = () => ({ shape: shapes[sex], groom: grooms[sex], colors: colors[sex] });
-function setCharacter({ shape, groom, colors: painted }) {
-  const changed = difference(character(), { shape, groom, colors: painted });
+const character = () => ({ shape: shapes[sex], groom: grooms[sex], colors: colors[sex], outfit: outfits[sex] });
+function setCharacter({ shape, groom, colors: painted, outfit }) {
+  const changed = difference(character(), { shape, groom, colors: painted, outfit });
   if (changed.some((k) => !k.includes('.'))) shapes[sex] = shape; // tvar je nejdražší, přepočítá se jen při změně
   if (changed.some((k) => /^(hair|beard|brow)\.|^color\.hair/.test(k))) setGroom(sex, groom);
   colors[sex] = painted;
+  outfits[sex] = outfit;
 }
 
 // Mozek patří postavě, ne modelu: změna počtu trojúhelníků ho nechá pokračovat. Nová postava začne uprostřed.
@@ -333,6 +343,7 @@ function fromSlider(v) {
 
 function applyLook() {
   if (!body) return;
+  body.wardrobe.update(outfits[body.sex]);
   const surface = new FormData(detail).get('surface');
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
@@ -345,7 +356,8 @@ function applyLook() {
 function showCount() {
   if (!body) return;
   const count = (n) => n.toLocaleString('cs-CZ');
-  const n = body.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0);
+  const n = body.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0)
+    + [...body.wardrobe.parts.values()].reduce((s, mesh) => s + mesh.geometry.index.count / 3, 0);
   const hair = body.hair.triangles;
   statusEl.textContent = `${count(n)} trojúhelníků ve scéně${hair ? ` + ${count(hair)} vlasy${body.sex === 'male' ? ' a vousy' : ''}` : ''}`;
 }
@@ -488,6 +500,7 @@ function syncRows() {
   syncShape();
   syncHair();
   syncColor();
+  syncClothes();
   syncConfig();
 }
 
@@ -524,7 +537,7 @@ for (const panel of [words, detail]) panel.addEventListener('change', (e) => {
     refresh();
   } else applyLook();
 });
-for (const panel of [words, detail]) panel.addEventListener('click', (e) => {
+for (const panel of [words, detail, $('#views')]) panel.addEventListener('click', (e) => {
   if (e.target.dataset.view) setView(e.target.dataset.view);
   if (e.target.dataset.side) showSide(e.target.dataset.side);
   if (e.target.dataset.lod) {
@@ -552,7 +565,7 @@ const posing = createPosing({ scene, camera, canvas });
 // Na kartě Kostra se pózuje ručně, jinak postavu řídí mozek.
 let manual = false;
 // Panely drží stejné téma; Model a Kostra slovní popis nemají.
-const TOPICS = ['Shape', 'Face', 'Hair', 'Color'];
+const TOPICS = ['Shape', 'Face', 'Hair', 'Color', 'Clothes'];
 const TABS = ['Model', ...TOPICS, 'Rig'];
 function showTab(name) {
   manual = name === 'Rig';
@@ -586,18 +599,42 @@ function shapeRow([key, label, hint, min = -1], box) {
 }
 
 const shapeRows = PARAMS.map((param) => shapeRow(param, $('#shapeParams')));
-// Části obličeje se rozbalují, aby byly nabídka slov a posuvníky přehledné.
-const hint = (textContent) => Object.assign(document.createElement('p'), { className: 'hint', textContent });
-// Nabídka značek: každá je výraz z popisu, který na postavě buď platí, nebo ne.
-function tagChips(tags) {
-  const chips = Object.assign(document.createElement('div'), { className: 'chips' });
-  chips.append(...tags.map(([label, tag = label]) => {
-    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
-    button.dataset.tag = tag;
-    return button;
-  }));
-  return chips;
+// Části obličeje a vlasů v pravém panelu se rozbalují, aby byly posuvníky přehledné.
+// Levý panel: každá vlastnost postavy je jeden výběr. Volba je výraz z popisu, výchozí volba žádný.
+const PICKS = [];
+function pickGroups(box, groups) {
+  return groups.map((group) => {
+    const set = Object.assign(document.createElement('fieldset'), { className: 'pickset' });
+    if (group.title) set.append(Object.assign(document.createElement('legend'), { textContent: group.title }));
+    for (const row of group.rows) {
+      const label = Object.assign(document.createElement('label'), { className: 'pick' });
+      const select = document.createElement('select');
+      select.append(new Option(row.none, ''), ...row.options.map(({ label: text, tag }) => {
+        const option = new Option(text, tag);
+        const color = row.color && tagColor(tag);
+        if (color) option.style.setProperty('--c', color);
+        return option;
+      }));
+      select.addEventListener('change', () => {
+        setCharacter(pick(character(), row, select.value));
+        syncDescription();
+        queueShape();
+      });
+      const name = Object.assign(document.createElement('span'), { textContent: row.label });
+      label.append(name, select);
+      if (row.color) {
+        const swatch = Object.assign(document.createElement('span'), { className: 'swatch', ariaHidden: 'true' });
+        name.prepend(swatch);
+        PICKS.push({ row, select, swatch });
+      } else PICKS.push({ row, select });
+      set.append(label);
+    }
+    box.append(set);
+    return { group, set };
+  });
 }
+pickGroups($('#paneShape'), PICK_MENU.shape);
+pickGroups($('#paneFace'), PICK_MENU.face);
 function partOf(box, title, content) {
   const part = document.createElement('details');
   part.name = `${box.id}Part`; // otevřená je vždy jen jedna
@@ -608,19 +645,9 @@ function partOf(box, title, content) {
   box.append(part);
   return inner;
 }
-for (const { title, noun, words: list } of SHAPE_MENU) partOf($('#paneShape'), title, [tagChips(list.map((word) => [word, noun && `${word} ${noun}`]))]);
-for (const { title, words: list, params } of FACE) {
-  partOf($('#paneFace'), title, [tagChips(list.map((word) => [word]))]);
+for (const { title, params } of FACE) {
   const inner = partOf($('#faceParams'), title, []);
   for (const param of params) shapeRows.push(shapeRow(param, inner));
-}
-
-// Stejná část se rozbalí vlevo i vpravo.
-for (const [a, b] of [['#paneFace', '#faceParams'], ['#paneHair', '#hairParams']]) for (const [from, to] of [[a, b], [b, a]]) {
-  $(from).addEventListener('toggle', (e) => {
-    const other = $(to).children[[...$(from).children].indexOf(e.target)];
-    if (other) other.open = e.target.open;
-  }, true);
 }
 
 // Posuvník hlásí změny rychleji, než se kreslí. Tvar stačí přepočítat jednou za snímek.
@@ -661,13 +688,10 @@ $('#faceReset').addEventListener('click', () => resetShape(FACE_KEYS));
 // --- vlasy a vousy ---
 // Části nabídky, které patří jen jednomu pohlaví: vousy muži. Jednotlivé střihy hlídají značky v syncDescription.
 const ONLY = [];
-const HAIR_ROWS = GROOM_MENU.flatMap(({ key, title, noun, shapes: kinds, traits, details = [] }) => {
-  const chips = partOf($('#paneHair'), title, [
-    hint('Tvar'), tagChips(kinds.map((word) => [word])),
-    hint('Vlastnosti'), tagChips([...traits.map((word) => [word, `${word} ${noun}`]), ...details.map((word) => [word])]),
-  ]);
+for (const { group, set } of pickGroups($('#paneHair'), PICK_MENU.hair)) if (group.key === 'beard') ONLY.push({ sex: 'male', element: set });
+const HAIR_ROWS = GROOM_MENU.flatMap(({ key, title }) => {
   const inner = partOf($('#hairParams'), title, []);
-  if (key === 'beard') ONLY.push(...[chips, inner].map((part) => ({ sex: 'male', element: part.parentElement })));
+  if (key === 'beard') ONLY.push({ sex: 'male', element: inner.parentElement });
   return GROOM_ROWS[key].map(([label, , get, set]) => {
     const row = Object.assign(document.createElement('label'), { className: 'dof' });
     const output = document.createElement('output');
@@ -695,13 +719,8 @@ $('#hairReset').addEventListener('click', () => {
 });
 
 // --- barvy ---
-const COLOR_INPUTS = COLOR_MENU.map(({ part, title, noun, words: list }) => {
-  const chips = tagChips(list.map((word) => [word, `${word} ${noun}`]));
-  // Vzorník: kolečko ukazuje barvu, kterou slovo nastaví.
-  for (const button of chips.children) {
-    const color = tagColor(button.dataset.tag);
-    if (color) button.style.setProperty('--c', color);
-  }
+pickGroups($('#paneColor'), PICK_MENU.color);
+const COLOR_INPUTS = COLOR_MENU.map(({ part, title }) => {
   const own = Object.assign(document.createElement('label'), { className: 'row' });
   const label = document.createElement('span');
   const input = Object.assign(document.createElement('input'), { type: 'color' });
@@ -710,7 +729,6 @@ const COLOR_INPUTS = COLOR_MENU.map(({ part, title, noun, words: list }) => {
     queueShape();
   });
   own.append(label, input);
-  partOf($('#paneColor'), title, [chips]);
   $('#colorParams').append(own);
   return { part, title, input, label };
 });
@@ -730,17 +748,75 @@ $('#colorReset').addEventListener('click', () => {
 // --- popis a značky ---
 const description = $('#description');
 const descriptionReply = $('#descriptionReply');
-const HELP = 'Text můžete přepsat vlastními slovy. Co v něm není, to je obyčejné. Podle textu se pozná i muž, nebo žena.';
 let written = null; // popis, který do pole napsala aplikace
 let read = null; // text, který už je použitý
-// Popis začíná pohlavím, aby po přečtení zůstalo stejné.
-const compose = () => `${NAMES[sex]}. ${describe(character())}`.trim();
+// Slova nabízejí pojmenované odstíny, detailní panel libovolnou barvu.
+const clothesControls = [];
+for (const [item, label] of Object.entries(garments)) {
+  const wordsRow = document.createElement('label');
+  wordsRow.className = 'garment';
+  const select = document.createElement('select');
+  const custom = new Option('vlastní odstín', 'custom');
+  custom.disabled = true;
+  select.append(new Option('bez', ''), ...linen.map(([hex, plural, singular]) =>
+    new Option(item === 'braies' ? plural : singular, hex)), custom);
+  wordsRow.append(label, select);
+  $('#paneClothes').append(wordsRow);
 
-// Pohlaví, kterému značka patří, nebo null. Značky druhého pohlaví („culík“ u muže) se skryjí.
-const TAG_SEX = new Map([...words.querySelectorAll('[data-tag]')].map((b) => [b.dataset.tag, tagSex(b.dataset.tag)]));
+  const row = document.createElement('div');
+  row.className = 'garment';
+  row.innerHTML = `<label><input type="checkbox"> ${label}</label><input type="color" aria-label="Barva – ${label}">`;
+  const [toggle, dye] = row.querySelectorAll('input');
+  $('#detailClothes').append(row);
+  const change = (color) => {
+    const current = new Map(outfits[sex].map(g => [g.item, g]));
+    if (color) current.set(item, piece(item, color));
+    else current.delete(item);
+    outfits[sex] = Object.keys(garments).filter(k => current.has(k)).map(k => current.get(k));
+    queueShape();
+  };
+  select.addEventListener('change', () => change(select.value));
+  toggle.addEventListener('change', () => change(toggle.checked && dye.value));
+  dye.addEventListener('input', () => change(dye.value));
+  clothesControls.push({ item, select, toggle, dye });
+}
+for (const panel of [$('#paneClothes'), $('#detailClothes')]) {
+  const actions = document.createElement('div');
+  actions.className = 'seg';
+  for (const label of ['Výchozí prádlo', 'Svléknout']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = () => {
+      outfits[sex] = label === 'Svléknout' ? [] : underwear(sex);
+      syncPanels();
+      queueShape();
+      commit();
+    };
+    actions.append(button);
+  }
+  panel.append(actions);
+}
+function syncClothes() {
+  for (const { item, select, toggle, dye } of clothesControls) {
+    const garment = outfits[sex].find(g => g.item === item);
+    select.value = garment?.color.toLowerCase() ?? '';
+    if (select.selectedIndex < 0) select.value = 'custom';
+    toggle.checked = !!garment;
+    dye.disabled = !garment;
+    dye.value = garment?.color ?? piece(item).color;
+  }
+}
+
+const compose = () => saveText(sex, character());
+
+// Pohlaví, kterému volba patří, nebo null. Volby druhého pohlaví („culík“ u muže) se skryjí.
+const TAG_SEX = new Map(PICK_TAGS.map((tag) => [tag, tagSex(tag)]));
 function syncSex() {
   for (const input of document.querySelectorAll('input[name=sex]')) input.checked = input.value === sex;
-  for (const button of words.querySelectorAll('[data-tag]')) button.hidden = (TAG_SEX.get(button.dataset.tag) ?? sex) !== sex;
+  for (const { select } of PICKS) {
+    for (const option of select.options) option.hidden = option.disabled = !!option.value && (TAG_SEX.get(option.value) ?? sex) !== sex;
+  }
   for (const { sex: only, element } of ONLY) element.hidden = only !== sex;
 }
 
@@ -748,70 +824,84 @@ function syncDescription() {
   clearTimeout(descriptionTimer);
   descriptionTimer = 0;
   const text = compose();
-  if (text !== written) {
+  if (text !== written && !applying) {
     description.value = written = read = text;
-    descriptionReply.textContent = HELP;
+    tell([]);
   }
-  const test = tagTest(character());
-  for (const button of words.querySelectorAll('[data-tag]:not([hidden])')) button.setAttribute('aria-pressed', test(button.dataset.tag));
+  const person = character();
+  for (const { row, select, swatch } of PICKS) {
+    select.value = picked(person, row);
+    if (swatch) swatch.style.background = colorFor(sex, row.color);
+  }
+}
+
+function tell(notes) {
+  descriptionReply.textContent = notes.join(' ');
+  descriptionReply.hidden = !notes.length;
 }
 
 // Text je úplný popis: postava se podle něj sestaví od začátku, takže smazané slovo svou vlastnost zruší.
 // Z textu se pozná i pohlaví. Když popisuje druhé, aplikace na ně přepne.
-function applyDescription() {
+// Popis se použije sám chvíli po psaní. Dokud v poli píšete, text se nepřepisuje; ustálenou podobu dostane,
+// až pole opustíte nebo stisknete Enter.
+let understood = true; // poslední použitý text neobsahoval nic nesrozumitelného
+let applying = false; // během použití textu se pole s popisem nepřepisuje
+function applyDescription(settle = true) {
+  clearTimeout(typingTimer);
   const text = description.value;
-  if (text === read) return;
-  const { sex: found, character: person, unknown, unseen, guessed, dropped } = readDescription(text, sex);
-  const notes = [];
-  if (found !== sex) notes.push(`Podle popisu jde o ${WHOM[found]}.`);
-  notes.push(...dropped);
-  setSex(found);
-  setCharacter(person);
+  if (text !== read) {
+    const { sex: found, character: person, unknown, unseen, guessed, dropped } = readDescription(text, sex);
+    const notes = [];
+    if (found !== sex) notes.push(`Podle popisu jde o ${WHOM[found]}.`);
+    notes.push(...dropped);
+    applying = true;
+    setSex(found);
+    setCharacter(person);
+    applying = false;
+    written = compose();
+    read = text;
+    understood = !unknown.length;
+    const list = (words) => `„${[...new Set(words)].join('“, „')}“`;
+    if (unknown.length) notes.push(`Nerozumím: ${list(unknown)}.`);
+    if (unseen.length) notes.push(`Zatím neumím zobrazit: ${list(unseen)}.`);
+    if (guessed.length) notes.push(`Překlep? Vyložil jsem si po svém: ${list(guessed.map(([typed]) => typed))}.`);
+    tell(notes);
+    syncPanels();
+    queueShape();
+  }
   // Srozumitelný text se přepíše do ustálené podoby, v nesrozumitelném zůstane, co je potřeba opravit.
-  written = compose();
-  description.value = unknown.length ? text : written;
-  read = description.value;
-  const list = (words) => `„${[...new Set(words)].join('“, „')}“`;
-  if (unknown.length) notes.push(`Nerozumím: ${list(unknown)}.`);
-  if (unseen.length) notes.push(`Zatím neumím zobrazit: ${list(unseen)}.`);
-  if (guessed.length) notes.push(`Překlep? Vyložil jsem si po svém: ${list(guessed.map(([typed]) => typed))}.`);
-  descriptionReply.textContent = notes.join(' ') || HELP;
-  syncPanels();
-  queueShape();
+  if (settle && understood && description.value !== written) description.value = read = written;
 }
-description.addEventListener('change', applyDescription);
+let typingTimer = 0;
+description.addEventListener('input', () => {
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => applyDescription(false), 500);
+});
+description.addEventListener('change', () => applyDescription());
 description.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.shiftKey) return;
   e.preventDefault();
   applyDescription();
 });
-$('#descriptionSubmit').addEventListener('click', applyDescription);
-
-words.addEventListener('click', (e) => {
-  const { tag } = e.target.dataset;
-  if (!tag) return;
-  setCharacter(toggleTag(character(), tag));
-  syncDescription();
-  queueShape();
-});
 
 // Jedna položka historie pro celé tažení posuvníku nebo potvrzený popis.
-const snapshot = () => ({ sex, shapes, grooms, colors });
+const snapshot = () => ({ sex, shapes, grooms, colors, outfits });
 function restore(state) {
   Object.assign(shapes, state.shapes);
   Object.assign(grooms, state.grooms);
   Object.assign(colors, state.colors);
+  Object.assign(outfits, state.outfits);
   setSex(state.sex);
   written = null;
   syncPanels();
   queueShape();
 }
-const remember = historyOf(snapshot(), restore, $('#undo'), $('#redo'));
+const remember = historyOf(snapshot(), restore);
 const commit = () => remember(snapshot());
 for (const panel of [words, detail]) {
   panel.addEventListener('change', commit);
   panel.addEventListener('click', (e) => {
-    if (e.target.closest('[data-tag],button[id$="Reset"],#descriptionSubmit')) commit();
+    if (e.target.closest('button[id$="Reset"]')) commit();
   });
 }
 description.addEventListener('keydown', (e) => {
@@ -821,11 +911,13 @@ document.addEventListener('keydown', (e) => {
   if (!(e.metaKey || e.ctrlKey) || e.target.matches('textarea,input,select')) return;
   if (e.key.toLowerCase() !== 'z') return;
   e.preventDefault();
-  $(e.shiftKey ? '#redo' : '#undo').click();
+  if (e.shiftKey) remember.forward();
+  else remember.back();
 });
 
 function replacePerson(who, person) {
   shapes[who] = person.shape;
+  outfits[who] = person.outfit;
   colors[who] = person.colors;
   setGroom(who, person.groom);
   setSex(who);
@@ -842,14 +934,16 @@ $('#generate').onclick = () => {
   replacePerson(sex, generate(sex));
   report('');
 };
-$('#savePerson').onclick = () => {
-  try {
-    download(saveText(sex, character()), 'postava.txt', 'text/plain;charset=utf-8');
-    report('TXT obsahuje slovní popis. Přesné nastavení uložíte jako JSON v panelu Model.');
-  } catch (error) { report(error.message); }
-};
-$('#saveConfig').onclick = () => {
-  download(JSON.stringify({ sex, ...character() }, null, 2), 'postava.json', 'application/json');
+// Nový obličej, účes a barva očí a vlasů. Postava, kůže a oblečení zůstanou.
+$('#generateFace').onclick = () => {
+  const fresh = generate(sex);
+  const shape = Object.fromEntries(Object.entries(shapes[sex]).filter(([key]) => !FACE_KEYS.includes(key)));
+  for (const key of FACE_KEYS) if (fresh.shape[key] !== undefined) shape[key] = fresh.shape[key];
+  replacePerson(sex, {
+    shape, outfit: outfits[sex], groom: fresh.groom,
+    colors: { ...colors[sex], eyes: fresh.colors.eyes ?? colors[sex].eyes },
+  });
+  report('');
 };
 $('#loadPerson').onclick = () => $('#personFile').click();
 $('#personFile').onchange = async (e) => {

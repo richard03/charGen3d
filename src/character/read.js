@@ -1,3 +1,4 @@
+import { underwear } from '../clothes/outfit.js';
 // Čtení volného českého popisu bez umělé inteligence: slovníky a pravidla, která přídavné jméno přiřadí k podstatnému.
 // Výsledkem jsou operace { rank, set | groom | paint }. Použijí se podle pořadí rank: nejdřív celkový dojem („elf“, „starý“),
 // pak tvary, míry a nakonec přesná čísla. Na pořadí vět v textu proto téměř nezáleží.
@@ -11,7 +12,7 @@ import { BODY_KEYS, SHAPE_TOPICS } from '../shape/adjectives.js';
 import { takeNumbers } from './numbers.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';
 
-export const newCharacter = () => ({ shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS } });
+export const newCharacter = (sex) => ({ outfit: underwear(sex), shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS } });
 
 function applyOp(c, { set, groom, paint }) {
   if (set) return { ...c, shape: { ...c.shape, ...set } };

@@ -22,6 +22,12 @@ Detaily tváře zahrnují asymetrii, pihy a vrásky. Věk uvedený v letech se p
 - **Uložit JSON** v panelu Model zachová přesné hodnoty. **Načíst TXT/JSON** otevře konfiguraci i popis začínající slovem „Muž.“ nebo „Žena.“. Editor rozumí i starším souborům s čísly.
 - **Export GLB** uloží aktuální síť, kostru a pózu. Oči a vlasy používají barvy vrcholů. Vlastní shadery pokožky a pramenů, simulace vlasů, animace a editor se nepřenášejí.
 
+## Spodní prádlo
+
+Výchozí muž má lněné spodky, žena také jednoduchý lněný ovin kolem hrudníku bez ramínek. Starší označení „prsní pás“ zůstává platné. V kartě **Oblečení** lze oba kusy jednotlivě zapnout, obarvit nebo sundat. Slova nabízejí pojmenované odstíny a Detaily přesný výběr barvy. Příklady popisu jsou „Žena. Modré lněné spodky a bílý prsní ovin.“ a „Muž. Bez oblečení.“ Výčet kusů určuje celý oděv. Bez zmínky o oblečení se použije výchozí sada.
+
+JSON uchovává seznam `outfit` s položkami `item` (`braies` nebo `bandeau`), `material` (`linen`) a `color` (hexadecimální barva). Starší soubory bez seznamu dostanou výchozí prádlo, prázdné pole zůstane prázdné. GLB zachová jednotlivé kusy, jejich barvy a vazbu na kostru. Vazba lnu, prošití a šňůrka v pase se vykreslují v editoru shaderem.
+
 ## Pohyb a kolize
 
 V kartě Kostra lze nastavit pózu ručně. V ostatních kartách pohyb řídí příkazy, například „3 dřepy a pak mávni“. Paže se při kontaktu s trupem, stehny nebo druhým předloktím odtahují podle zjednodušeného modelu z kapslí. Poloha kostry se proto může mírně lišit od zadaného úhlu.

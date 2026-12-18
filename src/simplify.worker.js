@@ -20,10 +20,10 @@ function seamLocks(position, uv) {
 self.onmessage = async ({ data: { id, parts } }) => {
   try {
     await simplifier.ready;
-    const result = parts.map(({ index, position, normal, uv, triangles }) =>
+    const result = parts.map(({ index, position, normal, uv, triangles, border }) =>
       simplifier.simplifyWithAttributes(
         index, position, 3, normal, 3, [0.3, 0.3, 0.3],
-        seamLocks(position, uv), triangles * 3, 1, ['Permissive'],
+        seamLocks(position, uv), triangles * 3, 1, border ? ['Permissive', 'LockBorder'] : ['Permissive'],
       )[0]);
     self.postMessage({ id, result }, result.map((r) => r.buffer));
   } catch (err) {

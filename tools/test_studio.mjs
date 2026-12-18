@@ -96,7 +96,7 @@ assert.equal(longHair.groom.hair.length, 0.8);
 assert.equal(longHair.groom.hair.sides, 1);
 assert.doesNotMatch(saveText('male', longHair), /Holá hlava/i);
 const custom = readDescription('Žena. Délka vlasů 78, oči #0000ff.', 'female').character;
-assert.equal(saveText('female', custom), 'Žena. Dlouhé vlasy. Modré oči.');
+assert.equal(saveText('female', custom), 'Žena. Dlouhé vlasy. Modré oči. V lněném spodním prádle.');
 const json = JSON.stringify({ sex: 'female', ...custom });
 assert.deepEqual(loadConfig(json).character, custom);
 assert.throws(() => loadConfig(json.replace('#0000ff', 'chybí')));
