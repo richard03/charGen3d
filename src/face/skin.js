@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // Všechny masky používají klidové souřadnice v mm. Šum se pohybuje s kůží.
 export const skinFunctions = `
   float skinHash(vec2 p) {
@@ -58,4 +60,33 @@ export const lidShade = `
     float line = mix(lash * mix(0.26,0.93,upper), shut, smoothstep(0.72,1.0,motion.x));
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.019,0.009,0.007),line * min(1.0,0.48+0.46*eyeAt.w));
   }
+`;
+
+// Prokrvení po oblastech těla: ruce, chodidla, kolena a lokty jsou u skutečné kůže červenější než trup,
+// protože tam je víc krve blízko povrchu (barva kůže = melanin + hemoglobin). Atribut blood 0–1 z vah kostí.
+const BLOODY = [[/^(hand|thumb|index|middle|ring|pinky)_/, 0.75], [/^(foot|ball)_/, 0.6]];
+export function prepareBlood(mesh) {
+  const { skinIndex, skinWeight, joint } = mesh.geometry.attributes;
+  const { bones } = mesh.skeleton;
+  const amount = bones.map((b) => BLOODY.find(([re]) => re.test(b.name))?.[1] ?? 0);
+  const knee = bones.map((b) => /^(calf|lowerarm)/.test(b.name));
+  const blood = new Float32Array(skinIndex.count);
+  for (let i = 0; i < skinIndex.count; i++) {
+    let sum = 0;
+    let bend = false;
+    for (let k = 0; k < 4; k++) {
+      const bone = skinIndex.getComponent(i, k);
+      sum += amount[bone] * skinWeight.getComponent(i, k);
+      if (knee[bone] && skinWeight.getComponent(i, k) > 0.2) bend = true;
+    }
+    // Kolena a lokty: přechod mezi kostmi (korekce kloubů už ho má spočítaný).
+    if (bend && joint) sum = Math.max(sum, 0.45 * joint.getZ(i));
+    blood[i] = sum;
+  }
+  mesh.geometry.setAttribute('blood', new THREE.BufferAttribute(blood, 1));
+}
+
+// Hemoglobin pohlcuje hlavně zelenou a modrou, prokrvená kůže proto zčervená a lehce ztmavne.
+export const bloodTint = `
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.8, 0.8), bloodAmount);
 `;

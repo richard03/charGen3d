@@ -1,4 +1,6 @@
-import { skinFunctions, skinTone, lidShade } from '../face/skin.js';
+import { skinFunctions, skinTone, lidShade, bloodTint } from '../face/skin.js';
+import { skinLighting } from '../face/light.js';
+import { correctiveShader } from '../shape/correct.js';
 import { animateSkin } from '../face/life.js';
 import * as THREE from 'three';
 import { separate } from './separate.js';
@@ -442,9 +444,10 @@ export class Hair {
       shader.uniforms.lipColor = this.lips.color;
       shader.uniforms.lipShape = this.lips.shape;
       shader.uniforms.headCenter = { value: center0 };
-      shader.vertexShader = `attribute vec3 restPosition;\nuniform vec4 motion, eyeAt, lipShape; uniform vec3 headCenter;\nvarying float lidTravel; varying vec3 vHead;\n${shader.vertexShader}`
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;' + animateSkin);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec2 skinDetail; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.vertexShader = `attribute vec3 restPosition;\nattribute float blood;\nuniform vec4 motion, eyeAt, lipShape; uniform vec3 headCenter;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${shader.vertexShader}`
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
+      shader.vertexShader = correctiveShader(shader.vertexShader);
+      shader.fragmentShader = `uniform vec4 motion; uniform vec2 skinDetail; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
@@ -469,6 +472,11 @@ export class Hair {
         float cornerShade = patchAt(faceXY, vec2(lipShape.y*1000.0, lipShape.x*1000.0-2.0), vec2(3.2,2.1));
         float ear = smoothstep(71.0,80.0,faceXY.x) * patchAt(vec2(vHead.z*1000.0,eye.y),vec2(-7,-20),vec2(9,12));
         diffuseColor.rgb *= 1.0 - vec3(0.52,0.6,0.61) * nostril - 0.29 * cornerShade * faceMask - vec3(0.18,0.35,0.32)*ear;
+        // Boltce proti světlu prosvítají, prsty přidá osvětlení podle zakřivení.
+        skinThin = smoothstep(0.066, 0.077, abs(vHead.x)) * patchAt(vec2(vHead.z*1000.0, eye.y), vec2(-9.0, -18.0), vec2(17.0, 26.0));
+        float bloodAmount = vBlood + 0.4 * skinThin; // uši jsou prokrvené
+        ${bloodTint}
+        float skinPores = grain * 0.00002;
         // Rty: obrys se srdíčkem nahoře a obloukem dole, koutky klesají.
         float lipMask = 0.0;
         if (vHead.z > 0.0) {
@@ -498,6 +506,8 @@ export class Hair {
           }
         }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor - sheen, 0.44, lipMask) + grain * 0.11, 0.32, 0.86);');
+      shader.fragmentShader = skinLighting(shader.fragmentShader)
+        .replace('normal = skinBump(', 'skinThin = max(skinThin, smoothstep(70.0, 160.0, skinCurve) * step(0.17, length(vHead)));\n      normal = skinBump(');
     };
   }
 

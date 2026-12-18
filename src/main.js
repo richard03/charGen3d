@@ -12,7 +12,10 @@ import { BodyShape, PARAMS } from './shape/shape.js';
 import { SHAPE_MENU } from './shape/adjectives.js';
 import { FACE, FACE_KEYS } from './face/face.js';
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, naturalLips } from './color/colors.js';
-import { Eyes } from './face/eyes.js';
+import { Eyes, KEY_LIGHT } from './face/eyes.js';
+import { correctiveShader, prepareCorrectives } from './shape/correct.js';
+import { Flesh } from './shape/flesh.js';
+import { prepareBlood } from './face/skin.js';
 import { describe, difference, readDescription, tagColor, tagSex, tagTest, toggleTag } from './character/describe.js';
 import { GROOM_ROWS } from './character/numbers.js';
 import { Hair } from './hair/hair.js';
@@ -103,6 +106,8 @@ const surfaces = {
   normal: new THREE.MeshNormalMaterial(offset),
   uv: new THREE.MeshStandardMaterial({ map: checkerTexture(), roughness: 0.8, ...offset }),
 };
+// Korekce kloubů platí pro všechny povrchy, jinak by se tvar při přepnutí povrchu změnil.
+for (const key of ['normal', 'uv']) surfaces[key].onBeforeCompile = (shader) => { shader.vertexShader = correctiveShader(shader.vertexShader); };
 const wireMaterial = new THREE.LineBasicMaterial({ color: '#14181b', transparent: true, opacity: 0.7 });
 
 const gltf = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${BASE}draco/`));
@@ -138,10 +143,20 @@ async function loadBody(sex, lod) {
   body.quadWire = body.wire = makeWire(body.skins[0], edges);
   body.skins[0].add(body.wire);
   body.rig = new Rig(root, body.skins[0]);
+  for (const skin of body.skins) {
+    prepareCorrectives(skin);
+    prepareBlood(skin);
+  }
   body.shape = new BodyShape(body.rig, body.meshes.map((m) => m.mesh));
   body.life = new FaceMotion();
   body.eyes = new Eyes(body.shape, body.life);
   body.hair = new Hair(body, surfaces.clay);
+  body.flesh = new Flesh(body);
+  const paint = body.hair.skinMaterial.onBeforeCompile;
+  body.hair.skinMaterial.onBeforeCompile = (shader, renderer) => {
+    paint(shader, renderer);
+    body.flesh.patch(shader);
+  };
   return body;
 }
 
@@ -238,6 +253,7 @@ const shapes = { male: {}, female: {} };
 function reshape() {
   if (!body || body.shapeUsed === shapes[body.sex]) return;
   body.shape.apply(shapes[body.sex]);
+  body.flesh.setShape(body.shape.params);
   body.shapeUsed = shapes[body.sex];
   body.groomUsed = null; // vlasy vyrůstají z pokožky, po změně tvaru se postaví znovu
   brain?.setRig(body.rig);
@@ -442,6 +458,7 @@ function setLight() {
   const a = THREE.MathUtils.degToRad(Number($('#light').value));
   key.position.set(Math.sin(a) * 3, 3, Math.cos(a) * 3);
   rim.position.set(-Math.sin(a) * 3, 2.2, -Math.cos(a) * 3);
+  KEY_LIGHT.value.copy(key.position).normalize();
 }
 
 function resize() {
@@ -522,6 +539,10 @@ function showSide(side) {
 showSide('words');
 $('#trisRange').addEventListener('input', (e) => setTris(fromSlider(Number(e.target.value))));
 $('#light').addEventListener('input', setLight);
+// Převod jasů scény na obrazovku. Program materiálů se přeloží sám.
+for (const input of document.querySelectorAll('input[name=tone]')) {
+  input.addEventListener('change', () => { renderer.toneMapping = THREE[`${input.value}ToneMapping`]; });
+}
 $('#spin').addEventListener('change', (e) => { controls.autoRotate = e.target.checked; });
 addEventListener('resize', resize);
 
@@ -901,6 +922,7 @@ renderer.setAnimationLoop((now) => {
   // I při ručním pózování musí vlasy reagovat na novou polohu kostí.
   body?.life.update(timer.getDelta(), brain, manual, Number($('#expression').value));
   body?.hair.update(timer.getDelta());
+  body?.flesh.update(timer.getDelta());
   controls.update();
   aimZoom();
   posing.update();

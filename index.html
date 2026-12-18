@@ -94,6 +94,11 @@
     <button type="button" data-view="back">Zezadu</button>
     <button type="button" data-view="head">Hlava</button>
   </div></fieldset>
+  <fieldset><legend>Podání barev</legend><div class="seg">
+    <label title="Kontrastní filmový vzhled (ACES)"><input type="radio" name="tone" value="ACESFilmic" checked><span>Filmové</span></label>
+    <label title="Barvy přesně podle zadání (Khronos PBR Neutral)"><input type="radio" name="tone" value="Neutral"><span>Věrné</span></label>
+    <label title="Měkký, méně sytý vzhled (AgX)"><input type="radio" name="tone" value="AgX"><span>Měkké</span></label>
+  </div></fieldset>
   <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
   <label class="row" id="wireRow">Síť polygonů<input type="checkbox" id="wire"></label>
   <label class="row">Otáčet <input type="checkbox" id="spin"></label>
