@@ -101,7 +101,7 @@ export function naturalLips(skin) {
 // Nabídka v panelu. Význam slovu dá podstatné jméno. more = další barvy, které umí použít popis postavy.
 export const COLOR_MENU = [
   { part: 'skin', title: 'Kůže', noun: 'kůže', words: ['tělová', 'porcelánová', 'bledá', 'růžová', 'opálená', 'olivová', 'snědá', 'hnědá', 'tmavá', 'černá', 'šedá', 'zelená', 'modrá', 'červená'], more: ['bílá', 'fialová', 'zlatá'] },
-  { part: 'hair', title: 'Vlasy, vousy a obočí', noun: 'vlasy', words: ['blond', 'světlé', 'hnědé', 'tmavé', 'kaštanové', 'rezavé', 'černé', 'prošedivělé', 'šedivé', 'stříbrné', 'bílé', 'červené', 'oranžové', 'růžové', 'fialové', 'modré', 'zelené'], more: [] },
+  { part: 'hair', title: 'Vlasy, vousy a obočí', noun: 'vlasy', words: ['blond', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'kaštanové', 'rezavé', 'černé', 'prošedivělé', 'šedivé', 'stříbrné', 'bílé', 'červené', 'oranžové', 'růžové', 'fialové', 'modré', 'zelené'], more: [] },
   { part: 'eyes', title: 'Oči', noun: 'oči', words: ['modré', 'světle modré', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'zelené', 'šedé', 'oříškové', 'jantarové', 'černé', 'tyrkysové', 'fialové', 'červené'], more: ['bílé'] },
   { part: 'lips', title: 'Rty', noun: 'rty', words: ['přirozené', 'světlé', 'tmavé', 'růžové', 'malinové', 'červené', 'vínové', 'korálové', 'broskvové', 'hnědé', 'bledé', 'fialové', 'černé'], more: ['modré', 'bílé'] },
 ];

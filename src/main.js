@@ -17,8 +17,8 @@ import { Eyes, KEY_LIGHT } from './face/eyes.js';
 import { correctiveShader, prepareCorrectives } from './shape/correct.js';
 import { Flesh } from './shape/flesh.js';
 import { prepareBlood } from './face/skin.js';
-import { difference, readDescription, tagColor, tagSex } from './character/describe.js';
-import { PICK_MENU, PICK_TAGS, pick, picked } from './character/menu.js';
+import { HIDDEN, difference, readDescription, tagColor, tagSex } from './character/describe.js';
+import { PICK_MENU, PICK_TAGS, pick, pickLabel, picked } from './character/menu.js';
 import { GROOM_ROWS } from './character/numbers.js';
 import { Hair } from './hair/hair.js';
 import { GROOM_MENU, emptyGroom, groomFor } from './hair/styles.js';
@@ -830,7 +830,16 @@ function syncDescription() {
   }
   const person = character();
   for (const { row, select, swatch } of PICKS) {
-    select.value = picked(person, row);
+    const tag = picked(person, row);
+    // Odstupňované slovo z popisu dostane vlastní dočasnou volbu hned za základní („nepatrně plné“ za „plné“).
+    select.querySelector('.graded')?.remove();
+    if (tag && ![...select.options].some((o) => o.value === tag)) {
+      const [text, base] = pickLabel(row, tag);
+      const option = Object.assign(new Option(text, tag), { className: 'graded' });
+      const after = [...select.options].find((o) => o.value === base?.tag);
+      select.add(option, after?.nextSibling ?? null);
+    }
+    select.value = tag;
     if (swatch) swatch.style.background = colorFor(sex, row.color);
   }
 }
@@ -854,6 +863,10 @@ function applyDescription(settle = true) {
     const notes = [];
     if (found !== sex) notes.push(`Podle popisu jde o ${WHOM[found]}.`);
     notes.push(...dropped);
+    // Skryté drobnosti (nepravidelnost tváře) text nepopisuje, proto zůstanou, jak byly.
+    for (const key of HIDDEN) if (person.shape[key] === undefined && shapes[found][key] !== undefined) {
+      person.shape = { ...person.shape, [key]: shapes[found][key] };
+    }
     applying = true;
     setSex(found);
     setCharacter(person);

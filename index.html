@@ -37,6 +37,9 @@
   </div>
   <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
     <div class="seg"><button type="button" id="generateFace">Náhodný obličej</button></div>
+    <label class="pick"><span>Výraz tváře</span>
+      <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
+    </label>
   </div>
   <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
     <div class="seg"><button type="button" id="generateHair">Náhodné vlasy</button></div>
@@ -44,9 +47,6 @@
   <div class="pane picks" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden>
     <div class="seg"><button type="button" id="generateColor">Náhodné barvy</button></div>
   </div>
-  <label class="pick"><span>Výraz tváře</span>
-    <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
-  </label>
   <div class="seg">
     <button type="button" id="loadPerson">Načíst TXT/JSON</button>
     <button type="button" id="exportGlb">Export GLB</button>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generate, historyOf, loadConfig, loadText, saveText } from '../src/character/studio.js';
-import { describe, difference, readDescription } from '../src/character/describe.js';
+import { HIDDEN, describe, difference, readDescription } from '../src/character/describe.js';
 import { detailWeight, shapeValue } from '../src/shape/shape.js';
 import { FaceShape, FACE_PARAMS } from '../src/face/face.js';
 import { Flesh } from '../src/shape/flesh.js';
@@ -58,7 +58,8 @@ for (const sex of ['male', 'female']) {
     assert.doesNotMatch(saved, /[0-9#+−]/);
     const result = loadText(saved);
     assert.equal(result.sex, sex);
-    assert.deepEqual(difference(result.character, original), [], saved);
+    assert.doesNotMatch(saved, /tvář výš/); // nepravidelnost tváře popis nezmiňuje
+    assert.deepEqual(difference(result.character, original).filter((k) => !HIDDEN.includes(k)), [], saved);
   }
 }
 assert.throws(() => loadText('bez hlavičky'));

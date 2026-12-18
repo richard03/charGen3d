@@ -1,8 +1,8 @@
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { FACE } from '../face/face.js';
 import { GROOM_MENU } from '../hair/styles.js';
-import { COLOR_MENU } from '../color/colors.js';
-import { hasTag, saidTest, tagTest, toggleTag } from './describe.js';
+import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR } from '../color/colors.js';
+import { hasTag, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
 
 // Nabídka levého panelu: každá vlastnost je jeden výběr. Slova z jedné části nabídky se tu dělí podle toho,
 // co spolu nejde („malá“ a „vysoká“ postava), od toho, co se kombinuje („vysoká“ a „hubená“).
@@ -10,7 +10,7 @@ import { hasTag, saidTest, tagTest, toggleTag } from './describe.js';
 const SHAPE_ROWS = {
   Postava: [
     ['Výška', 'průměrná', ['malá', 'vysoká', 'obrovská']],
-    ['Stavba', 'průměrná', ['vychrtlá', 'hubená', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní']],
+    ['Stavba', 'průměrná', ['vychrtlá', 'hubená', 'drobná', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní']],
   ],
   'Části těla': [
     ['Nohy', 'průměrné', ['dlouhé nohy', 'krátké nohy']],
@@ -101,11 +101,17 @@ export const PICK_MENU = {
       label, none, options: list.map((word) => ({ label: noun ? word : strip(word, word.split(' ').at(-1)), tag: noun ? `${word} ${noun}` : word })),
     }))),
   }],
-  face: FACE.map(({ title }) => ({
-    title, rows: FACE_ROWS[title].map(([label, none, list]) => ({
+  // Tvar hlavy je hned pod výrazem tváře, bez vlastního nadpisu.
+  face: [...FACE.map(({ title }) => ({
+    title: title === 'Tvar hlavy' ? '' : title, rows: FACE_ROWS[title].map(([label, none, list]) => ({
       label, none, options: list.map((word) => ({ label: shortLabel(word), tag: word })),
     })),
-  })),
+  })), {
+    title: 'Pleť', rows: [
+      { label: 'Pihy', none: 'bez pih', options: [['jemné', 'jemné pihy'], ['pihy', 'pihy'], ['výrazné', 'výrazné pihy']].map(([label, tag]) => ({ label, tag })) },
+      { label: 'Vrásky', none: 'bez vrásek', options: [['jemné', 'jemné vrásky'], ['vrásky', 'vrásky'], ['hluboké', 'hluboké vrásky']].map(([label, tag]) => ({ label, tag })) },
+    ],
+  }],
   hair: GROOM_MENU.map((part) => ({
     title: part.title, key: part.key, rows: GROOM_ROWS[part.key].map(([label, none, kind, list]) => ({
       label, none, options: (list ?? part[kind]).map((word) => ({
@@ -136,16 +142,39 @@ export const PICK_TAGS = Object.values(PICK_MENU).flatMap((groups) => groups.fla
 
 // Která volba řádku na postavě platí. Přednost má výraz, který je v popisu; potom první, který by na postavě
 // nic nezměnil; jinak výchozí volba ('').
+// Popis může slovo odstupňovat („nepatrně plné tváře“). Výběr pak ukáže právě tenhle stupeň.
+const GRADES = ['nepatrně ', 'trochu ', 'dost ', 'velmi ', 'extrémně '];
+const graded = (tag, grade) => (/^(oči|koutky) /.test(tag) ? tag.replace(' ', ` ${grade}`) : grade + tag);
 export function picked(character, row) {
   const said = saidTest(character);
+  // Bez vlasů popis jmenuje barvu u vousů nebo obočí („černé obočí“); výběr ji ukáže stejně.
+  if (row.color === 'hair') {
+    const nouns = ['vlasy', 'vousy', 'obočí'];
+    const found = row.options.find((o) => nouns.some((noun) => said(o.tag.replace(/ vlasy$/, ` ${noun}`))));
+    if (found) return found.tag;
+  }
+  const exact = row.options.find((o) => said(o.tag));
+  if (exact) return exact.tag;
+  for (const o of row.options) for (const grade of GRADES) if (said(graded(o.tag, grade))) return graded(o.tag, grade);
   const test = tagTest(character);
-  return (row.options.find((o) => said(o.tag)) ?? row.options.find((o) => test(o.tag)))?.tag ?? '';
+  return row.options.find((o) => test(o.tag))?.tag ?? '';
+}
+// Popisek volby, i odstupňované: „nepatrně plné“. Druhá hodnota je volba, ke které stupeň patří.
+export function pickLabel(row, tag) {
+  for (const o of row.options) {
+    if (o.tag === tag) return [o.label, o];
+    for (const grade of GRADES) if (graded(o.tag, grade) === tag) return [/^(oči|koutky) /.test(o.tag) ? o.label.replace(/^/, grade) : grade + o.label, o];
+  }
+  return [tag, null];
 }
 
 // Vybere v řádku novou volbu. Předchozí se zruší, výchozí volba ('') jen zruší předchozí.
 export function pick(character, row, tag) {
   const before = picked(character, row);
   if (before === tag) return character;
+  // Barva se jen přebarví: slovo „vlasy“ by holé hlavě přidalo účes.
+  if (row.color === 'hair') return { ...character, groom: { ...character.groom, color: tag ? tagColor(tag) : DEFAULT_HAIR } };
+  if (row.color) return { ...character, colors: { ...character.colors, [row.color]: tag ? tagColor(tag) : DEFAULT_COLORS[row.color] } };
   let next = before ? toggleTag(character, before) : character;
   if (tag && !hasTag(next, tag)) next = toggleTag(next, tag);
   return next;

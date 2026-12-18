@@ -46,6 +46,9 @@ const grade = (list) => GRADED.flatMap((prefix) => list.map(({ text, adjective, 
   ...rest, ...(adjective && { adjective: prefix + adjective }),
 })));
 
+// Parametry, které popis nezmiňuje. Text je při čtení nezmění, aplikace jim nechá dosavadní hodnotu.
+export const HIDDEN = ['asymmetry'];
+
 // Části popisu: co porovnávat (view) a jakými slovy a čísly se dá rozdíl popsat.
 const WEIGHT = { tie: 10, crown: 10, dreads: 10, braid: 10, part: 3 }; // změní je jen celý střih nebo pěšinka, ty proto musí přijít první
 const bare = { hair: (g) => !hasHair(g.hair), beard: (g) => !hasBeard(g.beard), brow: (g) => g.brow.thick < 0.005 };
@@ -53,7 +56,8 @@ const shapeView = (keys) => (c) => Object.fromEntries(keys.map((k) => [k, c.shap
 const groomView = (part, empty) => (c) => (bare[part](c.groom) ? empty : c.groom[part]);
 const SECTIONS = {
   body: { view: shapeView(PARAMS.map(([k]) => k)), words: grade(shapeWords), numbers: NUMBERS.body },
-  face: { view: shapeView(FACE_KEYS), words: grade(faceWords), numbers: NUMBERS.face },
+  // Nepravidelnost tváře je drobnost, která uživatele nezajímá: popis o ní mlčí.
+  face: { view: shapeView(FACE_KEYS.filter((k) => !HIDDEN.includes(k))), words: grade(faceWords), numbers: NUMBERS.face },
   hair: { view: groomView('hair', NO_HAIR), words: groomWords(GROOM_PARTS.hair), numbers: NUMBERS.hair },
   beard: { view: groomView('beard', NO_BEARD), words: groomWords(GROOM_PARTS.beard), numbers: NUMBERS.beard },
   brow: { view: groomView('brow', { thick: 0 }), words: groomWords(GROOM_PARTS.brow), numbers: NUMBERS.brow },
