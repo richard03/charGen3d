@@ -197,7 +197,7 @@ export function readDescription(text, sex) {
   if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
   const { character } = report;
   return {
-    sex: found, unknown: report.unknown, unseen: report.unseen, guessed: report.guessed,
+    sex: found, unknown: report.unknown, unseen: [...report.unseen, ...clothes.unsupported], guessed: report.guessed,
     character: { ...character, outfit: clothes.outfit(found), groom: groomFor(found, character.groom) }, dropped: groomNotes(found, character.groom),
   };
 }

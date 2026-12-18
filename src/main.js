@@ -1,5 +1,5 @@
 import { Wardrobe } from './clothes/linen.js';
-import { garments, linen, piece, underwear } from './clothes/outfit.js';
+import { GARMENTS, fabrics, colorWord, linen, piece, underwear } from './clothes/outfit.js';
 import { download, generate, historyOf, loadConfig, loadText, saveConfig, saveText } from './character/studio.js';
 import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
@@ -22,7 +22,7 @@ import { HIDDEN, difference, readDescription, tagColor, tagSex } from './charact
 import { PICK_MENU, PICK_TAGS, pick, pickLabel, picked } from './character/menu.js';
 import { GROOM_ROWS } from './character/numbers.js';
 import { Hair } from './hair/hair.js';
-import { GROOM_MENU, emptyGroom, groomFor } from './hair/styles.js';
+import { GROOM_MENU, carryGroom, emptyGroom, groomFor } from './hair/styles.js';
 
 const BASE = import.meta.env.BASE_URL;
 // Trojúhelníky celé postavy včetně očí v úrovních exportovaných z Blenderu.
@@ -486,6 +486,30 @@ function resize() {
 }
 
 // Muž, nebo žena: volba je v obou panelech a přepne i model ve scéně. Vrátí true, když se pohlaví změnilo.
+// Ruční přepnutí pohlaví: nová postava převezme vše, co pro ni dává smysl (tvar, obličej, barvy, oblečení,
+// účes). Co smí mít jen jedno pohlaví (vousy, culíky), si každá postava pamatuje a po návratu ho zase má.
+function switchSex(value) {
+  if (value === sex) return setSex(value);
+  const from = sex;
+  shapes[value] = { ...shapes[from] };
+  colors[value] = { ...colors[from] };
+  const previous = outfits[value];
+  outfits[value] = outfits[from].filter(g => g.item !== 'bandeau').map(g => ({ ...g }));
+  if (value === 'female') {
+    const bottom = outfits[value].find(g => g.item === 'braies');
+    const band = previous.find(g => g.item === 'bandeau');
+    if (arrived?.sex === from && arrived.bottom === outfits[from].find(g => g.item === 'braies')) {
+      if (band) outfits[value].splice(bottom ? 1 : 0, 0, band);
+    } else if (bottom) outfits[value].splice(1, 0, piece('bandeau', bottom.color, { material: bottom.material }));
+  }
+  // Vlasy nezměněné od posledního přepnutí (muž dostal náhradu za culík) vrátí ženě její původní účes.
+  const untouched = arrived?.sex === from && arrived.hair === grooms[from].hair;
+  const groom = untouched ? { ...grooms[from], hair: grooms[value].hair } : grooms[from];
+  grooms[value] = carryGroom(value, groom, grooms[value]);
+  arrived = { sex: value, bottom: outfits[value].find(g => g.item === 'braies'), hair: grooms[value].hair };
+  return setSex(value);
+}
+let arrived = null;
 function setSex(value) {
   for (const input of document.querySelectorAll('input[name=sex]')) input.checked = input.value === value;
   if (value === sex) return false;
@@ -525,7 +549,7 @@ function syncPanels() {
 }
 
 for (const panel of [words, detail]) panel.addEventListener('change', (e) => {
-  if (e.target.name === 'sex') setSex(e.target.value);
+  if (e.target.name === 'sex') switchSex(e.target.value);
   else if (!e.target.closest('#detailModel')) syncPanels();
   else if (e.target.id === 'tris' || e.target.id === 'trisRange') {
     if (e.target.id === 'tris') setTris(Number(e.target.value));
@@ -756,33 +780,63 @@ let written = null; // popis, který do pole napsala aplikace
 let read = null; // text, který už je použitý
 // Slova nabízejí pojmenované odstíny, detailní panel libovolnou barvu.
 const clothesControls = [];
-for (const [item, label] of Object.entries(garments)) {
-  const wordsRow = document.createElement('label');
-  wordsRow.className = 'garment';
-  const select = document.createElement('select');
+const wearChange = (item, update, together = false) => {
+  const current = new Map(outfits[sex].map(g => [g.item, g]));
+  const before = current.get(item);
+  const next = update(before);
+  if (together && item === 'braies' && sex === 'female') {
+    if (!next) current.delete('bandeau');
+    else if (!current.has('bandeau') || !before || before.color !== next.color || before.material !== next.material) {
+      current.set('bandeau', piece('bandeau', next.color, { material: next.material }));
+    }
+  }
+  if (next) current.set(item, next);
+  else current.delete(item);
+  outfits[sex] = Object.keys(GARMENTS).filter(k => current.has(k)).map(k => current.get(k));
+  syncPanels();
+  queueShape();
+};
+for (const [item, spec] of Object.entries(GARMENTS)) {
+  // Druh oblečení: nadpis se zaškrtávátkem „nosí“, pod ním vlastnosti (barva, délka, šířka…).
+  const group = document.createElement('fieldset');
+  group.className = 'pickset garmentset';
+  const legend = document.createElement('legend');
+  legend.innerHTML = `<label><input type="checkbox"> ${item === 'braies' ? 'Spodní prádlo' : spec.label}</label>`;
+  const wear = legend.querySelector('input');
+  group.append(legend);
+  const selects = {};
+  const row = (key, label, options) => {
+    const line = document.createElement('label');
+    line.className = 'pick';
+    const select = document.createElement('select');
+    select.append(...options);
+    line.append(Object.assign(document.createElement('span'), { textContent: label }), select);
+    group.append(line);
+    selects[key] = select;
+    select.addEventListener('change', () => wearChange(item, (g) => g && select.value !== 'custom' ? { ...g, [key]: select.value } : g, true));
+  };
   const custom = new Option('vlastní odstín', 'custom');
   custom.disabled = true;
-  select.append(new Option('bez', ''), ...linen.map(([hex, plural, singular]) =>
-    new Option(item === 'braies' ? plural : singular, hex)), custom);
-  wordsRow.append(label, select);
-  $('#paneClothes').append(wordsRow);
+  row('color', 'Barva', [...linen.map((entry) => {
+    const option = new Option(colorWord(item, entry), entry[0]);
+    option.style.setProperty('--c', entry[0]);
+    return option;
+  }), custom]);
+  row('material', 'Materiál', Object.entries(fabrics).map(([id, name]) => new Option(name, id)));
+  for (const [key, option] of Object.entries(spec.options)) {
+    row(key, option.label, Object.entries(option.values).map(([value, [words, , , label]]) => new Option(label ?? words, value)));
+  }
+  wear.addEventListener('change', () => wearChange(item, (g) => wear.checked ? g ?? piece(item) : null, true));
+  if (item !== 'bandeau') $('#paneClothes').append(group);
 
-  const row = document.createElement('div');
-  row.className = 'garment';
-  row.innerHTML = `<label><input type="checkbox"> ${label}</label><input type="color" aria-label="Barva – ${label}">`;
-  const [toggle, dye] = row.querySelectorAll('input');
-  $('#detailClothes').append(row);
-  const change = (color) => {
-    const current = new Map(outfits[sex].map(g => [g.item, g]));
-    if (color) current.set(item, piece(item, color));
-    else current.delete(item);
-    outfits[sex] = Object.keys(garments).filter(k => current.has(k)).map(k => current.get(k));
-    queueShape();
-  };
-  select.addEventListener('change', () => change(select.value));
-  toggle.addEventListener('change', () => change(toggle.checked && dye.value));
-  dye.addEventListener('input', () => change(dye.value));
-  clothesControls.push({ item, select, toggle, dye });
+  const detail = document.createElement('div');
+  detail.className = 'garment';
+  detail.innerHTML = `<label><input type="checkbox"> ${spec.label}</label><input type="color" aria-label="Barva – ${spec.label}">`;
+  const [toggle, dye] = detail.querySelectorAll('input');
+  $('#detailClothes').append(detail);
+  toggle.addEventListener('change', () => wearChange(item, (g) => toggle.checked ? { ...(g ?? piece(item)), color: dye.value } : null));
+  dye.addEventListener('input', () => wearChange(item, (g) => g && { ...g, color: dye.value }));
+  clothesControls.push({ item, group, wear, selects, toggle, dye });
 }
 for (const panel of [$('#paneClothes'), $('#detailClothes')]) {
   const actions = document.createElement('div');
@@ -802,13 +856,22 @@ for (const panel of [$('#paneClothes'), $('#detailClothes')]) {
   panel.append(actions);
 }
 function syncClothes() {
-  for (const { item, select, toggle, dye } of clothesControls) {
+  for (const { item, group, wear, selects, toggle, dye } of clothesControls) {
     const garment = outfits[sex].find(g => g.item === item);
-    select.value = garment?.color.toLowerCase() ?? '';
-    if (select.selectedIndex < 0) select.value = 'custom';
+    const band = item === 'braies' && outfits[sex].find(g => g.item === 'bandeau');
+    const shown = garment ?? piece(item);
     toggle.checked = !!garment;
+    wear.checked = !!garment || !!band;
+    wear.indeterminate = item === 'braies' && sex === 'female' && !!band !== !!garment;
+    toggle.closest('.garment').hidden = item === 'bandeau' && sex !== 'female' && !garment;
+    group.classList.toggle('off', !garment);
+    for (const [key, select] of Object.entries(selects)) {
+      select.disabled = !garment;
+      select.value = key === 'color' ? shown.color.toLowerCase() : shown[key];
+      if (select.selectedIndex < 0) select.value = 'custom';
+    }
     dye.disabled = !garment;
-    dye.value = garment?.color ?? piece(item).color;
+    dye.value = shown.color;
   }
 }
 
@@ -872,6 +935,7 @@ function applyDescription(settle = true) {
       person.shape = { ...person.shape, [key]: shapes[found][key] };
     }
     applying = true;
+    arrived = null;
     setSex(found);
     setCharacter(person);
     applying = false;
@@ -902,12 +966,13 @@ description.addEventListener('keydown', (e) => {
 });
 
 // Jedna položka historie pro celé tažení posuvníku nebo potvrzený popis.
-const snapshot = () => ({ sex, shapes, grooms, colors, outfits });
+const snapshot = () => ({ sex, shapes, grooms, colors, outfits, arrived });
 function restore(state) {
   Object.assign(shapes, state.shapes);
   Object.assign(grooms, state.grooms);
   Object.assign(colors, state.colors);
   Object.assign(outfits, state.outfits);
+  arrived = state.arrived;
   setSex(state.sex);
   written = null;
   syncPanels();
@@ -933,6 +998,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function replacePerson(who, person) {
+  arrived = null;
   shapes[who] = person.shape;
   outfits[who] = person.outfit;
   colors[who] = person.colors;
@@ -1040,6 +1106,7 @@ renderer.setAnimationLoop((now) => {
   body?.life.update(timer.getDelta(), brain, manual, Number($('#expression').value));
   body?.hair.update(timer.getDelta());
   body?.flesh.update(timer.getDelta());
+  body?.wardrobe.animate(timer.getDelta());
   controls.update();
   aimZoom();
   posing.update();

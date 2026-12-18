@@ -30,6 +30,9 @@ legend { padding: 0 0 5px; color: var(--dim); }
 .pick { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; color: var(--dim); }
 .pick select { padding: 4px 6px; }
 .pick .seg span { padding: 4px; }
+.garmentset { display: grid; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line, #ffffff14); }
+.garmentset legend label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.garmentset.off .pick { display: none; }
 .swatch { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 1px solid #ffffff40; border-radius: 50%; vertical-align: -1px; }
 #views { position: fixed; right: 16px; bottom: 14px; background: #22262aee; }
 [hidden] { display: none !important; }
@@ -101,6 +104,7 @@ textarea:focus-visible { outline: 0; border-color: var(--on); }
 }
 .seg button:disabled { opacity: 0.4; cursor: default; background: none; }
 
+.garment[hidden] { display: none; }
 .garment { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .garment label { cursor: pointer; }
 .garment input[type=checkbox] { accent-color: var(--on); }

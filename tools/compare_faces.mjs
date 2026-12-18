@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const output = process.argv[2] ?? 'dist/faces';
+const clothes = process.argv.includes('--clothes');
+const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (clothes ? 'dist/clothes' : 'dist/faces');
 mkdirSync(output, { recursive: true });
 // Přístup ke scéně je součástí pouze tohoto testovacího serveru.
 const comparison = `
@@ -27,6 +28,61 @@ window.checkSliders = async () => {
   input.closest('label').querySelector('button').click();
   await next();
   if (body.hair.detail.value.y < 0.9) throw Error('Automatické vrásky');
+};
+window.checkClothes = async () => {
+  sex = 'female';
+  outfits.female = underwear(sex);
+  await refresh();
+  const bottom = clothesControls.find(c => c.item === 'braies');
+  const band = clothesControls.find(c => c.item === 'bandeau');
+  if (band.group.isConnected || !bottom.wear.checked || !band.toggle.checked) throw Error('Společné prádlo');
+  bottom.wear.click();
+  if (outfits.female.length) throw Error('Svléknutí prádla');
+  bottom.wear.click();
+  if (outfits.female.length !== 2) throw Error('Obléknutí prádla');
+  band.dye.value = '#123456';
+  band.dye.dispatchEvent(new Event('input'));
+  if (outfits.female[0].color === outfits.female[1].color) throw Error('Samostatná změna barvy');
+  switchSex('male');
+  switchSex('female');
+  if (outfits.female[1]?.color !== '#123456') throw Error('Ztráta barvy po přepnutí');
+  await new Promise(resolve => requestAnimationFrame(resolve));
+};
+window.compareClothes = async (who, mode) => {
+  sex = who;
+  tris = mode === 'detail' ? MAX_TRIS : 7000;
+  const sets = [
+    'Modrá košile. Hnědé kalhoty. Rukavice. Vysoké boty.',
+    'Bílá košile s krátkými rukávy. Modrá sukně. Boty.',
+    'Červená tunika ke kolenům. Punčochy. Vysoké boty.',
+    'Bílá košile. Úzká sukně. Boty.',
+  ];
+  const w = 352, h = 530;
+  const sheet = document.createElement('canvas');
+  sheet.width = sets.length * w;
+  sheet.height = h * 4;
+  const ctx = sheet.getContext('2d');
+  renderer.setSize(w,h,false);
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  for (const [i,text] of sets.entries()) {
+    const person = readDescription(text, who).character;
+    setCharacter(person);
+    await refresh();
+    while (jobs.size) await new Promise(resolve => setTimeout(resolve, 10));
+    if (body?.sex !== who || !body.wardrobe.parts.size) throw Error(statusEl.textContent);
+    body.root.rotation.set(0,0,0);
+    body.rig.apply(new Map(i === 3 ? [['thigh_l.flex', 60]] : []));
+    for (let frame = 0; frame < 12; frame++) body.wardrobe.animate(1/60);
+    const target = new THREE.Vector3(0,body.shape.metrics.height/2,0);
+    for (const [row,angle] of [0,Math.PI/2,Math.PI,-Math.PI/2].entries()) {
+      camera.position.set(Math.sin(angle)*4.12,0,Math.cos(angle)*4.12).add(target);
+      camera.lookAt(target);
+      renderer.render(scene,camera);
+      ctx.drawImage(canvas,i*w,row*h,w,h);
+    }
+  }
+  return sheet.toDataURL();
 };
 window.compareFaces = async (who, mode) => {
   sex = who;
@@ -124,9 +180,9 @@ try {
     return r.result.value;
   };
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
-  await evaluate('checkSliders()');
-  for (const sex of ['female', 'male']) for (const mode of ['age', 'character', 'hair', 'clay']) {
-    const png = await evaluate(`compareFaces("${sex}", "${mode}")`);
+  await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
+  for (const sex of ['female', 'male']) for (const mode of clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay']) {
+    const png = await evaluate(`${clothes ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');
     writeFileSync(path, Buffer.from(png.split(',')[1], 'base64'));
     console.log(path);

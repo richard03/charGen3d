@@ -1,68 +1,240 @@
 import { normalize } from '../grades.js';
 
-export const garments = { braies: 'Lněné spodky', bandeau: 'Lněný prsní ovin' };
+// Katalog oblečení. Každý druh je podstatné jméno („kalhoty“) s vlastnostmi, které se vybírají zvlášť.
+// Pořadí je pořadí vrstev zevnitř ven a pořadí v popisu.
+// form: tvar barvy v popisu (plural „bílé kalhoty“, fem „bílá košile“, masc „bílý ovin“).
+// nouns: jak druh pozná čtení textu (bez diakritiky).
+// options: { klíč: { label, default, values: { hodnota: [slova v popisu, poznávací výraz, před|za podstatným jménem, popisek výběru?] } } }
+const LENGTH_LEG = {
+  above: ['nad kolena', 'nad kolen\\w*', 'after'],
+  knee: ['ke kolenům', 'ke? kolen\\w*|po kolena', 'after'],
+  calf: ['do půli lýtek', 'do pul\\w* lytek|po lytka', 'after'],
+  ankle: ['ke kotníkům', 'ke? kotnik\\w*|po kotniky|az na zem|ke? zemi', 'after'],
+};
+const SLEEVES = {
+  none: ['bez rukávů', 'bez rukavu', 'after'],
+  short: ['s krátkými rukávy', 's? kratk\\w* rukav\\w*', 'after'],
+  elbow: ['s rukávy po loket', 's? rukav\\w* po lok\\w*', 'after'],
+  forearm: ['s rukávy do půli předloktí', 's? rukav\\w* do pul\\w* predlokt\\w*', 'after'],
+  long: ['s dlouhými rukávy', 's? dlouh\\w* rukav\\w*', 'after'],
+};
+export const GARMENTS = {
+  braies: { label: 'Spodky', name: 'lněné spodky', form: 'plural', material: 'linen', color: '#e8e0cf', under: true,
+    nouns: ['spodk(?:y|u|ach|ami)', 'bracky'], options: {
+      length: { label: 'Délka', default: 'mid', values: {
+        short: ['krátké', 'kratk\\w*', 'before'], mid: ['do půli stehen', 'do pul\\w* stehen', 'after'], knee: ['ke kolenům', 'ke? kolen\\w*|po kolena', 'after'] } },
+    } },
+  bandeau: { label: 'Prsní ovin', name: 'horní díl spodního prádla', form: 'masc', material: 'linen', under: true, color: '#e8e0cf',
+    nouns: ['horni dil spodniho pradla', '(?:prsn\\w* )?ovin(?:u|em)?', 'prsn\\w* pas(?:u|e)?'], options: {} },
+  // Vlněné punčochy až do pasu, chodidlo uzavřené.
+  hose: { label: 'Punčochy', name: 'punčochy', form: 'plural', material: 'wool', color: '#536646',
+    nouns: ['puncoch(?:y|ach|ami)?', 'nohavic(?:e|emi|ich)?'], options: {} },
+  trousers: { label: 'Kalhoty', name: 'kalhoty', form: 'plural', material: 'wool', color: '#78533e',
+    nouns: ['kalhot(?:y|ach|ami)?'], options: {
+      fit: { label: 'Šířka', default: 'straight', values: {
+        tight: ['úzké', 'uzk\\w*|upnut\\w*', 'before'], straight: ['rovné', 'rovn\\w*', 'before'], wide: ['široké', 'sirok\\w*|voln\\w*|pytlov\\w*', 'before'] } },
+      length: { label: 'Délka nohavic', default: 'ankle', values: LENGTH_LEG },
+    } },
+  shirt: { label: 'Košile', name: 'košile', form: 'fem', material: 'linen', color: '#faf9f3',
+    nouns: ['kosil(?:e|i|emi|ich)'], options: {
+      sleeves: { label: 'Rukávy', default: 'long', values: Object.fromEntries(['none', 'short', 'elbow', 'long'].map((k) => [k, SLEEVES[k]])) },
+      length: { label: 'Délka', default: 'hip', values: {
+        crop: ['nad pupek', 'nad pupek|crop ?top\\w*|odhalujici bricho', 'after', 'crop top'], waist: ['krátká', 'kratk\\w*', 'before'], hip: ['přes boky', 'pres bok\\w*', 'after'] } },
+    } },
+  skirt: { label: 'Sukně', name: 'sukně', form: 'fem', material: 'wool', color: '#47688a',
+    nouns: ['sukn(?:e|i|emi|ich)', 'suknic(?:e|i)'], options: {
+      width: { label: 'Šířka', default: 'normal', values: {
+        narrow: ['úzká', 'uzk\\w*', 'before'], normal: ['rovná', 'rovn\\w*', 'before'], wide: ['široká', 'sirok\\w*|nabran\\w*|zvonov\\w*', 'before'] } },
+      length: { label: 'Délka', default: 'ankle', values: {
+        mini: ['velmi krátká', 'velmi kratk\\w*', 'before'], ...LENGTH_LEG,
+        floor: ['až na zem', 'az na zem|ke? zemi', 'after'] } },
+    } },
+  tunic: { label: 'Tunika', name: 'tunika', form: 'fem', material: 'wool', color: '#8d3932',
+    nouns: ['tunik(?:a|u|y|ou|ach)', 'tunice'], options: {
+      sleeves: { label: 'Rukávy', default: 'long', values: SLEEVES },
+      length: { label: 'Délka', default: 'thigh', values: {
+        hip: ['přes boky', 'pres bok\\w*', 'after'], thigh: ['do půli stehen', 'do pul\\w* stehen', 'after'],
+        knee: LENGTH_LEG.knee, calf: LENGTH_LEG.calf, ankle: LENGTH_LEG.ankle } },
+    } },
+  gloves: { label: 'Rukavice', name: 'rukavice', form: 'plural', material: 'leather', color: '#3b2a20',
+    nouns: ['rukavic(?:e|emi)?', 'palcak(?:y|u)'], options: {
+      fingers: { label: 'Prsty', default: 'full', values: { full: ['prstové', 'prstov\\w*', 'before'], none: ['bez prstů', 'bez prstu|bezprst\\w*', 'after'] } },
+      cuff: { label: 'Manžeta', default: 'wrist', values: { wrist: ['krátké', 'kratk\\w*', 'before'], long: ['dlouhé', 'dlouh\\w*', 'before'] } },
+    } },
+  shoes: { label: 'Boty', name: 'boty', form: 'plural', material: 'leather', color: '#3b2a20',
+    nouns: ['bot(?:y|ach|ami)?', 'strevic(?:e|ich|emi)', 'holink(?:y|ach|ami)', 'cizm(?:y|ach|ami)'], options: {
+      height: { label: 'Výška', default: 'low', values: {
+        low: ['nízké', 'nizk\\w*|strevic\\w*', 'before'], ankle: ['kotníkové', 'kotnikov\\w*', 'before'],
+        calf: ['polovysoké', 'polovysok\\w*', 'before'], knee: ['vysoké', 'vysok\\w*|holink\\w*|cizm\\w*', 'before'] } },
+    } },
+};
+export const garments = Object.fromEntries(Object.entries(GARMENTS).map(([item, g]) => [item, g.label]));
+
+// Odstíny látek a kůže: [barva, množné číslo, rod mužský]. Ženský tvar se odvodí.
 export const linen = [
   ['#e8e0cf', 'režné', 'režný'], ['#faf9f3', 'bílé', 'bílý'], ['#292728', 'černé', 'černý'],
   ['#8d3932', 'červené', 'červený'], ['#47688a', 'modré', 'modrý'], ['#536646', 'zelené', 'zelený'],
-  ['#78533e', 'hnědé', 'hnědý'], ['#878585', 'šedé', 'šedý'],
+  ['#78533e', 'hnědé', 'hnědý'], ['#3b2a20', 'tmavě hnědé', 'tmavě hnědý'], ['#878585', 'šedé', 'šedý'],
 ];
-export const piece = (item, color = linen[0][0]) => ({ item, color, material: 'linen' });
+// Barevné slovo ve tvaru, který kus potřebuje („bílá košile“, „bílé kalhoty“).
+export function colorWord(item, [, plural, masc]) {
+  const form = GARMENTS[item].form;
+  return form === 'plural' ? plural : form === 'fem' ? masc.replace(/ý$/, 'á') : masc;
+}
+
+const defaults = (item) => Object.fromEntries(Object.entries(GARMENTS[item]?.options ?? {}).map(([key, o]) => [key, o.default]));
+export const piece = (item, color = GARMENTS[item]?.color ?? linen[0][0], options = {}) =>
+  ({ item, color, material: GARMENTS[item]?.material ?? 'linen', ...defaults(item), ...options });
+// Spodky; u ženy k nim patří i prsní ovin ve stejné látce.
 export const underwear = (sex) => sex === 'female' ? [piece('braies'), piece('bandeau')] : [piece('braies')];
+export const fabrics = { linen: 'len', wool: 'vlna', leather: 'kůže' };
+const fabricWords = { linen: 'lněný', wool: 'vlněný', leather: 'kožený' };
+const ordered = (items) => Object.keys(GARMENTS).filter((k) => items.has(k)).map((k) => items.get(k));
 
 export function loadOutfit(value, sex) {
   if (value === undefined) return underwear(sex);
   if (!Array.isArray(value)) throw new Error('Oblečení musí být seznam.');
   const items = new Map();
+  // Dřívější samostatné kusy jsou teď vlastnosti.
+  const OLD = { mitts: { item: 'gloves', fingers: 'none' }, boots: { item: 'shoes', height: 'knee' } };
   value.forEach((g, i) => {
-    if (!g || typeof g.item !== 'string' || !Object.hasOwn(garments, g.item) || items.has(g.item)
-      || g.material !== 'linen' || typeof g.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(g.color)
-      || Object.keys(g).some((k) => !['item','color','material'].includes(k))) {
-      throw new Error(`Neplatný kus oblečení v outfit[${i}].`);
-    }
-    items.set(g.item, piece(g.item, g.color));
+    if (g && Object.hasOwn(OLD, g.item)) g = { ...g, ...OLD[g.item] };
+    const spec = g && typeof g.item === 'string' && Object.hasOwn(GARMENTS, g.item) ? GARMENTS[g.item] : null;
+    const bad = !spec || items.has(g.item) || typeof g.material !== 'string' || !Object.hasOwn(fabrics, g.material) || typeof g.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(g.color)
+      || Object.entries(g).some(([k, v]) => !['item', 'color', 'material'].includes(k) && (typeof v !== 'string' || !Object.hasOwn(spec.options[k]?.values ?? {}, v)));
+    if (bad) throw new Error(`Neplatný kus oblečení v outfit[${i}].`);
+    const { item, color, material, ...options } = g;
+    items.set(item, piece(item, color, { ...options, material }));
   });
-  return Object.keys(garments).filter((k) => items.has(k)).map((k) => items.get(k));
+  return ordered(items);
 }
 
-// Oddělíme oděv ještě před určováním rodu a barev očí, rtů a vlasů.
-const colors = new Map(linen.flatMap(([hex, a, b]) => [[normalize(a), hex], [normalize(b), hex]]));
-const pattern = new RegExp('(^|[^a-z])(?:(bez) +)?(?:v +)?(?:(' + [...colors.keys()].join('|') +
-  ') +)?(?:lnen(?:e|y|em|ych|eho) +)?(spodni(?:m|ho)? pradl[oaeu]|spodk(?:y|u|ach)|bracky|prsni(?:ho|m)? pas(?:u|e)?|(?:prsni(?:ho|m)? )?ovin(?:u|em)?|obleceni|nahy|naha)(?![a-z])', 'g');
+// --- čtení z textu ---
+// Kus v textu: [bez] [v] [barva] [vlastnosti a materiál] podstatné jméno [vlastnosti za ním].
+const colors = new Map();
+for (const [hex, , masc] of linen) {
+  const stem = normalize(masc).slice(0, -1);
+  for (const ending of ['y','a','e','ou','em','ym','ych','ymi','eho']) colors.set(stem + ending, hex);
+}
+const COLOR = [...colors.keys()].sort((a, b) => b.length - a.length).join('|');
+const MATERIAL = 'lnen\\w*|vlnen\\w*|kozen\\w*|soukenn\\w*';
+const optionWords = (where) => Object.values(GARMENTS).flatMap((g) => Object.values(g.options).flatMap((o) =>
+  Object.values(o.values).filter(([, , place]) => place === where).map(([, re]) => re)));
+const BEFORE = [...new Set([COLOR, MATERIAL, 'polodlouh\\w*', ...optionWords('before')])].join('|');
+const AFTER = [...new Set(optionWords('after'))].join('|');
+const aliases = {
+  skirt: { kratk: 'above', polodlouh: 'calf', dlouh: 'ankle' },
+  trousers: { kratk: 'above', dlouh: 'ankle' },
+  tunic: { kratk: 'hip', dlouh: 'ankle' },
+  shirt: { dlouh: 'hip' },
+};
+const NOUNS = Object.entries(GARMENTS).flatMap(([item, g]) => g.nouns.map((re) => [item, re]));
+const pattern = new RegExp(`(^|[^a-z])(?:(bez) +)?(?:ve? +)?((?:(?:${BEFORE}) +)*)(${[...NOUNS.map(([, re]) => re), 'spodni(?:m|ho)? pradl[oaeu]', 'obleceni', 'nahy', 'naha'].join('|')})((?: +(?:${AFTER}))*)(?![a-z])`, 'g');
+const itemOf = (noun) => NOUNS.find(([, re]) => new RegExp(`^(?:${re})$`).test(noun))?.[0];
+
+// Vlastnosti kusu z okolních slov. Slovo podstatného jména samo může nést vlastnost („holínky“ jsou vysoké).
+function materialIn(words) {
+  const match = /(?:^| )(lnen|vlnen|soukenn|kozen)/.exec(words);
+  return match && ({ lnen: 'linen', vlnen: 'wool', soukenn: 'wool', kozen: 'leather' })[match[1]];
+}
+
+function optionsIn(item, front, back) {
+  const found = {};
+  for (const [stem, length] of Object.entries(aliases[item] ?? {})) {
+    if (new RegExp(`(?:^| )${stem}\\w*`).test(front)) found.length = length;
+  }
+  const material = materialIn(front);
+  if (material) found.material = material;
+  for (const [key, option] of Object.entries(GARMENTS[item].options)) {
+    for (const [value, [, re, place]] of Object.entries(option.values)) {
+      if (new RegExp(`(?:^|[^a-z])(?:${re})(?![a-z])`).test(place === 'before' ? front : back)) found[key] = value;
+    }
+  }
+  return found;
+}
 
 export function clothesIn(text) {
   const items = new Map();
-  let explicit = false;
+  const unsupported = [];
+  let explicit = false; // spodní prádlo jmenované výslovně, jinak zůstává výchozí
   const chars = text.normalize('NFC').split('');
   for (const match of normalize(chars.join('')).matchAll(pattern)) {
-    const [all, prefix, without, color, noun] = match;
+    const [all, prefix, without, before, noun, after] = match;
     if (noun === 'obleceni' && !without) continue;
-    const item = /^(prsni|ovin)/.test(noun) ? 'bandeau' : /^(spodk|brack)/.test(noun) ? 'braies' : null;
-    items.set(item, without || noun.startsWith('nah') ? null : colors.get(color) ?? linen[0][0]);
-    if (item && !without) explicit = true;
+    const item = /^(spodni|nah|obleceni)/.test(noun) ? null : itemOf(noun);
+    const color = colors.get(new RegExp(`(?:^| )(${COLOR})(?= |$)`).exec(` ${before}`)?.[1]);
+    if (item) {
+      // Nevyhazovat nerozpoznané vlastnosti jen proto, že platí pro jiný kus.
+      const options = Object.values(GARMENTS[item].options).flatMap(o => Object.values(o.values));
+      for (const [where, words] of [['before', before], ['after', after]]) {
+        const allowed = options.filter(v => v[2] === where).map(v => v[1]);
+        if (where === 'before') allowed.push(COLOR, MATERIAL, ...Object.keys(aliases[item] ?? {}).map(stem => stem + '\\w*'));
+        if (words.trim() && (!allowed.length || !new RegExp('^(?:(?:' + allowed.join('|') + ')(?: +|$))+$').test(words.trim()))) {
+          unsupported.push(all.trim());
+        }
+      }
+    }
+    const removed = without || noun.startsWith('nah');
+    if (item) items.set(item, removed ? null : piece(item, color ?? GARMENTS[item].color, optionsIn(item, `${before} ${noun}`, after)));
+    else items.set(null, removed ? null : { color: color ?? linen[0][0], material: materialIn(before) ?? 'linen' });
+    if (item && GARMENTS[item].under && !without) explicit = true;
+    if (noun === 'obleceni' || noun.startsWith('nah')) items.set('all', null);
     chars.fill(' ', match.index + prefix.length, match.index + all.length);
   }
   return {
-    text: chars.join(''),
+    unsupported, text: chars.join(''),
     outfit(sex) {
       const base = new Map();
-      if (!explicit || items.has(null)) {
-        for (const g of underwear(sex)) base.set(g.item, items.has(null) ? items.get(null) : g.color);
+      if (!items.has('all') && (!explicit || items.has(null))) {
+        const set = items.get(null);
+        if (!items.has(null) || set) for (const g of underwear(sex)) base.set(g.item, { ...g, ...set });
       }
-      for (const [key,color] of items) if (key) base.set(key,color);
-      return Object.keys(garments).filter(k => base.get(k)).map(k => piece(k,base.get(k)));
+      for (const [key, value] of items) if (key && key !== 'all') base.set(key, value);
+      return ordered(new Map([...base].filter(([, value]) => value)));
     },
   };
 }
 
+// --- popis ---
+const rgb = (hex) => hex.slice(1).match(/../g).map((v) => parseInt(v, 16));
+const closest = (color) => {
+  const target = rgb(color);
+  const distance = ([hex]) => rgb(hex).reduce((d, v, i) => d + (v - target[i]) ** 2, 0);
+  return linen.reduce((a, b) => distance(a) <= distance(b) ? a : b);
+};
+const sentence = (text) => text[0].toUpperCase() + text.slice(1) + '.';
+
+// „Hnědé široké kalhoty ke kolenům.“ Výchozí vlastnosti se nezmiňují.
+export function garmentWords(g) {
+  const spec = GARMENTS[g.item];
+  const before = [], after = [];
+  for (const [key, option] of Object.entries(spec.options)) {
+    if (g[key] === option.default) continue;
+    const [words, , place] = option.values[g[key]];
+    (place === 'before' ? before : after).push(words);
+  }
+  if (g.material !== spec.material || g.item === 'braies') {
+    const word = fabricWords[g.material];
+    before.push(colorWord(g.item, [null, word.replace(/ý$/, 'é'), word]));
+  }
+  const name = spec.name.replace(/^lněn\S+ /, '');
+  return sentence([colorWord(g.item, closest(g.color)), ...before, name, ...after].join(' '));
+}
+
 export function outfitWords(outfit, sex) {
   if (!outfit.length) return 'Bez oblečení.';
-  if (JSON.stringify(outfit) === JSON.stringify(underwear(sex))) return 'V lněném spodním prádle.';
-  return outfit.map(({ item, color }) => {
-    const rgb = (hex) => hex.slice(1).match(/../g).map((v) => parseInt(v, 16));
-    const target = rgb(color);
-    const distance = ([hex]) => rgb(hex).reduce((d, v, i) => d + (v - target[i]) ** 2, 0);
-    const closest = linen.reduce((a, b) => distance(a) <= distance(b) ? a : b);
-    const word = closest[item === 'braies' ? 1 : 2];
-    return word[0].toUpperCase() + word.slice(1) + ' ' + garments[item].toLowerCase() + '.';
-  }).join(' ');
+  const under = outfit.filter((g) => GARMENTS[g.item].under);
+  const over = outfit.filter((g) => !GARMENTS[g.item].under);
+  const words = [];
+  if (JSON.stringify(under) === JSON.stringify(underwear(sex))) words.push('V lněném spodním prádle.');
+  else if (!under.length) words.push('Bez spodního prádla.');
+  else if (under.length === 2 && sex === 'female') {
+    // Ovin je ve slovním editoru součást prádla. Spodky mohou jeho výchozí odstín přepsat.
+    const [bottom, band] = under;
+    const material = fabricWords[band.material].replace(/ý$/, 'é');
+    words.push(sentence(closest(band.color)[1] + ' ' + material + ' spodní prádlo'));
+    if (bottom.color !== band.color || bottom.length !== 'mid' || bottom.material !== band.material) words.push(garmentWords(bottom));
+  } else words.push(...under.map(garmentWords));
+  words.push(...over.map(garmentWords));
+  return words.join(' ');
 }

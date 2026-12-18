@@ -94,6 +94,17 @@ const ONLY = [
 ];
 const foreign = (sex, groom) => ONLY.filter((o) => o.sex !== sex && o.has(groom));
 export const groomFor = (sex, groom) => foreign(sex, groom).reduce((g, o) => o.strip(g), groom);
+// Účes po přepnutí pohlaví: co dává smysl pro obě, se převezme; co druhé pohlaví mít nesmí, nahradí to, co
+// si cílová postava pamatuje. Vousy zdrojová žena mít nemohla, takže se muži vrátí jeho původní.
+export function carryGroom(to, groom, kept) {
+  const g = { ...groom };
+  if (to === 'male' && !hasBeard(g.beard)) g.beard = kept.beard;
+  for (const o of foreign(to, g)) {
+    if (o.strip(g).beard !== g.beard) g.beard = kept.beard;
+    else g.hair = foreign(to, kept).length ? o.strip(g).hair : kept.hair;
+  }
+  return groomFor(to, g);
+}
 // Proč groomFor něco odebere, jako věty pro uživatele.
 export const groomNotes = (sex, groom) => foreign(sex, groom).map((o) => o.note);
 // Pohlaví, které účes nebo vousy prozrazují, jinak null.

@@ -48,7 +48,7 @@ export async function exportBody(body, colors) {
       geometry.setAttribute('color', strands);
       mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 });
     } else if (clothes.has(source)) {
-      mesh.material = new THREE.MeshStandardMaterial({ color: source.material.color, roughness: 0.91, side: THREE.DoubleSide });
+      mesh.material = new THREE.MeshStandardMaterial({ color: source.material.color, roughness: source.material.roughness, side: THREE.DoubleSide });
     } else if (body.skins.includes(source)) {
       mesh.material = new THREE.MeshStandardMaterial({ color: colors.skin, roughness: 0.62 });
     } else {

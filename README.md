@@ -26,11 +26,20 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 - **Uložit JSON** v panelu Model zachová přesné hodnoty. **Načíst TXT/JSON** otevře konfiguraci i popis začínající slovem „Muž.“ nebo „Žena.“. Editor rozumí i starším souborům s čísly.
 - **Export GLB** uloží aktuální síť, kostru a pózu. Oči a vlasy používají barvy vrcholů. Vlastní shadery pokožky a pramenů, simulace vlasů, animace a editor se nepřenášejí.
 
-## Spodní prádlo
+## Oblečení
 
-Výchozí muž má lněné spodky, žena také jednoduchý lněný ovin kolem hrudníku bez ramínek. Starší označení „prsní pás“ zůstává platné. V kartě **Oblečení** lze oba kusy jednotlivě zapnout, obarvit nebo sundat. Slova nabízejí pojmenované odstíny a Detaily přesný výběr barvy. Příklady popisu jsou „Žena. Modré lněné spodky a bílý prsní ovin.“ a „Muž. Bez oblečení.“ Výčet kusů určuje celý oděv. Bez zmínky o oblečení se použije výchozí sada.
+V režimu **Slova** se spodní prádlo ovládá jako celek. Muž má ve výchozím stavu lněné spodky, žena navíc rovný ovin hrudníku bez ramínek. V režimu **Detaily** lze oba kusy nastavit zvlášť. Starší popisy s výrazy „prsní pás“ a „prsní ovin“ zůstávají platné.
 
-JSON uchovává seznam `outfit` s položkami `item` (`braies` nebo `bandeau`), `material` (`linen`) a `color` (hexadecimální barva). Starší soubory bez seznamu dostanou výchozí prádlo, prázdné pole zůstane prázdné. GLB zachová jednotlivé kusy, jejich barvy a vazbu na kostru. Vazba lnu, prošití a šňůrka v pase se vykreslují v editoru shaderem.
+Příklady popisu postavy
+
+- Žena. Modré spodní prádlo. Bílá košile s krátkými rukávy. Dlouhá zelená sukně. Černé boty.
+- Muž. Hnědé široké kalhoty ke kolenům. Černé rukavice bez prstů.
+
+Výčet svrchních kusů ponechá výchozí prádlo. Vynechat ho lze slovy „bez spodního prádla“. Pro prázdný šatník použijte „bez oblečení“.
+
+JSON ukládá do seznamu `outfit` jednotlivé kusy, jejich materiál, přesnou barvu a volby střihu. Starší soubory bez seznamu dostanou výchozí prádlo, prázdné pole zůstane prázdné. GLB zachová geometrii oděvů, barvy a vazbu na kostru. Simulace látky a detaily materiálu vykreslované shaderem zůstávají v editoru.
+
+Volné části sukně a tuniky reagují na pohyb nohou a gravitaci. Při rychlém pohybu nebo v krajních pózách může látka místy pronikat tělem či jinou vrstvou. Příkaz `npm test` kontroluje mimo jiné průniky po ustálení látky v sedmi pózách. Příkaz `node tools/compare_faces.mjs --clothes` s místním Chromem vytvoří srovnávací snímky v `dist/clothes`.
 
 ## Pohyb a kolize
 

@@ -23,6 +23,10 @@ export function armContacts(rig) {
     [chest, at('neck_01'), radii.chest ?? 0.12],
     ...sides.map((s) => [at('thigh_' + s), at('calf_' + s), radii.thigh ?? 0.077]),
   ];
+  if (rig.clothRadius) {
+    const low = at('thigh_l').lerp(at('thigh_r'), 0.5);
+    obstacles.push([pelvis, low, rig.clothRadius + 0.026]);
+  }
   const arms = sides.map((s) => [at('lowerarm_' + s), at('hand_' + s), radii.arm ?? 0.038]);
   return arms.map(([elbow, wrist, radius], side) => {
     let angle = 0;

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { correctiveShader } from '../shape/correct.js';
+import { Cloth } from './cloth.js';
 import { garments } from './outfit.js';
+import { SHELLS, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
 import { breathe } from '../face/life.js';
 
 const { smoothstep, lerp } = THREE.MathUtils;
 
 // Střih zůstává v klidových souřadnicích, i když už je postava v pohybu.
-export function patternFor(shape, item) {
+export function patternFor(shape, item, length = 'mid') {
   const { position0, weights, bones } = shape.skin;
   const y = (name) => shape.byName.get(name).pos.y;
   const band = item === 'bandeau';
@@ -29,7 +31,7 @@ export function patternFor(shape, item) {
       if (bottom > y('spine_02')) high = Math.min(high, bottom - 0.002);
     }
   }
-  const low = band ? high - 0.068 : lerp(y('thigh_l'), y('calf_l'), 0.45);
+  const low = band ? high - 0.068 : lerp(y('thigh_l'), y('calf_l'), { short: 0.2, mid: 0.45, knee: 0.85 }[length] ?? 0.45);
 
   // Zásah prakticky v rohu trojúhelníku patří přímo vrcholu.
   const heights = Float64Array.from(inside, (_,i) => {
@@ -42,7 +44,7 @@ export function patternFor(shape, item) {
 }
 
 // Průsečík na hraně má vlastní váhy. Sloty kostí se mohou na koncích lišit.
-function binding(attrs, a, b, t) {
+export function binding(attrs, a, b, t) {
   const weights = new Map();
   for (const [i, factor] of [[a, 1-t], [b, t]]) for (let k = 0; k < 4; k++) {
     const id = attrs.skinIndex.getComponent(i,k);
@@ -61,7 +63,7 @@ function binding(attrs, a, b, t) {
 
 const sizes = { position: 3, restPosition: 3, uv: 2, skinIndex: 4, skinWeight: 4, joint: 4, jointAxis: 3, flesh: 3 };
 
-export function cutLinen(shape, pattern, index = shape.skin.index) {
+export function cutLinen(shape, pattern, index = shape.skin.index, covers = []) {
   const { low, high, height, inside, band } = pattern;
   const { mesh, position0, position, normal } = shape.skin;
   const attrs = mesh.geometry.attributes;
@@ -102,6 +104,7 @@ export function cutLinen(shape, pattern, index = shape.skin.index) {
     const a = idx[i], b = idx[i+1], c = idx[i+2];
     if (!inside[a] || !inside[b] || !inside[c]) continue;
     if (Math.max(height(a),height(b),height(c)) < low || Math.min(height(a),height(b),height(c)) > high) continue;
+    if (covers.some(f => f[a] > 0.016 && f[b] > 0.016 && f[c] > 0.016)) continue;
     const poly = [];
     for (let j = 0; j < 3; j++) {
       const u = idx[i+j], v = idx[i+(j+1)%3];
@@ -166,13 +169,26 @@ export function cutLinen(shape, pattern, index = shape.skin.index) {
   return geometry;
 }
 
-function fabric(body, height, band) {
-  const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness: 0.91, sheen: 0.32, sheenColor: 0xefdfbf });
+// Vzhled materiálů: drsnost, lesk vláken a hustota vazby (0 = bez vazby, kůže).
+const MATERIALS = {
+  linen: { thickness: 0.0012, roughness: 0.91, sheen: 0.32, sheenColor: 0xefdfbf, weave: 3300 },
+  wool: { thickness: 0.0024, roughness: 0.96, sheen: 0.28, sheenColor: 0x9a9184, weave: 1400 },
+  leather: { thickness: 0.002, roughness: 0.52, sheen: 0, sheenColor: 0x000000, weave: 0 },
+};
+
+function fabric(body, height, item, material) {
+  const { weave, roughness, sheen, sheenColor } = MATERIALS[material];
+  const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor });
+  const cutHeight = mat.cutHeight = { value: height };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.motion = body.life.motion;
     shader.uniforms.headCenter = { value: body.hair.surface.center0 };
-    shader.uniforms.braies = { value: !band };
-    shader.uniforms.cutHeight = { value: height };
+    shader.uniforms.braies = { value: item === 'braies' };
+    shader.uniforms.weave = { value: weave };
+    shader.uniforms.cutHeight = cutHeight;
+    shader.uniforms.shoe = { value: item === 'shoes' };
+    shader.uniforms.knee = { value: body.shape.byName.get('calf_l').pos.y };
+    shader.uniforms.waistY = { value: body.shape.byName.get('spine_01').pos.y + 0.022 };
     shader.vertexShader = `attribute vec3 restPosition;
       uniform vec3 headCenter;
       uniform vec4 motion;
@@ -187,12 +203,23 @@ function fabric(body, height, band) {
     shader.fragmentShader = `varying vec2 fabricUV;
       varying vec3 clothPoint;
       uniform float cutHeight;
-      uniform bool braies;
+      uniform float weave;
+      uniform bool braies, shoe;
+      uniform float knee, waistY;
       ${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      // Záhyby u kloubů a pod pasem, podélné švy na bocích.
+      vec3 q = clothPoint;
+      float joint = exp(-abs(q.y-knee)*17.0) + exp(-abs(q.y-waistY)*32.0);
+      float sleeve = smoothstep(0.18,0.28,abs(q.x));
+      joint += sleeve * exp(-abs(abs(q.x)-0.37)*23.0) + exp(-abs(q.y-waistY+0.17)*26.0);
+      float phase = (q.y + sleeve*abs(q.x)*0.68 + 0.013*sin(q.z*38.0+q.x*14.0)) * (weave == 0.0 ? 128.0 : weave == 1400.0 ? 184.0 : 266.0);
+      float seam = abs(q.z - 0.01 - 0.014*sin(q.y*7.0));
+      diffuseColor.rgb *= 1.0 + 0.04 * joint * sin(phase) - 0.18 * (1.0-smoothstep(0.0007,0.002+fwidth(seam),seam));
+      if (shoe) diffuseColor.rgb *= mix(0.32, 1.0, smoothstep(0.013,0.017,q.y));
       float hem = min(fabricUV.y,cutHeight-fabricUV.y);
       float px = max(fwidth(hem),0.0001);
       float stitch = 1.0-smoothstep(0.0003,0.0006+px,abs(hem-0.007));
-      vec2 thread = sin(fabricUV*3300.0)*(1.0-smoothstep(vec2(0.0003),vec2(0.001),fwidth(fabricUV)));
+      vec2 thread = weave > 0.0 ? sin(fabricUV*weave)*(1.0-smoothstep(vec2(0.0003),vec2(0.001),fwidth(fabricUV*weave/3300.0))) : vec2(0.0);
       // Dvojitý šev a šňůrka v tunýlku, uvázaná vpředu uprostřed pasu.
       float waist = cutHeight - fabricUV.y;
       if (braies) {
@@ -215,12 +242,60 @@ function fabric(body, height, band) {
   return mat;
 }
 
+// Kus se rozpadá na části: tunika = slupka trupu a rukávů + trubice šosů.
+// Jen tyto kusy se kladou přes šosy sukně; ostatní (boty, rukavice) leží na těle.
+const OVER_TUBES = new Set(['tunic']);
+// Leží kus g přes vrstvu pod ním? Nízké boty jdou pod nohavice kalhot, vysoké přes ně.
+const lies = (g, layer) => !layer.key.endsWith(':tube') || OVER_TUBES.has(g.item);
+const LANDMARK_PROBE = { waist: 1, hip: 1, crotch: 1, knee: 0.5, ankle: 0.1 };
+// Tunika k bokům nemá šosy. Ženské spodní prádlo má navíc prsní ovin.
+const partsOf = (g) => {
+  const tube = SHELLS[g.item]?.tube?.(LANDMARK_PROBE, g);
+  return tube ? (SHELLS[g.item].field ? [g.item, `${g.item}:tube`] : [`${g.item}:tube`]) : [g.item];
+};
+// Části prádla úplně zakryté svrchními kusy se nekreslí.
+function coversFor(shape, g, outfit) {
+  const candidates = g.item === 'braies' ? ['trousers', 'hose'] : ['shirt', 'tunic'];
+  const above = outfit.filter(o => candidates.includes(o.item));
+  const fields = above.map(o => fieldOf(shape, o.item, o).field);
+  const pattern = patternFor(shape, g.item, g.length);
+  const hidden = fields.some(field => {
+    for (let i = 0; i < field.length; i++) {
+      if (!pattern.inside[i]) continue;
+      const y = pattern.height(i);
+      if (y < pattern.low - 0.012 || y > pattern.high) continue;
+      // Spodky i kalhoty mají společný pas.
+      if (field[i] < (pattern.band ? 0.008 : Math.min(0.008, pattern.high - y - 0.001))) return false;
+    }
+    return true;
+  });
+  return { hidden, fields, signature: above.map(({ color, ...cut }) => cut) };
+}
+
+// Bity pro pas, hrudník, paže a nohy. Vzdálené kusy se navzájem neovlivní.
+const zones = { braies: 1, bandeau: 2, shirt: 7, hose: 9, trousers: 9, skirt: 9, gloves: 4, shoes: 8, tunic: 15 };
+// Pořadí vrstev zevnitř ven. Boty jdou přes úzké kalhoty, ale pod rovné a široké nohavice a vždy pod sukni.
+function layered(outfit) {
+  // Košile pod sukní je zastrčená.
+  if (outfit.some((g) => g.item === 'skirt')) outfit = outfit.map((g) => (g.item === 'shirt' ? { ...g, tucked: true } : g));
+  const shoes = outfit.find((g) => g.item === 'shoes');
+  if (!shoes) return outfit;
+  const rest = outfit.filter((g) => g !== shoes);
+  const tight = rest.find((g) => g.item === 'trousers' && g.fit === 'tight');
+  const after = tight ?? rest.filter((g) => g.item === 'hose' || g.item === 'braies').at(-1);
+  const at = after ? rest.indexOf(after) + 1 : 0;
+  // Pod nohavicemi boty neodstávají, jinak by se kalhoty dole rozšířily jako zvon.
+  const tucked = rest.some((g) => g.item === 'trousers' && g.fit !== 'tight');
+  return [...rest.slice(0, at), tucked ? { ...shoes, tucked } : shoes, ...rest.slice(at)];
+}
+
 export class Wardrobe {
   constructor(body, simplify, onCount) {
     this.simplify = simplify;
     this.onCount = onCount;
     this.body = body;
     this.parts = new Map();
+    this.revision = 0;
   }
 
   unmask() {
@@ -238,35 +313,87 @@ export class Wardrobe {
     const original = (this.source ?? skin.geometry).index;
     const coarse = this.simplify && original.count < 24000;
     const index = coarse ? body.shape.skin.index : original;
-    const dirty = this.shape !== body.shapeUsed || this.index !== index;
+    const dirty = this.shape !== body.shapeUsed || this.index !== index || this.original !== original;
+    this.original = original;
+    // Spodní kus úplně schovaný pod svrchním se nekreslí (prádlo pod kalhotami).
+    const signature = JSON.stringify(outfit.map(({ color, ...cut }) => cut));
+    if (!dirty && this.signature === signature && this.source) {
+      for (const g of outfit) for (const key of partsOf(g)) this.parts.get(key)?.material.color.set(g.color);
+      return;
+    }
+    const keys = new Map(), covers = new Map();
+    for (const g of layered(outfit)) {
+      if (g.item === 'braies' || g.item === 'bandeau') {
+        const mask = coversFor(body.shape, g, outfit);
+        if (mask.hidden) continue;
+        covers.set(g.item, mask);
+      }
+      for (const key of partsOf(g)) keys.set(key, g);
+    }
     let changed = false;
-    for (const [item, mesh] of this.parts) {
-      if (outfit.some(g => g.item === item)) continue;
+    for (const [key, mesh] of this.parts) {
+      if (keys.has(key)) continue;
       mesh.removeFromParent();
       mesh.geometry.dispose();
       mesh.material.dispose();
-      this.parts.delete(item);
+      this.parts.delete(key);
       changed = true;
     }
-    for (const {item,color} of outfit) {
-      let mesh = this.parts.get(item);
-      if (!mesh) {
-        const pattern = patternFor(body.shape,item);
-        mesh = new THREE.SkinnedMesh(cutLinen(body.shape,pattern,index),fabric(body,pattern.high-pattern.low,pattern.band));
-        mesh.name = garments[item];
-        mesh.pattern = pattern;
-        mesh.bind(skin.skeleton,skin.bindMatrix);
-        mesh.frustumCulled = false;
-        mesh.castShadow = mesh.receiveShadow = true;
-        skin.add(mesh);
-        this.parts.set(item,mesh);
-        changed = true;
-      } else if (dirty) {
-        mesh.geometry.dispose();
-        mesh.geometry = cutLinen(body.shape,mesh.pattern,index);
+    // Vrstvy jdou zevnitř ven: každý kus se odsadí od toho, co je pod ním (pole under, v metrech).
+    const n = body.shape.skin.position0.length / 3;
+    const layers = []; // hotové vrstvy pod právě stavěným kusem
+    for (const [key, g] of keys) {
+      const { item, color } = g;
+      let mesh = this.parts.get(key);
+      const { color: _, ...cut } = g; // střih bez barvy: změna barvy nic nepřestavuje
+      const below = layers.filter(layer => (zones[g.item] & zones[layer.item]) && lies(g, layer));
+      const signature = below.map((layer) => layer.key + layer.cut).join(';') + JSON.stringify([cut, covers.get(key)?.signature]);
+      if (!mesh || dirty || mesh.signature !== signature) {
+        const under = new Float32Array(n);
+        for (const layer of below) for (let i = 0; i < n; i++) under[i] = Math.max(under[i], layer.thickness[i]);
+        const built = this.build(key, g, under, index, covers.get(key)?.fields);
+        if (mesh && mesh.fabric !== g.material) {
+          mesh.material.dispose();
+          mesh.material = fabric(body, built.height, item, g.material);
+        }
+        if (mesh) {
+          mesh.geometry.dispose();
+          mesh.geometry = built.geometry;
+          mesh.pattern = built.pattern;
+          changed = true; // jiný střih zakrývá jinou kůži, maska se musí přepočítat
+        } else {
+          mesh = new THREE.SkinnedMesh(built.geometry, fabric(body, built.height, item, g.material));
+          mesh.name = key === 'bandeau' ? 'prsní ovin' : garments[item];
+          mesh.pattern = built.pattern;
+          mesh.bind(skin.skeleton, skin.bindMatrix);
+          mesh.frustumCulled = false;
+          mesh.castShadow = mesh.receiveShadow = true;
+          skin.add(mesh);
+          this.parts.set(key, mesh);
+          changed = true;
+        }
+        mesh.material.cutHeight.value = built.height;
+        mesh.fabric = g.material;
+        mesh.cloth = built.grid ? new Cloth(mesh, built.grid, body.shape, g.material) : null;
+        // Prsty, boty a volné prstence mají vlastní hustotu. Velké plochy
+        // při nízkém detailu zjednodušíme ve workeru až po vystřižení lemů.
+        if (coarse && !built.grid && ['shirt', 'tunic', 'trousers', 'hose'].includes(item)) {
+          this.reduce(mesh.geometry, Math.max(0.42, original.count / index.count), mesh);
+        }
+        mesh.revision = ++this.revision;
+        mesh.signature = signature;
+        mesh.thickness = built.thickness;
       }
+      // Co kus zakrývá, to další vrstva obalí.
+      if (mesh.thickness) layers.push({ key, item, cut: mesh.revision, thickness: mesh.thickness });
       mesh.material.color.set(color);
     }
+    // Prostor pro lokty a ruce měříme jen v horní části volných oděvů.
+    body.shape.rig.clothRadius = 0;
+    for (const mesh of this.parts.values()) if (mesh.cloth) {
+      body.shape.rig.clothRadius = Math.max(body.shape.rig.clothRadius, mesh.cloth.hipRadius);
+    }
+    this.signature = signature;
     this.shape = body.shapeUsed;
     this.index = index;
     if (changed) this.unmask();
@@ -284,24 +411,70 @@ export class Wardrobe {
     if (coarse) this.reduce(geo,original.count / index.count);
   }
 
+  animate(dt) {
+    let updated = false;
+    for (const mesh of this.parts.values()) if (mesh.cloth) {
+      if (!updated) {
+        const skeleton = mesh.skeleton;
+        this.body.shape.rig.root.updateMatrixWorld(true);
+        skeleton.update();
+      }
+      updated = true;
+      mesh.cloth.step(dt);
+    }
+  }
+
+  // Geometrie, maska zakryté kůže a tloušťka pro další vrstvy.
+  build(key, g, under, index, covers) {
+    const item = g.item;
+    const shape = this.body.shape;
+    const n = shape.skin.position0.length / 3;
+    if (key.endsWith(':tube')) {
+      const segments = this.original.count < 27000 ? 28 : this.original.count < 54000 ? 36 : 48;
+      const { geometry, thickness, grid } = skirtTube(shape, SHELLS[item].tube, under, { ...g, segments }, binding, this.parts.get(item)?.geometry);
+      return { geometry, grid, pattern: { covered: () => false }, height: 1000, thickness };
+    }
+    if (SHELLS[item]) {
+      const { gap, smooth, last, drape } = SHELLS[item];
+      const { field, widen } = fieldOf(shape, item, g);
+      const hem = MATERIALS[g.material].thickness;
+      const gaps = Float32Array.from(under, (u, i) => Math.max(gap + widen[i], u + hem + 0.001 + Math.max(0, widen[i])));
+      // Uhlazení látku odtáhne od těla víc než samotné odsazení, proto rezerva podle síly uhlazení.
+      const { geometry, offset } = cutShell(shape, field, gaps, smooth, index, binding, last, drape?.(landmarks(shape, true), g) ?? [], hem, item === 'shoes');
+      const thickness = Float32Array.from(field, (f, i) => (Math.max(gaps[i] + 0.004 * smooth, offset[i] * 1.15 + 0.002) + 0.0015) * smoothstep(f, -0.03, 0));
+      return { geometry, pattern: { covered: (i) => field[i] > 0.012 }, height: 1000, thickness };
+    }
+    // Spodní prádlo: pás kolem trupu (střih podle výšky).
+    const pattern = patternFor(shape, item, g.length);
+    const thickness = new Float32Array(n);
+    const top = pattern.band ? 0.006 : 0.016;
+    for (let i = 0; i < n; i++) {
+      if (!pattern.inside[i]) continue;
+      const h = pattern.height(i);
+      thickness[i] = top * smoothstep(Math.min(h - pattern.low, pattern.high - h), -0.06, 0.01); // široký přechod, ať svrchní kus nemá schod
+    }
+    return { geometry: cutLinen(shape, pattern, index, covers), pattern, height: pattern.high - pattern.low, thickness };
+  }
+
   // Hrany odkryté maskováním a okraje střihu musí při zjednodušování zůstat na místě.
-  async reduce(visible, ratio) {
+  async reduce(visible, ratio, garment = null) {
     const { index, attributes } = visible;
     try {
       const [reduced] = await this.simplify([{
         index: new Uint32Array(index.array),
-        position: attributes.restPosition.array,
+        position: garment ? attributes.position.array : attributes.restPosition.array,
+        cloth: !!garment,
         normal: attributes.normal.array,
         uv: attributes.uv.array,
         triangles: Math.ceil(index.count / 3 * ratio),
         border: true,
       }]);
-      if (this.body.shape.skin.mesh.geometry !== visible) return;
+      if (garment ? !garment.parent || garment.geometry !== visible : this.body.shape.skin.mesh.geometry !== visible) return;
       visible.dispose();
       visible.setIndex(new THREE.BufferAttribute(reduced,1));
       this.onCount();
     } catch (error) {
-      console.warn('Odkrytá kůže zůstává v plném detailu.',error);
+      console.warn('Síť zůstává v plném detailu.', error);
     }
   }
 }
