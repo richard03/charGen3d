@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { generate, historyOf, loadConfig, loadText, saveConfig, saveText } from '../src/character/studio.js';
 import { HIDDEN, describe, difference, readDescription } from '../src/character/describe.js';
 import { detailWeight, shapeValue } from '../src/shape/shape.js';
-import { FaceShape, FACE_PARAMS } from '../src/face/face.js';
+import { FACE, FaceShape, FACE_PARAMS } from '../src/face/face.js';
+import { SHAPE_MENU } from '../src/shape/adjectives.js';
 import { Flesh } from '../src/shape/flesh.js';
 import { FaceMotion } from '../src/face/life.js';
 
@@ -45,17 +46,35 @@ tissue.setShape({ fat: 1, hips: 1 });
 assert.ok(tissue.frequency < firm && tissue.damping > 1 && tissue.amount.glutes > 0.9);
 
 assert.equal(loadText('Žena. Plné tváře.').character.shape.cheeks, 0.9);
+// Stupně dělí rozsah slova rovnoměrně a „velký“ zůstane velký: síla roste od „nepatrně“ po „extrémně“.
+const LADDER = ['nepatrně', 'trochu', '', 'dost', 'velmi', 'extrémně'];
+for (const words of [...SHAPE_MENU.map((m) => m.words.map((w) => (m.noun ? `${w} ${m.noun}` : w))), ...FACE.map((f) => f.words)]) {
+  for (const text of words.filter((w) => !/^průměrn/.test(w))) {
+    const base = readDescription(`Žena. ${text}.`, 'female').character.shape;
+    const key = Object.keys(base).reduce((a, b) => (Math.abs(base[b]) > Math.abs(base[a]) ? b : a));
+    const values = LADDER.map((g) => {
+      const graded = !g ? text : /^(oči|koutky) /.test(text) ? text.replace(' ', ` ${g} `) : `${g} ${text}`;
+      return readDescription(`Žena. ${graded}.`, 'female').character.shape[key] * Math.sign(base[key]);
+    });
+    for (let i = 1; i < values.length; i++) assert.ok(values[i] >= values[i - 1] - 1e-9 && values[0] > 0, `${text}: ${values}`);
+    assert.ok(Math.abs(values[1] - 2 * values[0]) < 0.01 && Math.abs(values[2] - 3 * values[0]) < 0.01, `${text}: ${values}`);
+    assert.ok(Math.abs(values[5] - 1) < 0.01 || Math.abs(values[4] - values[3] - (values[5] - values[4])) < 0.01, `${text}: ${values}`);
+  }
+}
 let seed = 59;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 for (const sex of ['male', 'female']) {
   for (let i = 0; i < 80; i++) {
+    const start = seed;
     const original = generate(sex, random);
-    const { mouthWidth = 0, cheekbones = 0, cheeks = 0, fat = 0 } = original.shape;
-    assert.ok(mouthWidth >= -0.45 && mouthWidth <= 0.225);
-    assert.ok(cheekbones <= 0.45);
-    assert.ok(cheeks <= 0.65);
+    const after = seed;
+    seed = start;
+    assert.deepEqual(generate(sex, random), original); // stejná náhoda, stejný popis, stejná postava
+    seed = after;
+    const { cheeks = 0, fat = 0 } = original.shape;
     if (fat >= 0.25) assert.ok(cheeks <= 0.3);
     const saved = saveText(sex, original);
+    assert.doesNotMatch(saved, /extrémně/); // krajní tvary jen ručně
     assert.doesNotMatch(saved.replace(/\b\d+ let\b/, ''), /[0-9#+−]/); // čísla jen u věku
     const result = loadText(saved);
     assert.equal(result.sex, sex);

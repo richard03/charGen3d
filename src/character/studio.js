@@ -1,40 +1,108 @@
 import { loadOutfit, outfitWords } from '../clothes/outfit.js';
 import { describe, newCharacter, readDescription } from './describe.js';
-import { groomNotes } from '../hair/styles.js';
+import { GROOM_MENU, groomNotes } from '../hair/styles.js';
 import { ageOf, AUTOMATIC } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
-import { FACE_PARAMS } from '../face/face.js';
+import { FACE, FACE_PARAMS } from '../face/face.js';
+import { SHAPE_MENU } from '../shape/adjectives.js';
+import { LITTLE, QUITE, VERY } from '../grades.js';
+import { readOps } from './read.js';
 
-// Každý výběr používá stejná česká slova jako editor.
+// Každý výběr používá stejná česká slova jako editor. Postava vzniká jen z textu,
+// takže stejný popis dá vždy stejnou postavu.
+const DEGREES = [['nepatrně', 1 / 3], ['trochu', LITTLE], ['', 1], ['dost', QUITE], ['velmi', VERY]]; // extrémní tvary jen ručně
+const withDegree = (text, degree) => (!degree ? text : /^(oči|koutky) /.test(text) ? text.replace(' ', ` ${degree} `) : `${degree} ${text}`);
+const meanings = new Map();
+// Parametry, které slovo nastaví, a nejsilnější z nich.
+function meaning(text) {
+  if (!meanings.has(text)) {
+    const set = Object.assign({}, ...readOps(text).ops.map((op) => op.set ?? {}));
+    meanings.set(text, { set, keys: Object.keys(set), peak: Math.max(0, ...Object.values(set).map(Math.abs)) });
+  }
+  return meanings.get(text);
+}
+// Stupeň, jehož hodnota leží nejblíž náhodné hodnotě: hodnoty tak pokryjí rozsah slova rovnoměrně.
+function degreeOf(text, random) {
+  const { peak } = meaning(text);
+  const level = (f) => (f <= 1 ? f * peak : peak + (f - 1) * (Math.max(peak, 1) - peak));
+  const levels = DEGREES.map(([, f]) => level(f));
+  const target = levels[0] + random() * (levels.at(-1) - levels[0]);
+  let best = 0;
+  levels.forEach((v, i) => { if (Math.abs(v - target) < Math.abs(levels[best] - target)) best = i; });
+  return DEGREES[best][0];
+}
+const shuffled = (list, random) => {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+const ORDINARY = /^průměrn/;
+const FEATURES = [SHAPE_MENU[1].words, ...FACE.map(({ words }) => words)].map((words) => words.filter((w) => !ORDINARY.test(w)));
+const BUILDS = SHAPE_MENU[0].words.filter((w) => !ORDINARY.test(w));
+const NATURAL = {
+  hair: ['blond', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'kaštanové', 'rezavé', 'černé'],
+  eyes: ['modré', 'světle modré', 'hnědé', 'tmavě hnědé', 'zelené', 'šedé', 'oříškové', 'jantarové'],
+  skin: ['porcelánová', 'bledá', 'tělová', 'růžová', 'opálená', 'olivová', 'snědá', 'hnědá', 'tmavá'],
+  lips: ['růžové', 'malinové', 'korálové', 'broskvové', 'hnědé', 'bledé'],
+};
+const BEARDS = GROOM_MENU.find(({ key }) => key === 'beard').shapes.filter((w) => w !== 'bez vousů');
+const BROWS = GROOM_MENU.find(({ key }) => key === 'brow').shapes.filter((w) => w !== 'bez obočí');
+
 export function generate(sex, random = Math.random) {
   const choose = (...list) => list[Math.floor(random() * list.length)];
-  const cuts = ['sestřih', 'dlouhé vlasy', 'dredy', 'afro', 'mikádo', 'podhol', 'patka', 'vlasy s ofinou', 'pixie', 'shag'];
-  if (sex === 'female') cuts.push('culík', 'cop', 'dva copy', 'drdol');
-  else cuts.push('holá hlava', 'ježek', 'kouty');
+  const chance = (p) => random() < p;
+  const male = sex === 'male';
+  const cuts = ['sestřih', 'dlouhé vlasy', 'rozpuštěné vlasy', 'dredy', 'afro', 'mikádo', 'podhol', 'patka', 'vlasy s ofinou', 'pixie', 'shag', 'mulet'];
+  if (male) cuts.push('holá hlava', 'ježek', 'kouty');
+  else cuts.push('culík', 'cop', 'dva copy', 'drdol');
   const hair = choose(...cuts);
-  const age = choose('', '', '20 let', '45 let', '60 let', '75 let', '85 let');
-  const color = choose('černé', 'rezavé', 'blond', 'tmavě hnědé', 'kaštanové');
-  const build = choose('štíhlá postava', 'atletická postava', 'statná postava', 'vysoká postava', 'drobná postava', 'baculatá postava');
+  // Většina postav je v nejlepších letech, mladíci a staříci jen občas.
+  const years = chance(0.7) ? 30 + Math.floor(random() * 11) : 18 + Math.floor(random() * 68);
+  const bald = hair === 'holá hlava';
+
+  // Rysy postavy a obličeje: z každé skupiny klidně několik, jen nesmí nastavit stejný parametr.
+  const taken = new Set();
+  const words = [];
+  const take = (text) => {
+    const degreed = withDegree(text, degreeOf(text, random));
+    const { keys } = meaning(degreed);
+    if (!keys.length || keys.some((k) => taken.has(k))) return null;
+    keys.forEach((k) => taken.add(k));
+    words.push(degreed);
+    return degreed;
+  };
+  const build = take(`${choose(...BUILDS)} postava`);
   // Tělesný tuk už rozšiřuje tváře i čelist při tvarování sítě.
-  const fuller = build === 'statná postava' || build === 'baculatá postava';
+  const fuller = (meaning(build).set.fat ?? 0) >= 0.25;
+  for (const group of FEATURES) {
+    for (const text of shuffled(group, random)) {
+      if (fuller && (meaning(text).set.cheeks ?? 0) > 0) continue;
+      if (chance(0.3)) take(text);
+    }
+  }
+
+  const grooming = [hair];
+  const hairColor = choose(...NATURAL.hair);
+  if (!bald && chance(0.4)) grooming.push(`${choose('vlnité', 'kudrnaté', 'rovné', 'rozcuchané', 'husté', 'řídké')} vlasy`);
+  if (male && chance(0.55)) grooming.push(choose(...BEARDS));
+  if (chance(0.5)) grooming.push(choose(...BROWS));
+  if (chance(0.4)) grooming.push(`${choose('husté', 'řídké', 'tlusté', 'tenké', 'klenuté')} obočí`);
+
   const traits = [
-    sex === 'male' ? 'Muž' : 'Žena', build,
-    sex === 'male' ? choose('', '', 'výrazně maskulinní obličej', 'neutrální obličej', 'maskulinní obličej')
+    male ? 'Muž' : 'Žena',
+    ...words,
+    male ? choose('', '', 'výrazně maskulinní obličej', 'neutrální obličej', 'maskulinní obličej')
       : choose('', '', 'výrazně femininní obličej', 'neutrální obličej', 'femininní obličej'),
-    sex === 'male' ? choose('', '', 'trochu široká čelist', 'trochu výrazná brada')
-      : choose('', '', 'trochu úzká čelist', 'trochu malá brada'),
-    choose('dlouhé nohy', 'široká ramena', 'úzké boky', 'krátké nohy', ''),
-    // Dvě míry vystouplosti lící, výrazné krajní tvary zůstávají pro ruční zadání.
-    choose('oválný obličej', 'oválný obličej', 'trochu kulatý obličej', fuller ? 'nepatrně kulatý obličej' : 'kulatý obličej',
-      'nepatrně výrazné lícní kosti', 'trochu výrazné lícní kosti',
-      'hranatý obličej', 'hranatý obličej', 'nepatrně plné tváře', fuller ? '' : 'trochu plné tváře'),
-    choose('široký nos', 'orlí nos', 'malý nos', 'dlouhý nos', 'zdvižený nos'),
-    choose('plné rty', 'plné rty', 'trochu malá ústa', 'nepatrně malá ústa',
-      'nepatrně široká ústa', '', 'úzké rty', 'úzké rty', '', ''),
-    choose('', '', 'pihy', 'jemné pihy'), age, hair,
-    color + (hair === 'holá hlava' ? ' obočí' : ' vlasy'),
-    choose('modré oči', 'zelené oči', 'šedé oči', 'oříškové oči', 'tmavě hnědé oči'),
-    choose('bledá kůže', 'opálená kůže', 'olivová kůže', 'snědá kůže', 'hnědá kůže', ''),
+    choose('', '', 'pihy', 'jemné pihy', 'výrazné pihy'),
+    `${years} let`,
+    ...grooming,
+    `${hairColor} ${bald ? 'obočí' : 'vlasy'}`,
+    `${choose(...NATURAL.eyes)} oči`,
+    chance(0.85) ? `${choose(...NATURAL.skin)} kůže` : '',
+    !male && chance(0.4) ? `${choose(...NATURAL.lips)} rty` : '',
     choose('', '', 'levá tvář výš', 'pravá tvář výš'),
   ];
   return readDescription(traits.filter(Boolean).join('. '), sex).character;

@@ -5,7 +5,7 @@ import { underwear } from '../clothes/outfit.js';
 import { COLOR_NOUNS, COLOR_WORDS, DEFAULT_COLORS, DEFAULT_HAIR, colorOf, impliedPart } from '../color/colors.js';
 import { FACE_KEYS } from '../face/face.js';
 import { FACE_TOPICS } from '../face/words.js';
-import { graded, gradeOf, normalize, wordGrade, wordTable } from '../grades.js';
+import { LITTLE, VERY, graded, gradeOf, normalize, wordGrade, wordTable } from '../grades.js';
 import { emptyGroom } from '../hair/styles.js';
 import { BARE_GROOM, GROOM_NOUNS, NO_GROOM, STYLE_WORDS, groomWord, paintGroom, takeStyles } from '../hair/words.js';
 import { BODY_KEYS, SHAPE_TOPICS } from '../shape/adjectives.js';
@@ -252,7 +252,7 @@ function tokenize(text, sex, report) {
       // „černé jako uhel“ jen zesiluje, „nos jako skoba“ říká, jaký je.
       const before = current.tokens.at(-1);
       if (before?.kind !== 'adj') continue;
-      if (before.grade === 1 && before.meaning === undefined && !isColor(before.word ?? '')) before.grade = 1.35;
+      if (before.grade === 1 && before.meaning === undefined && !isColor(before.word ?? '')) before.grade = VERY;
       const after = words[i + 2] ?? '';
       if (/^[a-z]/.test(next)) i += isAdjective(next) && /^[a-z]{4}/.test(after) && !nounOf(after) ? 2 : 1;
       continue;
@@ -385,7 +385,7 @@ function emit({ noun, adjs }, report) {
     ops.push(...(typeof bare === 'string' ? lookup(topic, bare) : bare ?? (noun.meaning && !noun.negative ? meaningOps(noun.meaning, noun.grade) : [])));
   }
   for (const adj of adjs) {
-    const found = resolve(noun, topic, adj, adj.negative === 2 ? -0.5 : adj.grade, adjs);
+    const found = resolve(noun, topic, adj, adj.negative === 2 ? -LITTLE : adj.grade, adjs);
     // Známé slovo na místě, kde nic neumí („červený nos“), je něco jiného než neznámé.
     if (!found) {
       if (noun && topic !== 'body') report.unseen.push([adj.raw, noun.raw].filter(Boolean).join(' '));
@@ -408,7 +408,7 @@ function resolve(noun, topic, adj, grade, adjs) {
   const look = (...topics) => {
     const opposite = grade < 0 && OPPOSITES.find(([re]) => re.test(word))?.[1];
     for (const t of topics) {
-      const instead = opposite && lookup(t, opposite, GROOMED.has(t) ? 1 : 0.5);
+      const instead = opposite && lookup(t, opposite, GROOMED.has(t) ? 1 : LITTLE);
       if (instead) return instead;
       const found = lookup(t, word, grade);
       if (found) return found;

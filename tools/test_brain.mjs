@@ -59,11 +59,11 @@ const read = (text) => {
   return character;
 };
 const shape = (text, expected) => assert.deepEqual(read(text).shape, expected, text);
-shape('menší', { height: -0.3 });
+shape('menší', { height: -0.4 });
 shape('silné paže', { muscle: 0.7 });
 shape('dlouhé nohy a ruce', { legs: 0.7, arms: 0.7 });
 shape('vysoká a štíhlá', { height: 0.7, fat: -0.5, belly: -0.5, hips: -0.1 });
-shape('trochu malá postava s velkým břichem', { height: -0.3, belly: 0.7 });
+shape('trochu malá postava s velkým břichem', { height: -0.4, belly: 0.7 });
 shape('nejmenší', { height: -1 });
 shape('velké oči a uši', { eyeSize: 0.8, eyeOpen: 0.25, earSize: 0.9 });
 shape('oči blízko u sebe', { eyeSpacing: -0.9 });
