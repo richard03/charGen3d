@@ -59,7 +59,7 @@ for (const words of [...SHAPE_MENU.map((m) => m.words.map((w) => (m.noun ? `${w}
     for (let i = 1; i < values.length; i++) assert.ok(values[i] > values[i - 1] - 1e-9 && values[0] > 0, `${text}: ${values}`);
     if (steps.length > 1) {
       assert.ok(Math.abs(values[1] - 2 * values[0]) < 0.01 && Math.abs(values[2] - 3 * values[0]) < 0.01, `${text}: ${values}`);
-      assert.doesNotMatch(steps[0].text, /nepatrně (?!\S+ší |\S+čí |blíž|dál)/, text); // „nepatrně býčí krk“ ani „nepatrně dlouhé ruce“
+      assert.doesNotMatch(steps[0].text, /nepatrně (?!\S+ší |\S+čí |blíž|dál)/, text); // „nepatrně srdčitý obličej“ ani „nepatrně dlouhé ruce“
     }
   }
 }
@@ -69,7 +69,15 @@ const sample = readDescription('Muž. 33 let, vychrtlá postava, trochu úzká r
   + 'nepatrně malá ústa, vystouplá brada, lehce býčí krk.', 'male').character;
 const told = describe(sample);
 assert.match(told, /nepatrně delší ruce/);
-assert.match(told, /lehce býčí krk/);
+assert.match(told, /(?<!lehce |trochu |výrazně )býčí krk/); // býčí šíje nemá stupně
+for (const text of ['lehce býčí krk', 'trochu býčí šíje', 'výrazně býčí krk', 'býčí šíje']) {
+  assert.deepEqual(readDescription(`Muž. ${text}.`, 'male').character.shape, { neckWidth: 1, neckLength: -0.5 }, text);
+}
+assert.deepEqual(ladder('býčí krk').map((s) => s.text), ['býčí krk']);
+assert.equal(describe(readDescription('Muž. Býčí šíje.', 'male').character), 'Býčí krk.');
+assert.doesNotMatch(describe(readDescription('Muž. Šířka krku 60.', 'male').character), /býčí/);
+assert.deepEqual(readDescription('Muž. Dlouhý býčí krk.', 'male').clash, ['Dlouhý krk']);
+assert.deepEqual(readDescription('Muž. Býčí krk, dlouhý krk.', 'male').clash, ['Býčí krk']);
 assert.match(told, /trochu přivřené a mírně zapadlé oči dál od sebe|trochu zapadlé a mírně přivřené oči dál od sebe/, told);
 assert.equal(told.match(/ oči/g).length, 1, told);
 assert.deepEqual(difference(readDescription(`Muž. ${told}`, 'male').character, sample).filter((k) => !HIDDEN.includes(k) && k !== 'clothes.outfit'), [], told);

@@ -63,8 +63,10 @@ const paint = (part, color) => [{ rank: 2, paint: { part, color } }];
 export const paintOps = (part, color) => (part === 'hair' ? paintGroom('eyebrow', color ?? DEFAULT_HAIR) : paint(part, color));
 
 // Operace slova. Odstupňuje se celá jeho podoba; záporná míra („méně orlí“) oblast slova opouští.
+// Slovo bez stupňů (whole) platí vždy celé: „lehce býčí krk“ je prostě býčí krk.
 function wordOp(rank, { value, region }, amount) {
   if (!region) return { rank, set: graded(value, amount) };
+  if (region.whole && amount > 0) amount = 1;
   const all = graded({ ...region.like, ...value }, amount);
   if (amount < 0) return { rank, set: all };
   const set = Object.fromEntries(Object.keys(value).map((k) => [k, all[k]]));
@@ -73,7 +75,7 @@ function wordOp(rank, { value, region }, amount) {
   const scale = Math.min(amount, 1);
   const is = Object.fromEntries(Object.entries(region.is).map(([k, [lo, hi]]) => [k,
     k in value ? [lo > 0 ? lo * scale : lo, hi < 0 ? hi * scale : hi] : [lo, hi]]));
-  return { rank, set, like, is };
+  return { rank, set, like, is, ...(region.whole && { whole: true }) };
 }
 // Odstupňuje hotovou operaci (viz wordOp).
 const gradeOp = (op, amount) => {
@@ -85,8 +87,21 @@ const gradeOp = (op, amount) => {
 };
 // Všechny hodnoty, které operace může nastavit, i typické.
 export const opValues = (op) => ({ ...op.like, ...op.set });
-// Odporuje výsledná postava některému slovu? Vrátí slova, která na ni nesedí.
-export const clashes = (ops, shape) => [...new Set(ops.filter((op) => op.is && op.said && op.rank >= 1 && !inside(shape, op.is)).map((op) => op.said))];
+// Odporuje výsledná postava některému slovu? Vrátí slova, která na ni nesedí: slova s oblastí, do které postava
+// nepatří, i dřívější slova, jejichž hodnotu pozdější slovo s oblastí vrátilo do své oblasti („dlouhý býčí krk“).
+export function clashes(ops, shape) {
+  const order = ops.filter((op) => op.rank >= 1).toSorted((a, b) => a.rank - b.rank);
+  const out = [];
+  order.forEach((op, i) => {
+    if (!op.is) return;
+    if (op.said && !inside(shape, op.is)) out.push(op.said);
+    for (const earlier of order.slice(0, i)) {
+      const lost = Object.entries(earlier.set ?? {}).some(([k, v]) => op.is[k] && !(k in op.set) && !inside({ [k]: v }, { [k]: op.is[k] }));
+      if (earlier.said && lost) out.push(earlier.said);
+    }
+  });
+  return [...new Set(out)];
+}
 
 // Význam přídavného jména u dané části těla, null, když ho část nezná.
 function lookup(topic, word, grade = 1) {
@@ -427,8 +442,8 @@ function emit({ noun, adjs }, report) {
       if (noun && topic !== 'body') report.unseen.push([adj.raw, noun.raw].filter(Boolean).join(' '));
       else report.unknown.push(`${adj.raw} (čeho?)`);
     }
-    // „není tlustý“ neříká, jaký je. Slovo s oblastí si pamatuje, jak zaznělo, aby šlo ohlásit rozpor.
-    else if (adj.negative !== 1) ops.push(...found.map((op) => (op.is ? { ...op, said: [adj.raw, noun?.raw].filter(Boolean).join(' ') } : op)));
+    // „není tlustý“ neříká, jaký je. Slovo si pamatuje, jak zaznělo, aby šlo ohlásit rozpor.
+    else if (adj.negative !== 1) ops.push(...found.map((op) => (op.set ? { ...op, said: [adj.raw, noun?.raw].filter(Boolean).join(' ') } : op)));
   }
 }
 

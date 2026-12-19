@@ -55,7 +55,8 @@ const faceWords = FACE.flatMap(({ words, more = [] }, order) => [...words, ...mo
 
 // Stupně slova od nejslabšího po doraz. Každá vlastnost potřebuje vlastní škálu, aby text zněl česky:
 // rozměry se zmírňují druhým stupněm („nepatrně delší ruce“, „delší ruce“), rázovitá slova a příčestí
-// slovem „lehce“ („lehce býčí krk“), u nich se ani neříká „dost“. Míry viz grades.js.
+// slovem „lehce“ („lehce srdčitý obličej“), u nich se ani neříká „dost“. Slova, která stupně nemají („býčí krk“),
+// zůstanou celá. Míry viz grades.js.
 const COMPARATIVES = [['dlouh', 'delš'], ['krátk', 'kratš'], ['velk', 'větš'], ['mal', 'menš'], ['širok', 'širš'], ['úzk', 'užš'],
   ['vysok', 'vyšš'], ['nízk', 'nižš'], ['tenk', 'tenč'], ['tlust', 'tlustš'], ['lehk', 'lehč'], ['těžk', 'těžš'], ['slab', 'slabš'],
   ['pln', 'plnějš'], ['siln', 'silnějš'], ['huben', 'hubenějš'], ['jemn', 'jemnějš'], ['drsn', 'drsnějš'], ['výrazn', 'výraznějš'],
@@ -80,7 +81,7 @@ const ladders = new Map();
 export function ladder(text) {
   if (ladders.has(text)) return ladders.get(text);
   // Slovo, které samo je krajností, slabší stupně nemá: „lehce obrovská postava“ nedává smysl.
-  if (EXTREMES.test(text)) {
+  if (EXTREMES.test(text) || readOps(text).ops.some((op) => op.whole)) {
     ladders.set(text, [{ text, factor: 1 }]);
     return ladders.get(text);
   }

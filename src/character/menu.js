@@ -149,7 +149,7 @@ export const PICK_TAGS = Object.values(PICK_MENU).flatMap((groups) => groups.fla
 // Popis může slovo odstupňovat („nepatrně plné tváře“). Výběr pak ukáže právě tenhle stupeň.
 const BODY_TAGS = new Set(SHAPE_MENU.flatMap(({ noun, words, more = [] }) => [...words, ...more].map((w) => (noun ? `${w} ${noun}` : w))));
 const FACE_TAGS = new Set(FACE.flatMap(({ words, more = [] }) => [...words, ...more]));
-// Odstupňované tvary volby („nepatrně plnější“, „lehce býčí“), bez základního.
+// Odstupňované tvary volby („nepatrně plnější“, „lehce srdčitý“), bez základního.
 const variants = (tag) => (FACE_TAGS.has(tag) || BODY_TAGS.has(tag) ? ladder(tag).filter((s) => s.factor !== 1).map((s) => s.text) : []);
 export function picked(character, row) {
   const said = saidTest(character);

@@ -65,7 +65,7 @@ export const FACE_TOPICS = {
     ['orl|orlic|jestrab|zahnut|skobovit|skob|rimsk|hakovit|zoban|zobanovit|sup|supi|papousc|papouskovit|ohnut|carodejnick|klenut', '',
       { noseHump: 0.9 }, { like: { noseTip: -0.25, noseSize: 0.15 }, is: { noseHump: [0.3, 1], noseTip: [-1, 0.15] } }],
     ['hrbat|hrbolat|kriv', '', { noseHump: 0.9 }, { is: { noseHump: [0.3, 1] } }],
-    ['rovn|reck|prim|rovnouck|klasick', '', { noseHump: 0.15, noseTip: 0 }, { is: { noseHump: [-0.2, 0.2], noseTip: [-0.3, 0.3] } }],
+    ['rovn|reck|prim|rovnouck|klasick', '', { noseHump: 0.15, noseTip: 0 }, { is: { noseHump: [-0.2, 0.2], noseTip: [-0.3, 0.3] }, whole: true }], // rovnost se nestupňuje
     ['prohnut|sedlovit|sedlov', '', { noseHump: -0.9 }, { is: { noseHump: [-1, -0.3] } }],
     // Zdvižený nos nemá hrb: hřbet je rovný nebo prohnutý.
     ['zdvizen|zvednut|nahoru|ohrnut|prsat|prsav|pozvednut|vzhuru|skokansk|drz', '', { noseTip: 0.9 },
@@ -137,7 +137,8 @@ export const FACE_TOPICS = {
     ['labut|zirafi', '', { neckLength: 0.9, neckWidth: -0.5 }],
     ['kratk|zadn', 'kratsi', { neckLength: -0.9 }],
     ['siln|tlust|sirok|mohutn|velk|svalnat|pevn', 'tlustsi|sirsi|vetsi', { neckWidth: 0.9 }],
-    ['byc|byk', '', { neckWidth: 1, neckLength: -0.5 }],
+    // Býčí šíje je vždy mohutná a krátká: nemá slabší ani silnější stupeň (whole).
+    ['byc|byk', '', { neckWidth: 1 }, { like: { neckLength: -0.5 }, is: { neckWidth: [0.75, 1], neckLength: [-1, -0.2] }, whole: true }],
     ['tenk|uzk|huben|stihl|slab|mal|utl|krehk|stihlouck', 'tensi|tenci|uzsi|mensi', { neckWidth: -0.9 }],
   ]],
   // „přísný výraz“, „smutný úsměv“: co se dá z nálady vidět na obličeji.
