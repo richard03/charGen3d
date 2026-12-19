@@ -1,6 +1,6 @@
 import { Wardrobe } from './clothes/linen.js';
 import { GARMENTS, WEARABLE, fabrics, colorWord, linen, piece, randomOutfit, underwear } from './clothes/outfit.js';
-import { download, generate, historyOf, loadConfig, loadText, saveConfig, saveText } from './character/studio.js';
+import { download, embellish, generate, generateAll, historyOf, loadConfig, loadText, saveConfig, saveText } from './character/studio.js';
 import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1038,7 +1038,13 @@ const report = (text) => {
   $('#fileStatus').textContent = text;
 };
 $('#generate').onclick = () => {
-  replacePerson(sex, generate(sex));
+  replacePerson(sex, generateAll(sex));
+  report('');
+};
+// Napsaný popis zůstane, náhoda doplní, o čem mlčí.
+$('#embellish').onclick = () => {
+  const { sex: who, character } = embellish(description.value, sex);
+  replacePerson(who, character);
   report('');
 };
 // Náhodná jen jedna část postavy, ostatní zůstane: obličej, účes (bez barvy vlasů), nebo barvy.

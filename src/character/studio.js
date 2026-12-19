@@ -1,11 +1,11 @@
-import { loadOutfit, outfitWords } from '../clothes/outfit.js';
+import { clothesIn, loadOutfit, outfitWords, randomOutfit } from '../clothes/outfit.js';
 import { describe, ladder, newCharacter, readDescription } from './describe.js';
-import { GROOM_MENU, groomNotes } from '../hair/styles.js';
+import { GROOM_MENU, groomFor, groomNotes } from '../hair/styles.js';
 import { ageOf, AUTOMATIC } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { FACE, FACE_PARAMS } from '../face/face.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
-import { readOps } from './read.js';
+import { applyOps, readOps } from './read.js';
 
 // Každý výběr používá stejná česká slova jako editor. Postava vzniká jen z textu,
 // takže stejný popis dá vždy stejnou postavu.
@@ -103,6 +103,25 @@ export function generate(sex, random = Math.random) {
     choose('', '', 'levá tvář výš', 'pravá tvář výš'),
   ];
   return readDescription(traits.filter(Boolean).join('. '), sex).character;
+}
+
+// Celá náhodná postava i s oblečením.
+export function generateAll(sex, random = Math.random) {
+  return { ...generate(sex, random), outfit: randomOutfit(sex, random) };
+}
+
+// Co text říká, zůstane; ostatní doplní náhoda. Napsané se použije na náhodnou postavu,
+// takže má vždy přednost. Oblečení se losuje, jen když o něm text mlčí.
+export function embellish(text, sex, random = Math.random) {
+  const clothes = clothesIn(text);
+  const kept = readDescription(text, sex);
+  const { ops } = readOps(clothes.text, kept.sex);
+  const character = applyOps(generate(kept.sex, random), ops);
+  const dressed = clothes.text !== text.normalize('NFC');
+  return {
+    sex: kept.sex,
+    character: { ...character, groom: groomFor(kept.sex, character.groom), outfit: dressed ? kept.character.outfit : randomOutfit(kept.sex, random) },
+  };
 }
 
 export function saveText(sex, person) {

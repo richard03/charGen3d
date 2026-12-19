@@ -17,6 +17,10 @@
   </div>
   <textarea id="description" rows="7" spellcheck="false" aria-label="Popis postavy" placeholder="Napište, čím je postava zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem, nebo: malá zrzavá dívka s culíky"></textarea>
   <p class="hint" id="descriptionReply" role="status" hidden></p>
+  <div class="seg" role="group" aria-label="Náhoda">
+    <button type="button" id="generate" title="Celá nová postava včetně oblečení">Náhodná postava</button>
+    <button type="button" id="embellish" title="Napsané zůstane, zbytek se doplní náhodně">Náhodná úprava</button>
+  </div>
   <div class="seg tabs" role="tablist" aria-label="Co popsat">
     <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
     <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
@@ -28,7 +32,6 @@
     <div class="seg"><button type="button" id="generateClothes">Náhodné oblečení</button></div>
   </div>
   <div class="pane picks" id="paneShape" role="tabpanel" aria-labelledby="tabShape">
-    <div class="seg"><button type="button" id="generate">Náhodná postava</button></div>
     <div class="pick" role="group" aria-labelledby="sexLabel">
       <span id="sexLabel">Pohlaví</span>
       <div class="seg">
