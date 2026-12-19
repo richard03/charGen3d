@@ -50,12 +50,16 @@ const FACE_ROWS = {
   ],
   Ústa: [
     ['Rty', 'průměrné', ['plné rty', 'úzké rty']],
+    ['Horní ret', 'průměrný', ['plný horní ret', 'tenký horní ret']],
+    ['Spodní ret', 'průměrný', ['plný spodní ret', 'tenký spodní ret']],
+    ['Hloubka', 'průměrná', ['zapadlá ústa', 'vystouplá ústa']],
     ['Šířka úst', 'průměrná', ['široká ústa', 'malá ústa']],
     ['Koutky', 'rovně', ['koutky nahoru', 'koutky dolů']],
   ],
   Líce: [
     ['Lícní kosti', 'průměrné', ['výrazné lícní kosti', 'jemné lícní kosti']],
     ['Tváře', 'průměrné', ['plné tváře', 'propadlé tváře']],
+    ['Barva tváří', 'bez ruměnce', ['růžové tváře', 'rudé tváře']],
   ],
   'Čelist a brada': [
     ['Čelist', 'průměrná', ['široká čelist', 'úzká čelist']],

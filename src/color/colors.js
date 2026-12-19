@@ -17,7 +17,7 @@ const TABLES = {
     [`bled\\w*|pobledl\\w*|${LIGHT}|kridov\\w*|neopalen\\w*|bez barvy`, '#cfa48c'],
     ['ruzov\\w*|narudl\\w*|ruzolic\\w*|zarudl\\w*|ruz(?:o|em)\\w*|zardel\\w*|zacervenal\\w*|brunatn\\w*', '#cc9080'],
     ['opalen\\w*|bronzov\\w*|osmahl\\w*|snedl\\w*|dozlatova|zbronzovel\\w*|medov\\w*|orisk\\w*|slunc\\w*', '#a06a45'],
-    ['olivov\\w*|zazloutl\\w*|nazloutl\\w*|zlut\\w*', '#a17e56'],
+    ['olivov\\w*|zazloutl\\w*|nazloutl\\w*|sezloutl\\w*|zlut\\w*', '#a17e56'],
     ['sned\\w*|karamelov\\w*|skoricov\\w*|pocern\\w*|mulatsk\\w*|indiansk\\w*|arabsk\\w*|cikansk\\w*|kakaov\\w*', '#85573a'],
     ['cokolad\\w*|hned\\w*|kav(?:y|ov\\w*)|mahagonov\\w*', '#5e3a27', { svetle: '#7a4f36', tmave: '#402519' }],
     [DARK, '#472b1f'],
@@ -78,7 +78,7 @@ export function colorOf(part, text) {
 // Slova, která část prozradí sama: „blond“, „opálený muž“.
 const IMPLIED = [
   ['hair', /^(blond|plav|zrz|rezav|rezat|rysav|ryzi|brunet|kastan|platin|prosediv|prosed|melir|psenic|havran|rusov|sedivejic|sediv(?!on))/],
-  ['skin', /^(opalen|sned|bled|pobledl|porcelan|alabastr|bronz|osmahl|ebenov|olivov|pocern|mulat|zarudl|ruzolic|albin|zsin|cokolad|neopal|brunatn|zardel)/],
+  ['skin', /^(opalen|sned|bled|pobledl|sezloutl|nazloutl|porcelan|alabastr|bronz|osmahl|ebenov|olivov|pocern|mulat|zarudl|ruzolic|albin|zsin|cokolad|neopal|brunatn|zardel)/],
   ['eyes', /^(orisk|pomnenk)/], ['lips', /^(malinov|koralov|vinov|nalicen|namalovan)/],
 ];
 export const impliedPart = (word) => IMPLIED.find(([part, re]) => re.test(word.replace(/^(svetle|tmave) /, '')) && colorOf(part, word))?.[0];

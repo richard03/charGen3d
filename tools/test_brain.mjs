@@ -82,7 +82,7 @@ assert.equal(groomFor('female', read('plnovous').groom).beard.chin, 0);
 const described = (text, expected) => assert.equal(describe(read(text)), expected, text);
 for (const ordinary of ['', 'obyčejný člověk', 'průměrná postava, tělová kůže, přirozené rty, hnědé oči, krátké hnědé vlasy']) described(ordinary, '');
 described('zavalitá, dlouhé nohy, orlí nos a velké uši, dlouhý zrzavý cop', 'Zavalitá postava, dlouhé nohy. Orlí nos, velké uši. Cop, dlouhé vlasy. Rezavé vlasy.');
-described('štíhlá modrooká blond žena, mikádo, šířka nosu -20', 'Štíhlá postava. Nepatrně užší nos. Mikádo. Modré oči, blond vlasy.');
+described('štíhlá modrooká blond žena, mikádo, šířka nosu -20', 'Štíhlá postava. Mikádo. Modré oči, blond vlasy.');
 described('kůže #123456, holá hlava, plnovous a řídítka', 'Holá hlava, plnovous, řídítka. Tmavě modrá kůže.');
 described('nos velký a široký, malé uši', 'Velký a široký nos, malé uši.');
 described('velká kulatá hlava', 'Velká hlava. Kulatý obličej.');
@@ -90,12 +90,12 @@ described('oči a vlasy černé, rty červené', 'Černé oči, černé vlasy, �
 described('Vlasy má krátké, zrzavé a rozcuchané, nos dlouhý, rovný, oči šedé.', 'Dlouhý a rovný nos. Rozcuchané vlasy. Šedé oči, rezavé vlasy.');
 described('oci modre vlasy blond nos maly', 'Malý nos. Modré oči, blond vlasy.');
 described('hubený jako lunt, oči černé jako uhel, dlouhý nos jako skoba, uši jako slon', 'Vychrtlá postava. Dlouhý orlí nos, velké uši. Černé oči.');
-described('Není moc vysoký, nemá vousy ani vlasy.', 'Nižší postava. Holá hlava.');
+described('Není moc vysoký, nemá vousy ani vlasy.', 'Malá postava. Holá hlava.');
 described('dlouhá bílá brada', 'Dlouhé vousy. Bílé vlasy.');
 described('vlasy sahající do pasu, zapletené do copu, barva kaštanová', 'Cop, vlasy po pas. Kaštanové vlasy.');
-described('zelený ork', 'Výrazně svalnatá postava. Drsný obličej, plochý nos, široká čelist, špičaté uši. Holá hlava. Zelená kůže.');
-described('Krásná černovlasá žena s modrýma očima jako nebe, tmavou pletí a smyslnými rty.', 'Jemnější obličej, plné rty, výraznější lícní kosti. Tmavá kůže, modré oči, černé vlasy.');
-described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Statná nízká postava. Plochý nos, býčí krk. Strniště, husté vousy. Černé vlasy.');
+described('zelený ork', 'Svalnatá postava. Drsný obličej, plochý nos, široká čelist, špičaté uši. Holá hlava. Zelená kůže.');
+described('Krásná černovlasá žena s modrýma očima jako nebe, tmavou pletí a smyslnými rty.', 'Jemný obličej, plné rty, výrazné lícní kosti. Tmavá kůže, modré oči, černé vlasy.');
+described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Statná nízká postava. Plochý nos, býčí krk. Dvoudenní strniště, husté vousy. Černé vlasy.');
 
 // Co popis nepobral, to ohlásí a k ničemu jinému nepřiřadí.
 const rest = (text) => { const { character, unknown, unseen, guessed } = readDescription(text, 'male'); return [describe(character), unknown, unseen, guessed.map(([typed]) => typed)]; };

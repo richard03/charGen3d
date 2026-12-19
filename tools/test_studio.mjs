@@ -48,28 +48,29 @@ tissue.setShape({ fat: 1, hips: 1 });
 assert.ok(tissue.frequency < firm && tissue.damping > 1 && tissue.amount.glutes > 0.9);
 
 assert.equal(loadText('Žena. Plné tváře.').character.shape.cheeks, 0.9);
-// Stupně dělí rozsah slova rovnoměrně a „velký“ zůstane velký: síla roste od nejslabšího tvaru po doraz.
-// Rozměry se zmírňují druhým stupněm, ostatní slovem „lehce“; obecná předpona zbude jen tam, kde tvar nečte dobře.
+// Stupně jen viditelně odlišné: samotné slovo, pak nanejvýš silnější tvar a doraz. Slabší stupně a druhý stupeň
+// („trochu svalnatá“, „hranatější obličej“) popis nepoužívá; každý další stupeň se od předchozího liší aspoň o 0,2.
 for (const words of [...SHAPE_MENU.map((m) => m.words.map((w) => (m.noun ? `${w} ${m.noun}` : w))), ...FACE.map((f) => f.words)]) {
   for (const text of words.filter((w) => !/^průměrn/.test(w))) {
     const steps = ladder(text);
+    assert.equal(steps[0].text, text);
     const base = readDescription(`Žena. ${text}.`, 'female').character.shape;
     const key = Object.keys(base).reduce((a, b) => (Math.abs(base[b]) > Math.abs(base[a]) ? b : a));
     const values = steps.map((s) => readDescription(`Žena. ${s.text}.`, 'female').character.shape[key] * Math.sign(base[key]));
-    for (let i = 1; i < values.length; i++) assert.ok(values[i] > values[i - 1] - 1e-9 && values[0] > 0, `${text}: ${values}`);
-    if (steps.length > 1) {
-      assert.ok(Math.abs(values[1] - 2 * values[0]) < 0.01 && Math.abs(values[2] - 3 * values[0]) < 0.01, `${text}: ${values}`);
-      assert.doesNotMatch(steps[0].text, /nepatrně (?!\S+ší |\S+čí |blíž|dál)/, text); // „nepatrně srdčitý obličej“ ani „nepatrně dlouhé ruce“
-    }
+    for (let i = 1; i < values.length; i++) assert.ok(values[i] > values[i - 1] + 0.19 && values[0] > 0, `${text}: ${values}`);
+    for (const { text: step } of steps.slice(1)) assert.match(step, /(^| )(velmi|výrazně|extrémně) /, step);
   }
 }
 // Výrazy o stejné části se spojí a stupně se neopakují.
-const sample = readDescription('Muž. 33 let, vychrtlá postava, trochu úzká ramena, trochu úzké boky, nepatrně dlouhé ruce. Lehce srdčitý obličej, '
-  + 'vyklenuté trochu vysoké čelo, trochu přivřené trochu zapadlé oči, oči trochu daleko od sebe, trochu dlouhý široký nos, koutky trochu dolů, '
-  + 'nepatrně malá ústa, vystouplá brada, lehce býčí krk.', 'male').character;
+const sample = readDescription('Muž. 33 let, vychrtlá postava, velmi úzká ramena, velmi úzké boky, velmi dlouhé ruce. Srdčitý obličej, '
+  + 'vyklenuté vysoké čelo, přivřené zapadlé oči, oči daleko od sebe, dlouhý široký nos, koutky dolů, malá ústa, vystouplá brada, lehce býčí krk.', 'male').character;
 const told = describe(sample);
-assert.match(told, /nepatrně delší ruce/);
+assert.match(told, /hodně /, told); // „velmi … , hodně … , velmi …“
 assert.match(told, /(?<!lehce |trochu |výrazně )býčí krk/); // býčí šíje nemá stupně
+// Jemné rozdíly popis zaokrouhlí na slovo, kterému jsou nejblíž, nebo je vynechá.
+const fine = describe(readDescription('Muž. Trochu svalnatá postava, nepatrně dlouhé ruce. Hranatější obličej, trochu přivřené oči, trochu ustupující brada.', 'male').character);
+assert.doesNotMatch(fine, /nepatrně|lehce|trochu|mírně|delší|hranatější/, fine);
+assert.match(fine, /přivřené oči/, fine);
 for (const text of ['lehce býčí krk', 'trochu býčí šíje', 'výrazně býčí krk', 'býčí šíje']) {
   assert.deepEqual(readDescription(`Muž. ${text}.`, 'male').character.shape, { neckWidth: 1, neckLength: -0.5 }, text);
 }
@@ -87,7 +88,7 @@ assert.equal(describe(readDescription('Muž. Býčí šíje.', 'male').character
 assert.doesNotMatch(describe(readDescription('Muž. Šířka krku 60.', 'male').character), /býčí/);
 assert.deepEqual(readDescription('Muž. Dlouhý býčí krk.', 'male').clash, ['Dlouhý krk']);
 assert.deepEqual(readDescription('Muž. Býčí krk, dlouhý krk.', 'male').clash, ['Býčí krk']);
-assert.match(told, /trochu přivřené a mírně zapadlé oči dál od sebe|trochu zapadlé a mírně přivřené oči dál od sebe/, told);
+assert.match(told, /přivřené a zapadlé oči daleko od sebe|zapadlé a přivřené oči daleko od sebe/, told);
 assert.equal(told.match(/ oči/g).length, 1, told);
 assert.deepEqual(difference(readDescription(`Muž. ${told}`, 'male').character, sample).filter((k) => !HIDDEN.includes(k) && k !== 'clothes.outfit'), [], told);
 let seed = 59;
@@ -233,8 +234,41 @@ assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
 const said = (text, sex = 'male') => { const r = readDescription(text, sex); return saveText(r.sex, r.character); };
 assert.equal(said('Mohutný muž s holou hlavou a plnovousem.'), 'Statný muž s holou hlavou a plnovousem. V lněném spodním prádle.');
 assert.equal(said('Hubený vysoký muž, býčí krk.'), 'Vysoký hubený muž s býčím krkem. V lněném spodním prádle.');
-assert.equal(said('Muž, dlouhé zrzavé vlasy, velmi velké uši.'), 'Muž s velmi velkýma ušima a dlouhými rezavými vlasy. V lněném spodním prádle.');
+assert.equal(said('Muž, dlouhé zrzavé vlasy, velmi velká hlava.'), 'Muž s velmi velkou hlavou a dlouhými rezavými vlasy. V lněném spodním prádle.');
 assert.equal(said('Žena, ploché břicho.', 'female'), 'Žena. Ploché břicho. V lněném spodním prádle.');
 assert.equal(said('Muž.'), 'Muž. V lněném spodním prádle.');
 assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
+// Obraty ze starších a knižních popisů (skupina 1 průzkumu): každý něco viditelně udělá.
+{
+  const read = (text) => readDescription(text).character;
+  assert.ok(read('Muž. Suchá postava.').shape.fat < -0.5, 'suchá postava je hubená');
+  assert.ok(read('Muž nadprůměrné výšky.').shape.height > 0.5, 'nadprůměrná výška');
+  assert.equal(read('Muž. Sežloutlá kůže.').colors.skin, read('Muž. Olivová kůže.').colors.skin);
+  assert.notEqual(read('Muž. Světlohnědé vousy.').groom.color, read('Muž. Hnědé vousy.').groom.color);
+  assert.equal(read('Žena. Vodově modré oči.').colors.eyes, read('Žena. Světle modré oči.').colors.eyes);
+  assert.equal(read('Žena. Snivě modré oči.').colors.eyes, read('Žena. Modré oči.').colors.eyes);
+  assert.ok(read('Muž. Chmýří nad ústy.').groom.beard.mustache > 0, 'chmýří je knírek');
+  assert.equal(read('Žena. Šedivé vlasy v cůpku.').groom.hair.tie, 'braid');
+  assert.equal(read('Muž. Plnovous. Holá tvář.').groom.beard.chin, 0);
+  assert.ok(read('Muž. Rudé tváře.').shape.flush > 0.9 && read('Muž. Krevnatý obličej.').shape.flush > 0.9, 'ruměnec');
+  assert.deepEqual(read('Muž. Tlustý horní ret.').shape, { upperLip: 0.9 });
+  assert.deepEqual(read('Muž. Tenký spodní ret.').shape, { lowerLip: -0.9 });
+  assert.ok(read('Bezzubý stařec.').shape.mouthDepth < -0.5, 'bezzubá ústa zapadnou');
+  for (const text of ['Muž. Plný horní ret.', 'Muž. Zapadlá ústa.', 'Žena. Růžové tváře.']) {
+    const { character, sex } = readDescription(text);
+    assert.equal(describe(character, sex), text, `popis „${text}“ se vrátí`);
+  }
+  // Horní ret mění jen horní ret, zapadlá ústa jdou dozadu. Výsledek: [do strany, nahoru, dopředu].
+  const move = (params, u) => {
+    model.set({ ...Object.fromEntries(FACE_PARAMS.map(([key]) => [key, 0])), ...params });
+    const result = [];
+    model.features(0.004, u, 0.12, result);
+    return result;
+  };
+  const lip = -0.071, above = lip + 0.008, below = lip - 0.008;
+  assert.ok(move({ upperLip: 1 }, above)[2] > move({}, above)[2] + 0.002, 'plný horní ret vystoupí');
+  assert.ok(Math.abs(move({ upperLip: 1 }, below)[2] - move({}, below)[2]) < 0.0005, 'spodní ret zůstane');
+  assert.ok(move({ lowerLip: 1 }, below)[2] > move({}, below)[2] + 0.002, 'plný spodní ret vystoupí');
+  assert.ok(move({ mouthDepth: -1 }, lip)[2] < move({}, lip)[2] - 0.005, 'zapadlá ústa jdou dozadu');
+}
 console.log('Popis, historie a mimika v pořádku');

@@ -58,7 +58,7 @@ const CUTS = {
   'culík': [0, 5], 'dva culíky': [0, 1.5], 'cop': [0, 4], 'dva copy': [0, 3], 'drdol': [0, 4],
 };
 const BEARDS = {
-  'strniště': [5, 0], 'plnovous': [4, 0], 'kruhová bradka': [3, 0], 'kozí bradka': [2, 0], 'knír': [2, 0],
+  'dvoudenní strniště': [5, 0], 'plnovous': [4, 0], 'kruhová bradka': [3, 0], 'kozí bradka': [2, 0], 'knír': [2, 0],
   'mroží knír': [1, 0], 'licousy': [1, 0], 'kotlety': [1, 0], 'řídítka': [0.5, 0], 'vousy do copu': [0.5, 0],
 };
 const BROWS = { 'přirozené obočí': [3, 3], 'rovné obočí': [3, 1], 'obloukové obočí': [1, 4], 'zalomené obočí': [1.5, 1.5], 'srostlé obočí': [1, 0.2] };

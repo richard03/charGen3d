@@ -127,7 +127,7 @@ export const GROOM_MENU = [
     details: ['pěšinka vlevo', 'pěšinka uprostřed', 'pěšinka vpravo', 'ofina'],
     more: ['bez ofiny', 'patka dozadu', 'nízký culík', 'vlasy po pas', 'ulízané vlasy', 'dlouhá ofina', 'krátká ofina', 'vlasy dozadu', 'vlasy dopředu', 'vlasy nahoru', 'krátké po stranách', 'sestříhané po stranách', 'po stranách dohola'], moreTraits: ['jemné'] },
   { key: 'beard', title: 'Vousy', noun: 'vousy',
-    shapes: ['bez vousů', 'strniště', 'plnovous', 'knír', 'mroží knír', 'řídítka', 'kozí bradka', 'kruhová bradka', 'licousy', 'kotlety', 'vousy do copu'],
+    shapes: ['bez vousů', 'dvoudenní strniště', 'plnovous', 'knír', 'mroží knír', 'řídítka', 'kozí bradka', 'kruhová bradka', 'licousy', 'kotlety', 'vousy do copu'],
     traits: ['krátké', 'dlouhé', 'husté', 'řídké', 'rovné', 'vlnité', 'kudrnaté'],
     more: ['vousy', 'vousy pod rtem', 'vousy po pas', 'krakonošovy vousy'], moreTraits: ['rozcuchané'] },
   { key: 'brow', title: 'Obočí', noun: 'obočí',

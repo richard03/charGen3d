@@ -215,7 +215,21 @@ const VIVID = /^(uhlov|ohniv|zariv|jedovat|krvav|psenicn|slamov|snehov|prirozen|
 
 // Text → úseky oddělené čárkami a spojkami: { sep, has, is, tokens }
 function tokenize(text, sex, report) {
-  const raws = new Map(text.split(/[^\p{L}\p{M}\d#]+/u).map((raw) => [normalize(raw), raw]));
+  // Původní tvar každého výskytu zvlášť: „výrazné“ a „výrazně“ se bez diakritiky shodují, ale jen příslovce je míra.
+  const raws = new Map();
+  for (const raw of text.split(/[^\p{L}\p{M}\d#]+/u)) {
+    const key = normalize(raw);
+    if (!raws.has(key)) raws.set(key, []);
+    raws.get(key).push(raw);
+  }
+  const seen = new Map();
+  const take = (word) => {
+    const list = raws.get(word), at = seen.get(word) ?? 0;
+    seen.set(word, at + 1);
+    return list?.[Math.min(at, list.length - 1)] ?? word;
+  };
+  // Výskyt, který nahrazení z textu odebralo, z pořadí vypadne, aby se ostatní nesčítaly posunutě.
+  const drop = (word, before) => raws.get(word)?.splice((before.match(new RegExp(`\\b${word}\\b`, 'g')) ?? []).length, 1);
   const stored = [];
   const put = (token) => ` @${stored.push(token) - 1} `;
   const exact = (ops) => put({ kind: 'noun', topic: 'exact', ops });
@@ -224,14 +238,17 @@ function tokenize(text, sex, report) {
   plain = plain.replace(/\bpredcasne (?=sediv)/g, '');
   const trait = (key, value) => exact([{ rank: 1, set: { [key]: value } }]);
   plain = plain
-    .replace(/\b(vyrazne |velmi )?(femininn\w*|maskulinn\w*|neutraln\w*) (?:oblicej\w*|rys\w*|tvar\w*)\b/g,
-      (_, strong, kind) => trait('character', (kind[0] === 'f' ? -1 : kind[0] === 'm' ? 1 : 0) * (strong ? 1 : 0.55)))
+    .replace(/\b(vyrazne |velmi )?(femininn\w*|maskulinn\w*|neutraln\w*) (?:oblicej\w*|rys\w*|tvar\w*)\b/g, (_, strong, kind, at, whole) => {
+      if (strong) drop(strong.trim(), whole.slice(0, at));
+      return trait('character', (kind[0] === 'f' ? -1 : kind[0] === 'm' ? 1 : 0) * (strong ? 1 : 0.55));
+    })
     .replace(/\b(?:hladk\w* plet\w*|bez vrasek)\b/g, () => trait('creases', 0))
     .replace(/\b(bez sedin|prvni sedin\w*|sedin\w*|uplne zesediveni)\b/g, (s) =>
       trait('silver', s.startsWith('bez') ? 0 : s.startsWith('prvni') ? 0.2 : s.startsWith('uplne') ? 1 : 0.6))
     .replace(/\b(bez ridnuti vlasu|mirne ridnuti vlasu|ridnouci vlas\w*|silne ridnuti vlasu)\b/g, (s) =>
       trait('thinning', s.startsWith('bez') ? 0 : s.startsWith('mirne') ? 0.25 : s.startsWith('silne') ? 1 : 0.6));
-  plain = plain.replace(/\b(?:(bez|jemn(?:e|ymi)|vyrazn(?:e|ymi)|hlubok(?:e|ymi)) )?(pih(?:y|a|u|ami|ou|ama|ovat\w*)?|vrask\w*)\b/g, (_, grade, word) => {
+  plain = plain.replace(/\b(?:(bez|jemn(?:e|ymi)|vyrazn(?:e|ymi)|hlubok(?:e|ymi)) )?(pih(?:y|a|u|ami|ou|ama|ovat\w*)?|vrask\w*)\b/g, (_, grade, word, at, whole) => {
+    if (grade) drop(grade, whole.slice(0, at));
     if (word.startsWith('pih')) return exact([{ rank: 1, set: { freckles: grade === 'bez' ? 0 : !grade ? 0.65 : grade.startsWith('jemn') ? 0.3 : 1 } }]);
     return trait('creases', grade === 'bez' ? 0 : !grade ? 0.6 : grade.startsWith('jemn') ? 0.23 : 1);
   });
@@ -267,7 +284,7 @@ function tokenize(text, sex, report) {
   start('stop');
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
-    const raw = raws.get(word) ?? word;
+    const raw = take(word);
     const next = words[i + 1] ?? '';
     if (word[0] === '@') {
       const token = stored[Number(word.slice(1))];
@@ -325,7 +342,7 @@ function tokenize(text, sex, report) {
       }
       if ((PALE.test(candidate) || DEEP.test(candidate) || VIVID.test(candidate)) && isColor(next) && !/^(svetl|tmav)/.test(next)) {
         i++;
-        add({ kind: 'adj', word: `${PALE.test(candidate) ? 'svetle ' : DEEP.test(candidate) ? 'tmave ' : ''}${next}` }, `${raw} ${raws.get(next) ?? next}`);
+        add({ kind: 'adj', word: `${PALE.test(candidate) ? 'svetle ' : DEEP.test(candidate) ? 'tmave ' : ''}${next}` }, `${raw} ${take(next)}`);
         return true;
       }
       if (whole(THINGS, candidate)) { add({ kind: 'noun', topic: 'thing' }, raw); return true; }

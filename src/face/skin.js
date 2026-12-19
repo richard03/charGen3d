@@ -123,6 +123,9 @@ export const skinTone = `
     vec3 warmth = vec3(0.075,-0.115,-0.08) * (cheek + nose * 0.65);
     vec3 shadow = vec3(0.075,0.14,0.105) * socket;
     diffuseColor.rgb *= 1.0 + faceMask * (warmth - shadow + pigment * vec3(0.042,0.062,0.065)) + grain * 0.072;
+    // Ruměnec: prokrvené tváře a nos ubírají zelenou a modrou, kůže zčervená, ale neztmavne.
+    float ruddy = skinFlush * faceMask * (cheek * 1.15 + nose * 0.45 + 0.12) * (0.85 + 0.3 * flush);
+    diffuseColor.rgb *= 1.0 + ruddy * vec3(0.05, -0.2, -0.17);
     float maturity = skinDetail.z * faceMask;
     float spots = smoothstep(0.38, 0.55, pigment) * smoothstep(0.0, 0.36, flush + 0.2);
     diffuseColor.rgb *= 1.0 + maturity * (pigment * 0.13 - spots * vec3(0.24,0.37,0.43)

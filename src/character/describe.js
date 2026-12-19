@@ -3,7 +3,7 @@ import { clothesIn } from '../clothes/outfit.js';
 // Postava = { outfit, shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf, nearestColorName } from '../color/colors.js';
 import { FACE, FACE_KEYS } from '../face/face.js';
-import { LITTLE, QUITE, VERY, graded, normalize } from '../grades.js';
+import { VERY, graded, normalize } from '../grades.js';
 import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { AGES, AUTOMATIC } from '../shape/age.js';
@@ -54,51 +54,45 @@ const shapeWords = SHAPE_MENU.flatMap(({ noun, words, more }) => [...words, ...m
   ? { text: `${word} ${noun}`, adjective: word, noun } : { text: word, ...split(word) })));
 const faceWords = FACE.flatMap(({ words, more = [] }, order) => [...words, ...more].map((text) => ({ text, order, ...split(text) })));
 
-// Stupně slova od nejslabšího po doraz. Každá vlastnost potřebuje vlastní škálu, aby text zněl česky:
-// rozměry se zmírňují druhým stupněm („nepatrně delší ruce“, „delší ruce“), rázovitá slova a příčestí
-// slovem „lehce“ („lehce srdčitý obličej“), u nich se ani neříká „dost“. Slova, která stupně nemají („býčí krk“),
-// zůstanou celá. Míry viz grades.js.
-const COMPARATIVES = [['dlouh', 'delš'], ['krátk', 'kratš'], ['velk', 'větš'], ['mal', 'menš'], ['širok', 'širš'], ['úzk', 'užš'],
-  ['vysok', 'vyšš'], ['nízk', 'nižš'], ['tenk', 'tenč'], ['tlust', 'tlustš'], ['lehk', 'lehč'], ['těžk', 'těžš'], ['slab', 'slabš'],
-  ['pln', 'plnějš'], ['siln', 'silnějš'], ['huben', 'hubenějš'], ['jemn', 'jemnějš'], ['drsn', 'drsnějš'], ['výrazn', 'výraznějš'],
-  ['kulat', 'kulatějš'], ['hranat', 'hranatějš'], ['štíhl', 'štíhlejš'], ['drobn', 'drobnějš'], ['ploch', 'plošš'], ['ostr', 'ostřejš']];
-const SYNONYMS = { nepatrně: ['lehce'], lehce: [], trochu: ['mírně'], dost: ['docela'], velmi: ['hodně'], výrazně: ['hodně'], extrémně: [] };
+// Stupně slova: samotné slovo, silnější tvar a doraz. Slabší stupně („trochu svalnatá“, „hranatější obličej“)
+// popis ani náhoda nepoužívají: rozdíl proti obyčejné postavě nebo proti samotnému slovu není vidět. Čtení jim dál
+// rozumí. Silnější tvar zůstane, jen když se od předchozího viditelně liší (MIN_STEP), takže „výrazně orlí nos“
+// u slova, které už samo sahá skoro k dorazu, nebude. Rozměry zesiluje „velmi“ („velmi vysoká postava“),
+// ostatní „výrazně“. Slova, která stupně nemají („býčí krk“), zůstanou celá. Míry viz grades.js.
+const DIMENSIONS = /^(dlouh|krátk|velk|mal|širok|úzk|vysok|nízk|tenk|tlust|lehk|těžk|slab|pln|siln|huben|jemn|drsn|výrazn|kulat|hranat|štíhl|drobn|ploch|ostr)[ýáéí] |^oči (blízko|daleko) /;
+const MIN_STEP = 0.2;
+const SYNONYMS = { velmi: ['hodně'], výrazně: ['hodně'], extrémně: [] };
 const DEGREE_WORDS = Object.keys(SYNONYMS);
 const EXTREMES = /^(obrovsk|obézn|vychrtl)/;
-const PLACES = { 'oči blízko u sebe': 'oči blíž u sebe', 'oči daleko od sebe': 'oči dál od sebe' };
 const NOUN_FIRST = /^(oči|koutky) /;
-// Stupeň vložený do výrazu: „trochu velký nos“, „oči trochu blíž u sebe“.
+// Stupeň vložený do výrazu: „velmi velký nos“, „oči velmi blízko u sebe“.
 const withDegree = (degree, text) => (!degree ? text : NOUN_FIRST.test(text) ? text.replace(' ', ` ${degree} `) : `${degree} ${text}`);
-function comparative(text) {
-  if (PLACES[text]) return PLACES[text];
-  const [adjective, ...rest] = text.split(' ');
-  for (const [stem, step] of COMPARATIVES) if (new RegExp(`^${stem}[ýáéí]$`).test(adjective)) return [`${step}í`, ...rest].join(' ');
-  return null;
-}
 const setOf = (text) => Object.assign({}, ...readOps(text).ops.map(opValues));
-const sameSet = (a, b) => Object.keys({ ...a, ...b }).every((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < 1e-3);
+const gap = (a, b) => Math.max(0, ...Object.keys({ ...a, ...b }).map((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0))));
+const sameSet = (a, b) => gap(a, b) < 1e-3;
 const ladders = new Map();
-// [{ text, factor }] seřazené od nejslabšího. Každý tvar se ověří čtením; nesedí-li, zůstane obecná předpona.
+// [{ text, factor }] seřazené od samotného slova. Každý tvar se ověří čtením; nesedí-li, zůstane obecná předpona.
 export function ladder(text) {
   if (ladders.has(text)) return ladders.get(text);
-  // Slovo, které samo je krajností, slabší stupně nemá: „lehce obrovská postava“ nedává smysl.
+  // Slovo, které samo je krajností, silnější stupně nemá: „velmi obrovská postava“ nedává smysl.
   if (EXTREMES.test(text) || readOps(text).ops.some((op) => op.whole)) {
     ladders.set(text, [{ text, factor: 1 }]);
     return ladders.get(text);
   }
-  const step = comparative(text);
   const base = setOf(text);
-  const plan = step
-    ? [[withDegree('nepatrně', step), 1 / 3], [step, LITTLE], [text, 1], [withDegree('dost', text), QUITE], [withDegree('velmi', text), VERY], [withDegree('extrémně', text), Infinity]]
-    : [[withDegree('lehce', text), 1 / 3], [withDegree('trochu', text), LITTLE], [text, 1], [withDegree('výrazně', text), VERY], [withDegree('extrémně', text), Infinity]];
-  const FALLBACK = new Map([[1 / 3, 'nepatrně'], [LITTLE, 'trochu'], [QUITE, 'dost'], [VERY, 'velmi'], [Infinity, 'extrémně']]);
-  const out = plan.map(([variant, factor]) => {
-    if (factor !== 1 && !sameSet(setOf(variant), graded(base, factor))) variant = withDegree(FALLBACK.get(factor), text);
-    const degree = DEGREE_WORDS.find((word) => variant.split(' ').includes(word));
-    // Stejně silná synonyma, aby se v popisu neopakovalo „trochu … a trochu“.
-    const synonyms = degree ? [degree, ...SYNONYMS[degree].filter((word) => sameSet(setOf(variant.replace(degree, word)), setOf(variant)))] : [];
-    return { text: variant, factor, degree, synonyms };
-  });
+  const strong = DIMENSIONS.test(`${text} `) ? 'velmi' : 'výrazně';
+  const plan = [[withDegree(strong, text), VERY, strong], [withDegree('extrémně', text), Infinity, 'extrémně']];
+  const out = [{ text, factor: 1 }];
+  let last = base;
+  for (let [variant, factor, degree] of plan) {
+    const goal = graded(base, factor);
+    if (!sameSet(setOf(variant), goal)) variant = withDegree(degree = factor === VERY ? 'velmi' : 'extrémně', text);
+    if (gap(goal, last) < MIN_STEP - 1e-9) continue;
+    // Stejně silná synonyma, aby se v popisu neopakovalo „velmi … a velmi“.
+    const synonyms = [degree, ...SYNONYMS[degree].filter((word) => sameSet(setOf(variant.replace(degree, word)), setOf(variant)))];
+    out.push({ text: variant, factor, degree, synonyms });
+    last = goal;
+  }
   ladders.set(text, out);
   return out;
 }
@@ -168,6 +162,8 @@ function solve({ view, words, numbers }, character, verbal) {
       // Slovo s oblastí smí popsat jen postavu, na kterou opravdu sedí: „orlí“ nikdy nos se zdviženou špičkou.
       if (phrase.is && !inside(goal, phrase.is)) return;
       if (phrase.word && out.some((p) => p.word === phrase.word)) return; // „lehce orlí orlí nos“
+      // Slovní popis nedoskládává přesnou hodnotu druhým slovem o téže vlastnosti: „svalnatá postava, velmi velké svaly“.
+      if (verbal && phrase.peaks?.length && out.some((p) => p.peaks?.some((k) => phrase.peaks.includes(k)))) return;
       // Slova se při čtení použijí podle pořadí rank, ne podle toho, kdy jsme je našli.
       rate([...out, phrase], phrase.rank >= top ? applyOps(current, phrase.ops) : build([...out, phrase]), handicap);
       // „velké šikmé oči“: někdy slovo sedne, jen když stojí před ostatními.

@@ -14,6 +14,7 @@ export const FACE = [
     ['thinning', 'Řídnutí vlasů', 'Žádné – silné', 0],
     ['asymmetry', 'Asymetrie tváře', 'Levá – pravá'],
     ['freckles', 'Hustota pih', 'Bez pih – výrazné', 0],
+    ['flush', 'Ruměnec', 'Bez ruměnce – rudé tváře', 0],
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
   ] },
@@ -41,12 +42,15 @@ export const FACE = [
     ['noseBulb', 'Špička nosu', 'Ostrá – bambulatá'],
   ] },
   { title: 'Ústa', words: ['plné rty', 'úzké rty', 'široká ústa', 'malá ústa', 'koutky nahoru', 'koutky dolů'],
-    more: ['široké rty', 'usměvavá ústa'], params: [
+    more: ['široké rty', 'usměvavá ústa', 'plný horní ret', 'tenký horní ret', 'plný spodní ret', 'tenký spodní ret', 'zapadlá ústa', 'vystouplá ústa'], params: [
     ['mouthWidth', 'Šířka úst', 'Malá – široká'],
     ['lips', 'Plnost rtů', 'Úzké – plné'],
+    ['upperLip', 'Horní ret', 'Tenký – plný'],
+    ['lowerLip', 'Spodní ret', 'Tenký – plný'],
+    ['mouthDepth', 'Hloubka úst', 'Zapadlá – vystouplá'],
     ['mouthCorners', 'Koutky', 'Dolů – nahoru'],
   ] },
-  { title: 'Líce', words: ['výrazné lícní kosti', 'jemné lícní kosti', 'plné tváře', 'propadlé tváře'], params: [
+  { title: 'Líce', words: ['výrazné lícní kosti', 'jemné lícní kosti', 'plné tváře', 'propadlé tváře'], more: ['růžové tváře', 'rudé tváře'], params: [
     ['cheekbones', 'Lícní kosti', 'Ploché – výrazné'],
     ['cheeks', 'Tváře', 'Propadlé – plné'],
   ] },
@@ -266,9 +270,14 @@ export class FaceShape {
     if (z > 0.09 && Math.abs(u - lip) < 0.04) {
       const mouth = bell(u, lip, 0.014);
       dx += ax * this.width * (this.width > 0 ? 0.28 : 0.24) * bell(u, lip, 0.018) * fade(ax, 0.028, 0.062);
-      const fullness = p.lips * bell(u, lip, 0.0115) * fade(ax, 0.014, 0.031);
+      // Horní a spodní ret mají každý ještě vlastní plnost; na čáře mezi rty se plynule střídají.
+      // Zapadlá ústa (bez zubů) jsou zatažená dovnitř a rty v nich ztenčí.
+      const own = lerp(p.lowerLip ?? 0, p.upperLip ?? 0, step(u, lip - 0.002, lip + 0.002));
+      const sunk = Math.max(0, -(p.mouthDepth ?? 0));
+      const fullness = clamp(p.lips + own - 0.45 * sunk, -1, 1.4) * bell(u, lip, 0.0115) * fade(ax, 0.014, 0.031);
       dy += (u - lip) * fullness * 0.6;
       dz += fullness * 0.0058;
+      dz += (p.mouthDepth ?? 0) * (p.mouthDepth > 0 ? 0.004 : 0.0055) * bell(u, lip, 0.017) * fade(ax, 0.02, 0.045);
       dy += p.mouthCorners * 0.006 * mouth * step(ax, 0.008, 0.028) * fade(ax, 0.03, 0.05);
     }
 

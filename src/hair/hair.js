@@ -342,6 +342,7 @@ export class Hair {
     this.lashes = LASHES[body.sex];
     this.lips = { color: { value: new THREE.Color() }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
     this.detail = { value: new THREE.Vector4() };
+    this.flush = { value: 0 }; // ruměnec tváří 0–1
     this.paintSkin(skinMaterial, body.life);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
   }
@@ -453,6 +454,7 @@ export class Hair {
     this.skinMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.motion = life.motion;
       shader.uniforms.skinDetail = this.detail;
+      shader.uniforms.skinFlush = this.flush;
       shader.uniforms.hairPaint = this.paint;
       shader.uniforms.browPaint = this.browPaint;
       const eye = this.surface.eye0.clone().sub(center0);
@@ -464,7 +466,7 @@ export class Hair {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
       tuckShader(shader);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;

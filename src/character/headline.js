@@ -98,7 +98,8 @@ export function headlines(lists, sex) {
     for (let k = picked.length; k >= 0; k--) {
       if (!n && !k) continue;
       const withs = picked.slice(0, k);
-      const tail = withs.length ? ` s ${withs.map((f) => f.text).join(' a ')}` : '';
+      const list = withs.map((f) => f.text).join(' a ');
+      const tail = withs.length ? ` ${/^[szšž]/i.test(list) ? 'se' : 's'} ${list}` : ''; // „se silným krkem“
       const text = subject(n) + tail;
       out.push({ text: `${text[0].toUpperCase()}${text.slice(1)}.`, used: new Set([...builds.slice(0, n), ...withs.flatMap((f) => f.used)]) });
     }

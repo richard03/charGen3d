@@ -364,6 +364,7 @@ function applyLook() {
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
   body.hair.detail.value.set(shapes[body.sex].freckles ?? 0, body.shape.params.creases, oldness(body.shape.params.age), body.shape.params.character);
+  body.hair.flush.value = shapes[body.sex].flush ?? 0;
   body.eyes.color.value.set(colorFor(body.sex, 'eyes'));
   body.hair.setColors(colorFor(body.sex, 'skin'), colorFor(body.sex, 'lips'));
   body.hair.show(surface === 'normal' ? surfaces.normal : null);

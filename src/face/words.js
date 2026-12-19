@@ -24,6 +24,8 @@ export const FACE_TOPICS = {
     ['neandrtalsk', '', { brow: 0.9, jawWidth: 0.7, chinWidth: 0.5, noseWidth: 0.4, eyeDepth: -0.4 }, { whole: true }],
     ['velk|obrovsk|mohutn|ohromn|velik', 'vetsi', { head: 0.7 }],
     ['mal|drobn|malick|malink', 'mensi', { head: -0.7 }],
+    // Barva obličeje je ruměnec tváří, ne barva celé kůže: „krevnatý obličej“, „rudý obličej“.
+    ['krevnat|zarudl|zardel|brunatn|rud|cerven|rumen', 'rudejsi|cervenejsi', { flush: 1 }],
   ]],
   forehead: ['cel(?:o|a|e|em|u)|celick\\w*', [
     ['vysok|velk|vysokansk|obrovsk', 'vyssi|vetsi', { foreheadHeight: 0.8 }],
@@ -105,8 +107,18 @@ export const FACE_TOPICS = {
     ['pln|tlust|masit|siln|velk|smysln|naspulen|kypr|vyrazn|napumpovan|bohat|botoxov|oteklych?|otekl|stavnat|polibiteln', 'tlustsi|vetsi', { lips: 0.9 }],
     ['uzk|tenk|mal|uzouck|tenouck|drobn|nevyrazn|sevren|stisknut|jemn', 'uzsi|tensi|tenci|mensi', { lips: -0.9 }],
     ['sirok', 'sirsi', { mouthWidth: 0.8 }],
+    ['zapadl|vpadl|propadl', '', { mouthDepth: -0.9 }],
     ['usmevav|usmat|vesel', '', { mouthCorners: 0.9, mouthWidth: 0.2 }],
     ['smutn|svesen|mrzut|zamracen|prisn', '', { mouthCorners: -0.9 }],
+  ]],
+  // „horní ret“ a „spodní ret“: čtení je předem spojí do jednoho slova (phrases.js).
+  upperLip: ['horniret', [
+    ['pln|tlust|masit|siln|velk|odul|naspulen|kypr|vyrazn|vystoupl', 'plnejsi|tlustsi|vetsi', { upperLip: 0.9 }],
+    ['uzk|tenk|mal|drobn|nevyrazn', 'uzsi|tensi|tenci|mensi', { upperLip: -0.9 }],
+  ]],
+  lowerLip: ['spodniret', [
+    ['pln|tlust|masit|siln|velk|odul|naspulen|kypr|vyrazn|previsl|povisl|ohrnut|vystoupl', 'plnejsi|tlustsi|vetsi', { lowerLip: 0.9 }],
+    ['uzk|tenk|mal|drobn|nevyrazn', 'uzsi|tensi|tenci|mensi', { lowerLip: -0.9 }],
   ]],
   mouth: ['usta|ustech|usty|ustum|ust|pus(?:a|u|e|ou|y|inka|inku|inkou)|hub(?:a|u|e|ou|y|icka)|tlam\\w*|papul\\w*', [
     ['velk|sirok|obrovsk|prostoreck', 'vetsi|sirsi', { mouthWidth: 0.9 }],
@@ -114,6 +126,9 @@ export const FACE_TOPICS = {
     ['mal|uzk|drobn|malink|malick', 'mensi|uzsi', { mouthWidth: -0.9 }],
     ['pln|smysln|naspulen|kypr|masit', '', { lips: 0.9 }],
     ['tenk|sevren', 'tensi|tenci', { lips: -0.9 }],
+    // Zapadlá ústa bezzubého starce, vystouplá ústa s předsunutými rty.
+    ['zapadl|vpadl|propadl|bezzub|stareck', '', { mouthDepth: -0.9 }],
+    ['vystoupl|vystrcen|vysunut|predsunut|vystupujic', '', { mouthDepth: 0.9 }],
     ['usmevav|usmat|vesel|rozesmat', '', { mouthCorners: 0.9, mouthWidth: 0.2 }],
     ['smutn|svesen|mrzut|zamracen|prisn|povisl', '', { mouthCorners: -0.9 }],
   ]],
@@ -126,6 +141,9 @@ export const FACE_TOPICS = {
   cheeks: ['tvare|tvari|tvarich|tvaremi|tvarick\\w*', [
     ['pln|baculat|buclat|boubelat|kulat|velk|tlust|krecc|krec|nafoukl|macat|oteklych?|otekl', 'vetsi|tlustsi', { cheeks: 0.9 }],
     ['propadl|vpadl|huben|mal|uzk|vyhubl|strhan|pohubl|kostnat|prepadl', 'mensi|uzsi', { cheeks: -0.9 }],
+    // Barva tváří je ruměnec, kůže kolem zůstane.
+    ['rud|cerven|zarudl|zardel|brunatn|krevnat|rumen|nacervenal|planouc|horic', 'rudejsi|cervenejsi', { flush: 1 }],
+    ['ruzov|narudl|ruzol|ruzovouck', 'ruzovejsi', { flush: 0.55 }],
   ]],
   jaw: ['celist\\w*|sanic\\w*|sanc\\w*', [
     ['sirok|siln|mohutn|hranat|vyrazn|velk|ostr|masivn|pevn|muzn|tvrd', 'sirsi|vetsi', { jawWidth: 0.9 }],

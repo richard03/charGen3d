@@ -22,6 +22,21 @@ export const REWRITES = [
   ['pri tele|silnejsi postav\\w*|moletk\\w*|plnejsich tvaru', 'baculata postava'], ['v kondici|ve forme', 'atleticky'], ['bez svalu', 'slabe svaly'],
   ['hust(?:e|ym|y) zarostl\\w*', 'plnovous'], ['se strapatou hlavou', 'se strapatymi vlasy'],
   ['2(?= cop| culi| ohon| pleten)', 'dva'], ['(?:vztekl|bojovn)\\w* pohled\\w*', 'prisny pohled'],
+  // Starší a knižní obraty: „suchá postava“ je hubená, „nadprůměrná výška“ vysoká.
+  ['such(?:a|y|e|ou|eho|ym|ych)(?= postav| tel| oblicej| tvar| lic)', 'hubena'], ['sussi(?:ho|m)?(?= postav| tel| oblicej| tvar)', 'hubenejsi'],
+  ['nadprumern\\w* (?:vysk\\w*|vzrust\\w*)|nadprumerne vysok\\w*', 'vysoka postava'], ['podprumern\\w* (?:vysk\\w*|vzrust\\w*)|podprumerne vysok\\w*', 'mala postava'],
+  ['nezdrav\\w*(?= plet| kuz| barv| pokozk)', 'pobledla'],
+  // Složené barvy: „světlohnědé vousy“, „tmavomodré oči“; „vodově modré“ je světlá modrá, „snivě“ barvu nemění.
+  ['svetlo(hned|modr|zelen|sed|sediv|ruzov|cerven|fialov|zlut|oranz|kastan|blond|rezav|zrzav|zlat|cern)(\\w*)', 'svetle $1$2'],
+  ['tmavo(hned|modr|zelen|sed|sediv|ruzov|cerven|fialov|zlut|oranz|kastan|blond|rezav|zrzav|zlat|cern)(\\w*)', 'tmave $1$2'],
+  ['vodove(?= modr)', 'svetle'], ['snive(?= modr| hned| zelen| sed| cern| svetle| tmave)', ''],
+  // Vousy a jejich absence.
+  ['(?:lehk\\w* |jemn\\w* |slab\\w* )?chmyri\\w*(?: (?:nad|pod) (?:usty|rtem|horn\\w* rtem|nosem))?|knirek|knirk\\w*', 'kratky ridky knir'],
+  ['hol(?:a|e|ou|ych|ym) (?:tvar\\w*|lic\\w*|brad\\w*)|(?:hladce )?oholen\\w* (?:tvar\\w*|oblicej\\w*|brad\\w*|lic\\w*)|bezvous\\w*', 'bez vousu'],
+  ['cup(?:ek|ky|cich)|copanek', 'cop'], ['cupk(?:u|em)', 'copu'],
+  // Rty zvlášť: čtení zná jen jednoslovná podstatná jména.
+  ['horni (?:ret|rtu|rtem|retik\\w*|pysk\\w*)', 'horniret'], ['(?:spodni|dolni) (?:ret|rtu|rtem|retik\\w*|pysk\\w*)', 'spodniret'],
+  ['(?:svesen|spadl|poklesl|povisl)\\w* (?:(?:spodni|dolni) )?celist\\w*', 'dlouha ustupujici brada'],
 ].map(([re, to]) => [w(re), to]);
 
 // Přirovnání a slova, která v sobě mají část těla i vlastnost. Význam je zase popis.
@@ -75,7 +90,7 @@ export const MEANINGS = [
   ['nosat\\w*|nosac\\w*|nosal\\w*', 'velký nos'], ['usat\\w*|uchat\\w*|usac\\w*|usak\\w*', 'velké odstávající uši'], ['okat\\w*|velkook\\w*', 'velké oči'], ['rtat\\w*|pyskat\\w*|hubat\\w*', 'plné rty, široká ústa'], ['krkat\\w*|bycisij\\w*', 'silný krk'],
   ['zubat\\w*|zubic\\w*', 'široká ústa'], ['tvarnat\\w*|tvarat\\w*|lice?nat\\w*', 'plné tváře'], ['celat\\w*', 'vysoké čelo'], ['sikmook\\w*|kocicook\\w*', 'šikmé oči'], ['krivonos\\w*', 'orlí nos'], ['bledolic\\w*|bezkrevn\\w*(?! rt)', 'bledá kůže'], ['ruzolic\\w*|cervenolic\\w*', 'růžová kůže, plné tváře'],
   ['prsak\\w*|prsacek', 'zdvižený nos'], ['skob(?:a|u|ou|y) (?:misto nosu|v obliceji)', 'orlí nos'], ['bambul(?:e|i) (?:misto nosu|na nose)', 'bambulatý nos'], ['(?:dvoj|troj)it\\w* brad\\w*|podbradek|podbradk\\w*|lalok\\w*|dve brady', 'plné tváře, silný krk'],
-  ['dolic(?:ek|k\\w*)(?: (?:ve|v|na) tvar\\w*)?', 'plné tváře, koutky nahoru'], ['kruhy pod oc\\w*|vacky pod oc\\w*', 'zapadlé oči'], ['pletk\\w*|teter\\w*', 'plné tváře'], ['bez krku', 'krátký krk'], ['bez brady', 'ustupující brada'],
+  ['dolic(?:ek|k\\w*)(?: (?:ve|v|na) tvar\\w*)?', 'plné tváře, koutky nahoru'], ['kruhy pod oc\\w*|vacky pod oc\\w*', 'zapadlé oči'], ['pletk\\w*|teter\\w*', 'plné tváře'], ['bez krku', 'krátký krk'], ['bez brady', 'ustupující brada'], ['bezzub\\w*', 'zapadlá ústa'],
   // nálada a dojem
   ['usmev|usmevem|usmeve\\w*|usmev(?:av|aj)\\w*|usmat\\w*|rozesmat\\w*|usmiva\\w*|smeje|smejic\\w*|vesel(?:y|a|e|ou|eho)|stastn(?:y|a|e|ou)|radostn\\w*', 'usměvavá ústa'],
   ['smutn(?:y|a|e|ou|eho)|zarmoucen\\w*|nestastn\\w*|melancholick\\w*|sklicen\\w*', 'smutné oči, koutky dolů'], ['(?:za)?mrac\\w*|mrzut\\w*|prisn(?:y|a|e|ou|eho)|nastvan\\w*|vztekl\\w*|rozzloben\\w*|nasupen\\w*|nevrl\\w*|vazn(?:y|a|e|ou|eho)|zlostn\\w*', 'přísný výraz, zalomené obočí'],
@@ -95,4 +110,4 @@ export const NEUTRAL = /^(leskl|lesknouc|hebk|zdrav|cist|hladk|sametov|hedvabn|p
 
 // Věci, které postava zatím neumí. Přídavná jména k nim patří s nimi: „černý plášť“ nemá obarvit vlasy.
 export const THINGS = w('jizv\\w*|bryl\\w*|brejl\\w*|monokl\\w*|tetovan\\w*|nausni\\w*|piercing\\w*|pih(?:y|a|u|ami|ou|ama)|pihovat\\w*|vrask\\w*|znamenk\\w*|bradavic\\w*|akn\\w*|uhr(?:y|u|ami|ovit\\w*)|klobouk\\w*|kapuc\\w*|kapi\\w*|cepic\\w*|helm\\w*|prilb\\w*|korun(?:a|u|ou|ka|ku|kou)|celenk\\w*|brneni\\w*|zbroj\\w*|satr?(?:y|u|ech)|saty|satech|obleceni\\w*|obleci\\w*|oblek\\w*|hab(?:it|itu)|rob(?:a|e|u|ou)|rouch\\w*|mec(?:e|em|i|ik)?|dyk\\w*|seker\\w*|kladiv\\w*|luk(?:em|u)?|kop(?:i|im)|stit\\w*|hul|hol[ei]|holi|bot(?:y|ami|ama|u)|kabat\\w*|plast\\w*|kosil\\w*|kalhot\\w*|sukn\\w*|rukavic\\w*|opas(?:ek|k\\w*)|zub(?:y|u|ama|ech)?|tesak\\w*|ki?l[yu](?!k)\\w*|rohy|rohama|roh|rohu|kridl\\w* na zadech|ocas\\w*|kopyt\\w*|prst\\w*|dlan\\w*|neht\\w*|drap\\w*|chodidl\\w*|chlup\\w*|ochlupen\\w*|hlas\\w*|lic(?:eni|idl\\w*)|make-?up\\w*|ras(?:y|ami|ama)|oblicejov\\w* masce|mask\\w*|paska|pask\\w*|sper\\w*|snur\\w*|nahrdelnik\\w*|prsten\\w*|naramk\\w*|stuh\\w*|maslick\\w*|masli|protez\\w*|bereln\\w*|hrb(?:em|u|a)?|hrbac\\w*|jednook\\w*|jednoruk\\w*|jednonoh\\w*|chrom\\w*|kulhav\\w*');
-export const TRAITS = w('chytr\\w*|moudr\\w*|hloup\\w*|hodn(?:y|a|eho|ou)|zl(?:y|a|eho|ou)|odvazn\\w*|statecn\\w*|zbabel\\w*|lin(?:y|a)|pracovit\\w*|lstiv\\w*|prohnan\\w*|tajemn\\w*|zahadn\\w*|bohat(?:y|a|eho)|chud(?:y|a|eho)|slavn\\w*|klidn\\w*|nervozn\\w*|zjizven\\w*|vrascit\\w*|vraskovit\\w*|shrben\\w*|bezzub\\w*|ciz(?:inec|ince|inka|inku)|pratelsk\\w*|laskav\\w*|krut\\w*|rychl\\w*|pomal\\w*|obratn\\w*|nemotorn\\w*|charismatick\\w*|sebevedom\\w*|plach\\w*|stydliv\\w*|hrd(?:y|a|eho|ou)|arogantn\\w*|cestn\\w*|nebezpecn\\w*|zkusen\\w*|mil(?:y|a|eho|ou)|sympatick\\w*|lov(?:ec|ce|cem|kyne)|hospodsk\\w*|uredni\\w*|namorni\\w*|kup(?:ec|ce|cem)|obchodni\\w*|sedla(?:k|ka|kem)|rolni\\w*|farmar\\w*|ucitel\\w*|kuchar\\w*|zlodej\\w*|kral(?:e|em)?|knez(?:e|em|ka|ku)?|doktor\\w*|lekar\\w*|delni\\w*|remeslni\\w*|rybar\\w*|horni[kc]\\w*|slechtic\\w*|basni\\w*|umel(?:ec|ce|cem|kyne)|zpeva\\w*|herec|herc\\w*|hereck\\w*|ved(?:ec|ce|cem|kyne)|policist\\w*|cestovatel\\w*|dobrodruh\\w*');
+export const TRAITS = w('chytr\\w*|moudr\\w*|hloup\\w*|hodn(?:y|a|eho|ou)|zl(?:y|a|eho|ou)|odvazn\\w*|statecn\\w*|zbabel\\w*|lin(?:y|a)|pracovit\\w*|lstiv\\w*|prohnan\\w*|tajemn\\w*|zahadn\\w*|bohat(?:y|a|eho)|chud(?:y|a|eho)|slavn\\w*|klidn\\w*|nervozn\\w*|zjizven\\w*|vrascit\\w*|vraskovit\\w*|shrben\\w*|ciz(?:inec|ince|inka|inku)|pratelsk\\w*|laskav\\w*|krut\\w*|rychl\\w*|pomal\\w*|obratn\\w*|nemotorn\\w*|charismatick\\w*|sebevedom\\w*|plach\\w*|stydliv\\w*|hrd(?:y|a|eho|ou)|arogantn\\w*|cestn\\w*|nebezpecn\\w*|zkusen\\w*|mil(?:y|a|eho|ou)|sympatick\\w*|lov(?:ec|ce|cem|kyne)|hospodsk\\w*|uredni\\w*|namorni\\w*|kup(?:ec|ce|cem)|obchodni\\w*|sedla(?:k|ka|kem)|rolni\\w*|farmar\\w*|ucitel\\w*|kuchar\\w*|zlodej\\w*|kral(?:e|em)?|knez(?:e|em|ka|ku)?|doktor\\w*|lekar\\w*|delni\\w*|remeslni\\w*|rybar\\w*|horni[kc]\\w*|slechtic\\w*|basni\\w*|umel(?:ec|ce|cem|kyne)|zpeva\\w*|herec|herc\\w*|hereck\\w*|ved(?:ec|ce|cem|kyne)|policist\\w*|cestovatel\\w*|dobrodruh\\w*');
