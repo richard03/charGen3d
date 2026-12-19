@@ -433,20 +433,6 @@ function hullOf(points) {
   };
   return [...half(pts), ...half([...pts].reverse())];
 }
-// Vzdálenost od c ve směru (dx, dy) k obrysu.
-function hullReach(hull, cx, cy, dx, dy) {
-  let far = 0;
-  for (let j = 0; j < hull.length; j++) {
-    const [ax, ay] = hull[j], [bx, by] = hull[(j + 1) % hull.length];
-    const ex = bx - ax, ey = by - ay;
-    const den = dx * ey - dy * ex;
-    if (Math.abs(den) < 1e-12) continue;
-    const t = ((ax - cx) * ey - (ay - cy) * ex) / den;
-    const u = ((ax - cx) * dy - (ay - cy) * dx) / den;
-    if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9) far = Math.max(far, t);
-  }
-  return far;
-}
 function drape(nodes, { part, start, slope, flare, bottom, straight = false }, shape) {
   const SLICE = 0.012, B = 32;
   const at = (name) => { const b = shape.byName.get(name); return b.next ?? b.pos; };

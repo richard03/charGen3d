@@ -392,6 +392,7 @@ export class Wardrobe {
     this.body = body;
     this.parts = new Map();
     this.revision = 0;
+    this.top = -Infinity;
   }
 
   unmask() {
@@ -504,6 +505,12 @@ export class Wardrobe {
     if (changed) {
       fitInnerLayers(layers, body.shape);
       maskInnerLayers(layers);
+    }
+    // Nejvyšší místo oděvů v klidové póze: změna tvaru nad ním oděvy nepřestaví.
+    this.top = -Infinity;
+    for (const mesh of this.parts.values()) {
+      mesh.geometry.computeBoundingBox();
+      this.top = Math.max(this.top, mesh.geometry.boundingBox.max.y);
     }
     body.shape.rig.cuirass = this.parts.has('armor');
     body.shape.rig.outerPadding = layers.reduce((sum, l) => sum + (l.mesh.envelope?.padding ?? 0), this.parts.has('armor') ? 0.026 : 0);

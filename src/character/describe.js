@@ -205,8 +205,25 @@ function solve({ view, words, numbers }, character, verbal) {
   return works(sorted) ? sorted : out;
 }
 
-// Vrátí výrazy popisu po větách. Co je na postavě obyčejné, v nich chybí.
-function phrases(character, verbal = false) {
+// Postava se nikdy nemění na místě: každá změna vytvoří nové části (shape, groom, colors). Výsledek pro tytéž části
+// proto stačí spočítat jednou, i když se na něj panel ptá pro každý výběr zvlášť.
+function remembered(compute, size = 8) {
+  const recent = [];
+  return (character, ...args) => {
+    const key = [character.shape, character.groom, character.colors, ...args];
+    const hit = recent.find((entry) => entry.key.length === key.length && entry.key.every((part, i) => part === key[i]));
+    if (hit) return hit.value;
+    const value = compute(character, ...args);
+    recent.unshift({ key, value });
+    recent.length = Math.min(recent.length, size);
+    return value;
+  };
+}
+
+// Vrátí výrazy popisu po větách. Co je na postavě obyčejné, v nich chybí. Výsledek je sdílený, nesmí se měnit.
+const phrases = (character, verbal = false) => rememberedPhrases(character, verbal);
+const rememberedPhrases = remembered(findPhrases);
+function findPhrases(character, verbal) {
   const { groom, colors } = character;
   const color = (part, noun, value, usual) => {
     if (value === usual) return [];
@@ -286,7 +303,8 @@ function vary(lists) {
 }
 // Bez pohlaví jen podrobnosti. S pohlavím začíná popis úvodní větou o tom nejnápadnějším („Statný muž s holou hlavou.“),
 // která se použije, jen když čtení z celého textu sestaví stejnou postavu jako „Muž.“ a podrobnosti.
-export function describe(character, sex) {
+export const describe = remembered(describeAnew);
+function describeAnew(character, sex) {
   const lists = vary(phrases(character, true));
   const plain = lists.filter((list) => list.length).map(sentence).join(' ');
   if (!sex) return plain;

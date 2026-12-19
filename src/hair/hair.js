@@ -548,6 +548,7 @@ export class Hair {
     this.halo?.removeFromParent();
     this.halo = null;
     this.triangles = 0;
+    this.bottom = -Infinity; // nejnižší bod vlasů a vousů v klidové póze; bez nich na každé změně tvaru záleží
     this.chains = [];
     this.bindings = [];
     this.bound = null;
@@ -585,6 +586,8 @@ export class Hair {
       this.mesh = solid;
       this.halo = halo;
       this.triangles = geo.index.count / 3;
+      geo.computeBoundingBox();
+      this.bottom = geo.boundingBox.min.y;
       this.bindChains(geo);
     }
     this.builder = null;

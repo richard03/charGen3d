@@ -273,11 +273,24 @@ let body = null; // zobrazený model; po přepnutí pohlaví chvíli ještě ten
 const shapes = { male: {}, female: {} };
 function reshape() {
   if (!body || body.shapeUsed === shapes[body.sex]) return;
+  const position = body.shape.skin.position.array;
+  const before = position.slice();
   body.shape.apply({ ...shapes[body.sex], ...appearance(shapes[body.sex], body.sex) });
   body.flesh.setShape(body.shape.params);
   for (const update of body.correctives) update(body.shape.params);
+  // Vlasy vyrůstají z pokožky a oděvy ji obalují. Znovu se postaví, jen když se kůže pohnula v jejich výšce:
+  // nos nepřestaví kalhoty, boky nepřestaví krátké vlasy.
+  let low = Infinity;
+  let high = -Infinity;
+  for (let i = 1; i < position.length; i += 3) {
+    if (Math.abs(position[i] - before[i]) + Math.abs(position[i - 1] - before[i - 1]) + Math.abs(position[i + 1] - before[i + 1]) < 1e-6) continue;
+    low = Math.min(low, position[i], before[i]);
+    high = Math.max(high, position[i], before[i]);
+  }
+  const MARGIN = 0.05;
+  if (high > body.hair.bottom - MARGIN) body.groomUsed = null;
+  if (body.wardrobe.shape === body.shapeUsed && low > body.wardrobe.top + MARGIN) body.wardrobe.shape = shapes[body.sex];
   body.shapeUsed = shapes[body.sex];
-  body.groomUsed = null; // vlasy vyrůstají z pokožky, po změně tvaru se postaví znovu
   brain?.setRig(body.rig);
 }
 
@@ -636,7 +649,7 @@ function shapeRow([key, label, hint, min = -1], box) {
   input.addEventListener('input', () => {
     const value = key === 'age' ? ageOf(Number(input.value)) : Math.abs(input.value) < 0.04 ? 0 : Number(input.value); // střed se přichytí
     shapes[sex] = { ...shapes[sex], [key]: value };
-    queueShape();
+    queueShape(true);
   });
   if (key === 'age') Object.assign(input, { min: 18, max: 90, step: 1, value: 30 });
   if (AUTOMATIC.includes(key)) {
@@ -704,22 +717,35 @@ for (const { title, params } of FACE) {
 }
 
 // Posuvník hlásí změny rychleji, než se kreslí. Tvar stačí přepočítat jednou za snímek.
+// Při tažení posuvníku tvaru se v každém snímku mění jen tělo; vlasy a oděvy se přestaví, až se posuvník zastaví.
 let shapeQueued = false;
+let dragging = false;
+let dressTimer = 0;
 let descriptionTimer = 0;
-function queueShape() {
+function queueShape(drag = false) {
+  dragging = shapeQueued ? dragging && drag : drag;
   if (shapeQueued) return;
   shapeQueued = true;
   requestAnimationFrame(() => {
     shapeQueued = false;
     reshape();
-    regroom();
-    applyLook();
-    showCount();
+    if (dragging) {
+      clearTimeout(dressTimer);
+      dressTimer = setTimeout(dress, 250);
+    } else dress();
     if (manual) posing.setActive(true); // ruční póza se srovná s novou kostrou
     syncRows();
     // Skládat popis při každém snímku tažení by zdržovalo.
     descriptionTimer ||= setTimeout(syncDescription, 150);
   });
+}
+
+function dress() {
+  clearTimeout(dressTimer);
+  dressTimer = 0;
+  regroom();
+  applyLook();
+  showCount();
 }
 
 function syncShape() {
@@ -974,8 +1000,7 @@ function applyDescription() {
     if (guessed.length) notes.push(`Překlep? Vyložil jsem si po svém: ${list(guessed.map(([typed]) => typed))}.`);
     if (clash.length) notes.push(`Odporuje si s ostatním popisem, proto neplatí: ${list(clash)}.`);
     tell(notes);
-    syncPanels();
-    queueShape();
+    queueShape(); // panely srovná až přepočet: výběry v panelu stojí celý popis, stačí je spočítat jednou
   }
 }
 let typingTimer = 0;
