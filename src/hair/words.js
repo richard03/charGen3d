@@ -47,7 +47,7 @@ const STYLES = [
   ['hair', `(?:${MADE} )?(?:(?:do|v) )?${TWO} (?:\\w+ )?(?:culi[kc]\\w*|ohon\\w*)|culiky|culicky|(?:${INTO})culiku po stranach`, 'twintails'],
   ['hair', `(?:(?:${INTO})?(?:nizk\\w*|volny?m?|volneho) (?:culi[kc]\\w*|ohon\\w*))`, 'lowtail'],
   ['hair', `(?:${INTO})(?:vysok\\w* |konsk\\w* )?(?:culi[kc]\\w*|ohon\\w*)|(?:vysok\\w* |konsk\\w* )?(?:culi[kc]\\w*|ohon\\w*)|(?:stazen\\w*|sepnut\\w*|svazan\\w*|sveza?n\\w*) (?:vlas\\w*|dozadu|vzadu)`, 'ponytail'],
-  ['hair', `(?:${INTO})?(?:drd(?:ol|u)\\w*|uzl(?:u|iku|icku)|uzel|bambul\\w* na hlav\\w*)|vycesan\\w*(?: uces\\w*| vlas\\w*| nahoru)?`, 'bun'],
+  ['hair', `(?:${INTO})?(?:[a-z]+(?:eho|iho|ych|ich|em|im|ym) )?(?:drd(?:ol|u)\\w*|uzl(?:u|em|iku|icku)|uzel|bambul\\w* na hlav\\w*)|vycesan\\w*(?: uces\\w*| vlas\\w*| nahoru)?`, 'bun'],
   ['hair', 'mikad\\w*|bob(?:em|a|u)?|kare(?:m)?|(?:vlas\\w* )?po (?:bradu|celist)|na paze|pazeci strih\\w*', 'bob'],
   ['hair', 'cir(?:o|a|em|u)|irok(?:ez\\w*|y)|mohaw?k\\w*|pankac\\w*|punk\\w*|kohout(?:a|em)', 'mohawk'],
   ['hair', 'undercut\\w*|podhol(?:a|u|em|y)?|podholen\\w*(?: vlas\\w*)?|vyholen\\w* (?:stran\\w*|bok\\w*|spank\\w*|po stranach|na bocich|na stranach)', 'undercut'],
@@ -142,7 +142,7 @@ const SHAPED = {
 
 // [kmeny, nepravidelný druhý stupeň, [vlastnost, hodnota, směr]]. Platí pro vlasy, vousy i obočí podle toho, o čem je řeč.
 const MEASURES = wordTable([
-  ['polodlouh|stredn', '', ['length', 0.6, 1]],
+  ['polodlouh|stredn', '', ['length', 0.7, 1]], // konečky na ramenou
   ['dlouh|dlouhansk|dlouhatansk|nekonecn', 'delsi', ['length', 0.8, 1]],
   ['kratk|kratouck|nakratk|zastrizen|zastrihnut|pristrizen|kratick', 'kratsi', ['length', 0.28, -1]],
   ['kudrnat|kucerav|kudrlinat|kudrnack|kudrliny|lokn|prstynk|kader|zkadere|krepat|krepovat|zkudrnacen|trvalen|natocen|beranc', '', ['curl', 0.75, 1]],

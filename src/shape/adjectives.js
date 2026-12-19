@@ -82,7 +82,7 @@ export const BODY_KEYS = PARAMS.map(([k]) => k);
 // more = další tvary, které umí použít popis postavy, ale v panelu by zabíraly místo.
 export const SHAPE_MENU = [
   { title: 'Postava', noun: 'postava', words: ['průměrná', 'malá', 'vysoká', 'obrovská', 'hubená', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní', 'vychrtlá'],
-    more: ['drobná', 'nízká', 'velká', 'silná', 'těžká', 'lehká', 'slabá', 'urostlá', 'šlachovitá', 'plnoštíhlá', 'vytáhlá', 'ramenatá', 'břichatá', 'bokatá', 'prsatá', 'hlavatá', 'široká', 'úzká', 'dlouhá'] },
+    more: ['drobná', 'nízká', 'velká', 'silná', 'těžká', 'slabá', 'urostlá', 'šlachovitá', 'plnoštíhlá', 'vytáhlá', 'ramenatá', 'břichatá', 'bokatá', 'prsatá', 'hlavatá', 'široká', 'úzká', 'dlouhá'] },
   { title: 'Části těla', words: ['dlouhé nohy', 'krátké nohy', 'dlouhé ruce', 'krátké ruce', 'široká ramena', 'úzká ramena', 'velké břicho', 'ploché břicho', 'široké boky', 'úzké boky', 'mohutný hrudník', 'úzký hrudník', 'velká hlava', 'malá hlava'],
     more: ['velké svaly', 'slabé svaly'] },
 ];

@@ -130,7 +130,7 @@ for (let years = 18; years <= 90; years++) {
 for (const [words, years] of [['šedesát let', 60], ['sedmdesát pět let', 75], ['devadesát let', 90]]) {
   assert.equal(yearsOf(readDescription(words, 'male').character.shape.age), years);
 }
-const older = readDescription('Žena. 75 let. Jemné vrásky. Neutrální obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
+const older = readDescription('Žena. 75 let. Jemné vrásky. Androgynní obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
 assert.deepEqual(older.shape, { age: ageOf(75), creases: 0.23, character: 0, silver: 0, thinning: 0 });
 assert.deepEqual(loadText(saveText('female', older)).character.shape, older.shape);
 const auto = { ...older, shape: { age: ageOf(75) } };
@@ -270,5 +270,29 @@ assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
   assert.ok(Math.abs(move({ upperLip: 1 }, below)[2] - move({}, below)[2]) < 0.0005, 'spodní ret zůstane');
   assert.ok(move({ lowerLip: 1 }, below)[2] > move({}, below)[2] + 0.002, 'plný spodní ret vystoupí');
   assert.ok(move({ mouthDepth: -1 }, lip)[2] < move({}, lip)[2] - 0.005, 'zapadlá ústa jdou dozadu');
+}
+// Věty z kritik: běžná slova nesmějí nic přepsat ani se opravit na jiné slovo.
+{
+  const read = (text) => readDescription(text, 'female');
+  const plump = read('Je to muž středního vzrůstu s lehkou nadváhou.');
+  assert.equal(plump.sex, 'male');
+  assert.ok(plump.character.shape.fat > 0.3 && plump.character.shape.fat < 0.6, 'lehká nadváha = baculatý');
+  assert.ok(!('height' in plump.character.shape), 'střední vzrůst je výchozí výška');
+  assert.ok(read('Muž s nadváhou.').character.shape.fat > 0.6);
+  assert.ok(read('Muž s velkou nadváhou.').character.shape.fat > read('Muž s nadváhou.').character.shape.fat);
+  assert.equal(read('Žena s vlasy sepnutými do ležérního uzlu.').character.groom.hair.tie, 'bun');
+  assert.equal(read('Žena s uzlem.').character.groom.hair.tie, 'bun');
+  const tee = read('Muž v tričku. Nejraději nosí pohodlné kalhoty.');
+  assert.equal(tee.character.shape.belly ?? 0, 0, 'tričko není teřich');
+  assert.equal(tee.character.shape.flush ?? 0, 0, 'nejraději není rudý');
+  assert.match(saveText('male', tee.character), /krátkými rukávy/);
+  assert.match(saveText('male', tee.character), /široké kalhoty/i);
+  assert.equal(read('Žena s polodlouhými vlasy.').character.groom.hair.length, 0.7);
+  // Obličej svého pohlaví se nepopisuje, „neutrální“ jen vrátí výchozí, popis říká „androgynní“.
+  assert.doesNotMatch(describe(read('Muž. Maskulinní obličej.').character, 'male'), /obličej/);
+  assert.deepEqual(read('Muž. Neutrální obličej.').character.shape, {});
+  assert.match(describe(read('Muž. Androgynní obličej.').character, 'male'), /Androgynní obličej/);
+  assert.match(describe(read('Muž, baculatý obličej, hranatý obličej.').character, 'male'), /Baculatý hranatý obličej/);
+  for (const sex of ['male', 'female']) for (let i = 0; i < 100; i++) assert.doesNotMatch(describe(generate(sex), sex), /neutrální/i);
 }
 console.log('Popis, historie a mimika v pořádku');

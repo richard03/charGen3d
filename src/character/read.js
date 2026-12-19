@@ -18,7 +18,9 @@ export const newCharacter = (sex) => ({ outfit: underwear(sex), shape: {}, groom
 
 // Slovo s oblastí (like, is): pevné hodnoty set platí vždy, typické hodnoty like jen u parametrů, které jsou
 // zatím výchozí, a co by slovo vylučovalo, se vrátí do jeho oblasti. „Malý orlí nos“ tak zůstane malý.
-function applyOp(c, { set, like, is, groom, paint }) {
+function applyOp(c, { set, like, is, groom, paint, unset }) {
+  // unset vrátí automatiku: „neutrální obličej“ je výchozí obličej svého pohlaví.
+  if (unset) return { ...c, shape: Object.fromEntries(Object.entries(c.shape).filter(([k]) => !unset.includes(k))) };
   if (set && is) {
     const shape = { ...c.shape, ...set };
     for (const [k, v] of Object.entries(like ?? {})) if (!(k in set) && (shape[k] ?? 0) === 0) shape[k] = v;
@@ -238,8 +240,10 @@ function tokenize(text, sex, report) {
   plain = plain.replace(/\bpredcasne (?=sediv)/g, '');
   const trait = (key, value) => exact([{ rank: 1, set: { [key]: value } }]);
   plain = plain
-    .replace(/\b(vyrazne |velmi )?(femininn\w*|maskulinn\w*|neutraln\w*) (?:oblicej\w*|rys\w*|tvar\w*)\b/g, (_, strong, kind, at, whole) => {
+    .replace(/\b(vyrazne |velmi )?(femininn\w*|maskulinn\w*|neutraln\w*|androgynn\w*) (?:oblicej\w*|rys\w*|tvar\w*)\b/g, (_, strong, kind, at, whole) => {
       if (strong) drop(strong.trim(), whole.slice(0, at));
+      // Neutrální je obličej, jaký má postava svého pohlaví sama od sebe; androgynní není ani mužský, ani ženský.
+      if (kind[0] === 'n') return exact([{ rank: 1, unset: ['character'] }]);
       return trait('character', (kind[0] === 'f' ? -1 : kind[0] === 'm' ? 1 : 0) * (strong ? 1 : 0.55));
     })
     .replace(/\b(?:hladk\w* plet\w*|bez vrasek)\b/g, () => trait('creases', 0))

@@ -25,7 +25,7 @@ const SHAPE_ROWS = {
 };
 const FACE_ROWS = {
   'Tvar hlavy': [
-    ['Charakter rysů', 'automaticky', ['výrazně femininní obličej', 'femininní obličej', 'neutrální obličej', 'maskulinní obličej', 'výrazně maskulinní obličej']],
+    ['Charakter rysů', 'automaticky', ['výrazně femininní obličej', 'femininní obličej', 'androgynní obličej', 'maskulinní obličej', 'výrazně maskulinní obličej']],
     ['Vrásky', 'podle věku', ['hladká pleť', 'jemné vrásky', 'vrásky', 'hluboké vrásky']],
     ['Šedivění', 'podle věku', ['bez šedin', 'první šediny', 'šediny', 'úplné zešedivění']],
     ['Řídnutí', 'podle věku', ['bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů']],

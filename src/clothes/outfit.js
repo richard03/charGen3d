@@ -37,11 +37,11 @@ export const GARMENTS = {
   trousers: { label: 'Kalhoty', name: 'kalhoty', form: 'plural', material: 'wool', color: '#78533e',
     nouns: ['kalhot(?:y|ach|ami)?'], options: {
       fit: { label: 'Šířka', default: 'straight', values: {
-        tight: ['úzké', 'uzk\\w*|upnut\\w*', 'before'], straight: ['rovné', 'rovn\\w*', 'before'], wide: ['široké', 'sirok\\w*|voln\\w*|pytlov\\w*', 'before'] } },
+        tight: ['úzké', 'uzk\\w*|upnut\\w*', 'before'], straight: ['rovné', 'rovn\\w*', 'before'], wide: ['široké', 'sirok\\w*|voln\\w*|pytlov\\w*|pohodln\\w*', 'before'] } },
       length: { label: 'Délka nohavic', default: 'ankle', values: LENGTH_LEG },
     } },
   shirt: { label: 'Košile', name: 'košile', form: 'fem', material: 'linen', color: '#faf9f3',
-    nouns: ['kosil(?:e|i|emi|ich)'], options: {
+    nouns: ['kosil(?:e|i|emi|ich)', 'trick(?:o|a|u|em|ach|ami|um)?'], options: {
       sleeves: { label: 'Rukávy', default: 'long', values: Object.fromEntries(['none', 'short', 'elbow', 'long'].map((k) => [k, SLEEVES[k]])) },
       length: { label: 'Délka', default: 'hip', values: {
         crop: ['nad pupek', 'nad pupek|crop ?top\\w*|odhalujici bricho', 'after', 'crop top'], waist: ['krátká', 'kratk\\w*', 'before'], hip: ['přes boky', 'pres bok\\w*', 'after'] } },
@@ -181,6 +181,8 @@ const aliases = {
   tunic: { kratk: 'hip', dlouh: 'ankle' },
   shirt: { dlouh: 'hip' },
 };
+// Podstatné jméno samo nese vlastnost: „tričko“ je košile s krátkými rukávy. Výslovná vlastnost má přednost.
+const implied = { shirt: [['trick', { sleeves: 'short' }]] };
 const NOUNS = Object.entries(GARMENTS).filter(([, g]) => !g.off).flatMap(([item, g]) => g.nouns.map((re) => [item, re]));
 const pattern = new RegExp(`(^|[^a-z])(?:(bez) +)?(?:ve? +)?((?:(?:${BEFORE}) +)*)(${[...NOUNS.map(([, re]) => re), 'spodni(?:m|ho)? pradl[oaeu]', 'obleceni', 'nahy', 'naha'].join('|')})((?: +(?:${AFTER}))*)(?![a-z])`, 'g');
 const itemOf = (noun) => NOUNS.find(([, re]) => new RegExp(`^(?:${re})$`).test(noun))?.[0];
@@ -195,6 +197,9 @@ function optionsIn(item, front, back) {
   const found = {};
   for (const [stem, length] of Object.entries(aliases[item] ?? {})) {
     if (new RegExp(`(?:^| )${stem}\\w*`).test(front)) found.length = length;
+  }
+  for (const [stem, values] of implied[item] ?? []) {
+    if (new RegExp(`(?:^| )${stem}\\w*`).test(front)) Object.assign(found, values);
   }
   const material = materialIn(front);
   if (material) found.material = material;

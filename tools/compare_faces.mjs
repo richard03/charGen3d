@@ -197,7 +197,7 @@ window.compareFaces = async (who, mode) => {
   const motion = mode === 'turn';
   const pixelRatio = renderer.getPixelRatio();
   if (motion) renderer.setPixelRatio(who === 'male' ? 2 : 1);
-  const labels = motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'neutrální obličej', 'výrazně maskulinní obličej']
+  const labels = motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
     : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let'];
   const w = 290, h = 352;
   const sheet = document.createElement('canvas');

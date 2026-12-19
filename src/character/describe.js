@@ -6,7 +6,7 @@ import { FACE, FACE_KEYS } from '../face/face.js';
 import { VERY, graded, normalize } from '../grades.js';
 import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
-import { AGES, AUTOMATIC } from '../shape/age.js';
+import { AGES, AUTOMATIC, appearance } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { NUMBERS } from './numbers.js';
 import { applyOps, clashes, newCharacter, opValues, paintOps, readOps } from './read.js';
@@ -127,12 +127,12 @@ const SECTIONS = {
 const exactValue = (number, character) => ({ order: number.order, rank: 3, ops: [number.op(number.get(character))] });
 
 const detailWords = [
-  'femininní obličej', 'výrazně femininní obličej', 'neutrální obličej', 'maskulinní obličej', 'výrazně maskulinní obličej',
+  'femininní obličej', 'výrazně femininní obličej', 'androgynní obličej', 'maskulinní obličej', 'výrazně maskulinní obličej',
   'hladká pleť', 'jemné vrásky', 'vrásky', 'hluboké vrásky',
   'bez šedin', 'první šediny', 'šediny', 'úplné zešedivění',
   'bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů',
   'pihy', 'jemné pihy', 'výrazné pihy',
-  'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: 0, ...(text.endsWith(' obličej') && { adjective: text.slice(0, -8), noun: 'obličej' }) }));
+  'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: text.endsWith(' obličej') ? -1 : 0, ...(text.endsWith(' obličej') && { adjective: text.slice(0, -8), noun: 'obličej' }) }));
 SECTIONS.face.words.push(...detailWords);
 // Věk se popisuje v letech; vrásky a stárnutí obličeje z něj plynou.
 // Panel nabízí jen několik věků, popis zvládne každý rok od 18 do 90.
@@ -301,6 +301,11 @@ function vary(lists) {
 // která se použije, jen když čtení z celého textu sestaví stejnou postavu jako „Muž.“ a podrobnosti.
 export const describe = remembered(describeAnew);
 function describeAnew(character, sex) {
+  // Obličej, jaký má postava svého pohlaví sama od sebe („maskulinní“ u muže), se nepopisuje.
+  if (sex && character.shape.character === appearance({}, sex).character) {
+    const { character: _, ...shape } = character.shape;
+    character = { ...character, shape };
+  }
   const lists = vary(phrases(character, true));
   const plain = lists.filter((list) => list.length).map(sentence).join(' ');
   if (!sex) return plain;

@@ -117,8 +117,7 @@ export function generate(sex, random = Math.random) {
   const traits = [
     male ? 'Muž' : 'Žena',
     ...words,
-    male ? choose('', '', 'výrazně maskulinní obličej', 'neutrální obličej', 'maskulinní obličej')
-      : choose('', '', 'výrazně femininní obličej', 'neutrální obličej', 'femininní obličej'),
+    male ? choose('', '', '', 'výrazně maskulinní obličej') : choose('', '', '', 'výrazně femininní obličej'),
     choose('', '', 'pihy', 'jemné pihy', 'výrazné pihy'),
     `${years} let`,
     ...grooming,

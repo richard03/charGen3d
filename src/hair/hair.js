@@ -24,8 +24,10 @@ const bump = (x, width) => Math.exp(-((x / width) ** 2));
 // --- kde rostou vlasy a vousy ---
 // Souřadnice jsou vztažené k očím: x do strany, u nad očima, z dopředu. Azimut 0 = obličej, π = týl.
 const azimuth = (x, z) => Math.atan2(Math.abs(x), z - 0.045);
-const HAIRLINE = [[0, 0.073], [0.45, 0.074], [0.78, 0.06], [1.0, 0.036], [1.12, 0.0], [1.3, -0.006], [1.44, 0.014], [1.85, 0.016], [2.05, -0.02], [2.35, -0.055], [Math.PI, -0.07]];
-const RECEDING = [[0, 0.086], [0.25, 0.09], [0.55, 0.102], [0.85, 0.085], [1.02, 0.04], [1.12, 0.0], [1.3, -0.006], [1.44, 0.014], [1.85, 0.016], [2.05, -0.02], [2.35, -0.055], [Math.PI, -0.07]];
+// Za uchem linie hned klesá k ušnímu lalůčku a dál k týlu; jinak hlava nad ušima vypadá vyholená.
+const BEHIND_EAR = [[1.44, 0.014], [1.7, 0.012], [1.9, -0.028], [2.15, -0.05], [2.45, -0.062], [Math.PI, -0.07]];
+const HAIRLINE = [[0, 0.073], [0.45, 0.074], [0.78, 0.06], [1.0, 0.036], [1.12, 0.0], [1.3, -0.006], ...BEHIND_EAR];
+const RECEDING = [[0, 0.086], [0.25, 0.09], [0.55, 0.102], [0.85, 0.085], [1.02, 0.04], [1.12, 0.0], [1.3, -0.006], ...BEHIND_EAR];
 const BALD_EDGE = [[0, -0.02], [0.95, 0.0], [1.3, 0.05], [2, 0.062], [Math.PI, 0.05]]; // horní okraj věnce vlasů
 const TOP_LINE = [[0, 0.06], [0.8, 0.056], [1.5, 0.055], [2.2, 0.05], [Math.PI, 0.035]]; // hranice vršku a stran
 const TONSURE = 0.094;
@@ -762,7 +764,7 @@ export class Hair {
         let t = thickness(q, c, k) * rim;
         // K okraji účesu se plášť sklání ke kůži pozvolna, aby nevypadal jako nasazená čepice.
         const edge = !plan.falls && !plan.fringe;
-        if (edge) t *= smoothstep(1 - k, 0, plan.blunt ? 0.36 : 0.44);
+        if (edge) t *= smoothstep(1 - k, 0, plan.blunt ? 0.36 : tied ? 0.16 : 0.44); // přitažené vlasy drží tloušťku až k linii
         if (plan.from !== Infinity) t *= clamp(k / 0.35, 0, 1) ** 0.8;
         // Jak moc tu vlasy řídnou a nechávají prosvítat kůži.
         const root = rim ? Math.max(edge ? smoothstep(k, plan.blunt ? 0.76 : 0.85, 1) : 0, plan.from !== Infinity ? 1 - smoothstep(k, 0, 0.35) : 0) : 1;
@@ -1259,7 +1261,9 @@ export class Hair {
         alpha = scalpMask(hair, ...p) * 0.95 * (1 - 0.7 * hair.thinning);
         const shaved = length < 0.02 || (hair.crown === 'mohawk' ? Math.abs(p[0]) > 0.02 : hair.sides <= 0.02 && p[1] < curve(TOP_LINE, azimuth(p[0], p[2])));
         // Pod vlasy je kůže pokrytá jako u vyholené hlavy: na kraji účesu prosvítá a vlasy z ní plynule vyrůstají.
-        alpha *= (shaved ? (length < 0.008 || length > 0.02 ? 0.5 : 0.85) : 0.6) * (0.7 + 0.5 * grain);
+        // Svázané vlasy jsou přitažené ke kůži a kryjí ji celou až k vlasové linii, jinak by spánky vypadaly vyholené.
+        if (hair.tie !== 'none' && !shaved) alpha *= 0.85 + 0.15 * grain;
+        else alpha *= (shaved ? (length < 0.008 || length > 0.02 ? 0.5 : 0.85) : 0.6) * (0.7 + 0.5 * grain);
       }
       if (alpha < 0.05 && p[2] > 0.035 && p[1] < 0.02 && hasBeard(beard)) {
         const d = beardDistance(beard, areas, ...p);
