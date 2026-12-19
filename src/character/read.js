@@ -65,8 +65,8 @@ export const paintOps = (part, color) => (part === 'hair' ? paintGroom('eyebrow'
 // Operace slova. Odstupňuje se celá jeho podoba; záporná míra („méně orlí“) oblast slova opouští.
 // Slovo bez stupňů (whole) platí vždy celé: „lehce býčí krk“ je prostě býčí krk.
 function wordOp(rank, { value, region }, amount) {
-  if (!region) return { rank, set: graded(value, amount) };
-  if (region.whole && amount > 0) amount = 1;
+  if (region?.whole && amount > 0) amount = 1;
+  if (!region?.is) return { rank, set: graded(value, amount), ...(region?.whole && { whole: true }) };
   const all = graded({ ...region.like, ...value }, amount);
   if (amount < 0) return { rank, set: all };
   const set = Object.fromEntries(Object.keys(value).map((k) => [k, all[k]]));

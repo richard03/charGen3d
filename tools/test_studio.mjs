@@ -74,6 +74,15 @@ for (const text of ['lehce býčí krk', 'trochu býčí šíje', 'výrazně bý
   assert.deepEqual(readDescription(`Muž. ${text}.`, 'male').character.shape, { neckWidth: 1, neckLength: -0.5 }, text);
 }
 assert.deepEqual(ladder('býčí krk').map((s) => s.text), ['býčí krk']);
+// Přirovnání ke zvířeti, věci nebo bytosti platí vždy celá, stupeň je nezmění.
+for (const text of ['labutí krk', 'koňský obličej', 'kočičí oči', 'soví oči', 'psí oči', 'žabí oči', 'supí nos', 'bramborový nos', 'boxerský nos',
+  'sloní uši', 'elfí uši', 'žabí ústa', 'pivní břicho', 'vosí pas', 'medvědí ramena', 'sudovitý hrudník', 'andělský obličej', 'mandlové oči']) {
+  const plain = readDescription(`Muž. ${text}.`, 'male').character.shape;
+  assert.ok(Object.keys(plain).length, text);
+  for (const degree of ['lehce', 'trochu', 'velmi']) assert.deepEqual(readDescription(`Muž. ${degree} ${text}.`, 'male').character.shape, plain, `${degree} ${text}`);
+}
+assert.deepEqual(ladder('labutí krk').map((s) => s.text), ['labutí krk']);
+assert.deepEqual(readDescription('Muž. Tlustý labutí krk.', 'male').clash, ['Tlustý krk']);
 assert.equal(describe(readDescription('Muž. Býčí šíje.', 'male').character), 'Býčí krk.');
 assert.doesNotMatch(describe(readDescription('Muž. Šířka krku 60.', 'male').character), /býčí/);
 assert.deepEqual(readDescription('Muž. Dlouhý býčí krk.', 'male').clash, ['Dlouhý krk']);
