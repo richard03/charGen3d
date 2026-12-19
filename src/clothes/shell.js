@@ -290,7 +290,13 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
     }
     for (const node of points.values()) node.p.addScaledVector(node.n, node.push);
   }
-  if (shoe) addSoles(nodes, data, triangles, scale);
+  // Podrážka neleží na žádném vrcholu kůže a vrstvy nad botou ji nemačkají. Souběžná pole musí ale růst s ní,
+  // jinak by se lem přidaný níž posunul o počet vrcholů podrážky a vrcholy by se tlačily ke kůži jinde.
+  if (shoe) addSoles(nodes, data, triangles, scale, (src) => {
+    owner.push(-1);
+    nearest.push(-1);
+    under.push(under[src]);
+  });
   nodes.forEach(({ p }, i) => p.toArray(data.position, 3 * i));
   // Lem sleduje hotový povrch včetně odsazení od spodního kusu.
   for (const v of lining.keys()) {
@@ -559,7 +565,7 @@ function drape(nodes, { part, start, slope, flare, bottom, straight = false }, s
 // Zmizí tak prsty i prohlubně, podrážka je rovná. Nad kotníkem zůstává tvar nohy.
 // Obrys kopyta je společný podešvi a svršku. Podpatek a přední nášlap
 // mají vlastní dolní plochy, takže mezi nimi při pohledu ze strany zbude klenba.
-function addSoles(nodes, data, triangles, scale) {
+function addSoles(nodes, data, triangles, scale, added) {
   for (const sign of [-1, 1]) {
     const footprint = [];
     nodes.forEach(({ p }, i) => {
@@ -588,6 +594,7 @@ function addSoles(nodes, data, triangles, scale) {
           const size = SIZES[key];
           data[key].push(...data[key].slice(src * size, (src + 1) * size));
         }
+        added(src);
       }
       for (let i = 0; i < n; i++) {
         const a = start + i, b = start + (i + 1) % n;
