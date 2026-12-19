@@ -244,22 +244,56 @@ export function outfitWords(outfit, sex) {
 }
 
 // --- náhodné oblečení ---
-// Ucelený oděv: spodní prádlo, kalhoty nebo punčochy, košile, většinou boty.
+// Ucelený oděv: spodní prádlo, kalhoty, punčochy nebo sukně, košile nebo tunika, většinou boty.
 // Látky mají střídmé odstíny, kůže hnědé nebo černé.
+// Váhy podle pohlaví [muž, žena]: co u jednoho pohlaví bývá vzácné (crop top u muže), padne jen výjimečně.
+// Chybějící hodnota má váhu 1.
+const LEANINGS = {
+  shirt: { length: { crop: [0.03, 1], waist: [1, 1], hip: [2, 1] }, sleeves: { none: [0.6, 1] } },
+  trousers: { fit: { tight: [0.4, 1.3], wide: [1.2, 0.8] }, length: { above: [0.3, 0.8] } },
+  skirt: { length: { mini: [0.2, 0.6] } },
+  tunic: { length: { hip: [1, 0.6], thigh: [1.5, 0.8], calf: [0.4, 1], ankle: [0.2, 1] } },
+  gloves: { cuff: { long: [0.4, 1] } },
+};
+const LEGS = [['trousers', [4, 2.5]], ['hose', [2, 1]], ['skirt', [0.05, 2.5]]];
+const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
 export function randomOutfit(sex, random = Math.random) {
+  const at = sex === 'female' ? 1 : 0;
+  const weighted = (entries) => {
+    const open = entries.filter(([item]) => !GARMENTS[item]?.off);
+    let left = random() * open.reduce((sum, [, w]) => sum + w[at], 0);
+    return (open.find(([, w]) => (left -= w[at]) < 0) ?? open.at(-1))[0];
+  };
   const choose = (list) => list[Math.floor(random() * list.length)];
   const chance = (p) => random() < p;
-  const any = (item) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) => [key, choose(Object.keys(o.values))]));
+  const any = (item) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
+    [key, weighted(Object.keys(o.values).map((value) => [value, LEANINGS[item]?.[key]?.[value] ?? [1, 1]]))]));
   const cloth = () => choose(linen)[0];
   const hide = () => choose(['#3b2a20', '#3b2a20', '#78533e', '#292728']);
   const outfit = underwear(sex);
   const add = (item, options = {}, color = cloth()) => outfit.push(piece(item, color, { ...any(item), ...options }));
 
-  add(choose(['trousers', 'trousers', 'hose']));
-  add('shirt', {}, chance(0.5) ? '#faf9f3' : cloth());
+  add(weighted(LEGS));
+  const top = weighted(TOPS);
+  add(top, {}, top === 'shirt' && chance(0.5) ? '#faf9f3' : cloth());
   if (chance(0.85)) add('shoes', { material: 'leather' }, hide());
   if (chance(0.2)) add('gloves', { material: 'leather' }, hide());
   // Materiál látek: výchozí, jen občas jiný (lněné kalhoty, vlněná košile).
   for (const g of outfit) if (g.material !== 'leather' && !GARMENTS[g.item].under && chance(0.2)) g.material = g.material === 'linen' ? 'wool' : 'linen';
+  // Záměrně nejvýš jedna volná vrstva. Přilba a klobouk se vylučují.
+  const skirt = outfit.some(g=>g.item==='skirt');
+  const tunic = outfit.find(g=>g.item==='tunic');
+  if (skirt && tunic) tunic.length = 'hip';
+  const loose = skirt || (tunic && tunic.length !== 'hip');
+  const roll = random();
+  if (roll < 0.13) add('vest', {}, hide());
+  else if (roll < 0.24) add('coat', loose ? {length:'hip'} : {});
+  else if (roll < 0.32) {
+    add('gambeson');
+    outfit.push(piece('armor',undefined,{shoulders:choose(['normal','large'])}));
+    if (chance(0.7)) outfit.push(piece('helmet'));
+  } else if (roll < 0.38 && !loose) add('cape');
+  if (!outfit.some(g=>g.item==='helmet') && chance(0.16)) add('hat',{},hide());
+  if (chance(0.15)) add('belt',{},hide());
   return ordered(new Map(outfit.map((g) => [g.item, g])));
 }

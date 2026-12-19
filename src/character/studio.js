@@ -45,17 +45,39 @@ const NATURAL = {
   skin: ['porcelánová', 'bledá', 'tělová', 'růžová', 'opálená', 'olivová', 'snědá', 'hnědá', 'tmavá'],
   lips: ['růžové', 'malinové', 'korálové', 'broskvové', 'hnědé', 'bledé'],
 };
-const BEARDS = GROOM_MENU.find(({ key }) => key === 'beard').shapes.filter((w) => w !== 'bez vousů');
-const BROWS = GROOM_MENU.find(({ key }) => key === 'brow').shapes.filter((w) => w !== 'bez obočí');
+// Preference podle pohlaví: váhy [muž, žena]. Účesy jen pro jedno pohlaví (culíky, kouty) mají u druhého nulu,
+// protože by je čtení stejně odebralo.
+const CUTS = {
+  'sestřih': [10, 1], 'ježek': [6, 0.3], 'podhol': [5, 0.7], 'patka': [4, 1], 'kouty': [4, 0], 'holá hlava': [4, 0],
+  'dlouhé vlasy': [2, 6], 'rozpuštěné vlasy': [1, 6], 'vlasy s ofinou': [1, 4], 'mikádo': [0.3, 4], 'pixie': [0.2, 2],
+  'shag': [1, 2], 'mulet': [2, 0.3], 'dredy': [1, 1], 'afro': [1.5, 1.5], 'číro': [0.4, 0.1],
+  'culík': [0, 5], 'dva culíky': [0, 1.5], 'cop': [0, 4], 'dva copy': [0, 3], 'drdol': [0, 4],
+};
+const BEARDS = {
+  'strniště': [5, 0], 'plnovous': [4, 0], 'kruhová bradka': [3, 0], 'kozí bradka': [2, 0], 'knír': [2, 0],
+  'mroží knír': [1, 0], 'licousy': [1, 0], 'kotlety': [1, 0], 'řídítka': [0.5, 0], 'vousy do copu': [0.5, 0],
+};
+const BROWS = { 'přirozené obočí': [3, 3], 'rovné obočí': [3, 1], 'obloukové obočí': [1, 4], 'zalomené obočí': [1.5, 1.5], 'srostlé obočí': [1, 0.2] };
+const BROW_TRAITS = { 'husté': [3, 1], 'řídké': [1, 1], 'tlusté': [2, 0.5], 'tenké': [0.5, 3], 'klenuté': [1, 3] };
+const BUILD_LEAN = { 'svalnatá': [3, 0.7], 'statná': [2.5, 1], 'atletická': [2, 1.2], 'obrovská': [1.5, 0.3], 'podsaditá': [1.5, 0.8],
+  'štíhlá': [0.7, 3], 'malá': [0.5, 1.5], 'vysoká': [1.5, 0.8], 'hubená': [1, 1.5], 'baculatá': [0.8, 1.3] };
+// Rysy, které u jednoho pohlaví bývají častější: ten druhý je dostane jen zřídka.
+const MANLY = /^(široká ramena|mohutný hrudník|hranatý obličej|drsný obličej|výrazné nadočnicové|široká čelist|hranatá brada|výrazná brada|silný krk|býčí krk|orlí nos|velký nos|široký nos|úzké rty|krátký krk|velká hlava|propadlé tváře)/;
+const WOMANLY = /^(úzká ramena|široké boky|úzký hrudník|srdčitý obličej|oválný obličej|jemný obličej|dětský obličej|jemné nadočnicové|plné rty|malý nos|zdvižený nos|velké oči|mandlové oči|výrazné lícní kosti|úzká čelist|špičatá brada|malá brada|labutí krk|dlouhý krk|tenký krk|malá ústa|malá hlava|koutky nahoru)/;
+const lean = (text, at) => (MANLY.test(text) ? [1.6, 0.25] : WOMANLY.test(text) ? [0.25, 1.6] : [1, 1])[at];
 
 export function generate(sex, random = Math.random) {
   const choose = (...list) => list[Math.floor(random() * list.length)];
   const chance = (p) => random() < p;
   const male = sex === 'male';
-  const cuts = ['sestřih', 'dlouhé vlasy', 'rozpuštěné vlasy', 'dredy', 'afro', 'mikádo', 'podhol', 'patka', 'vlasy s ofinou', 'pixie', 'shag', 'mulet'];
-  if (male) cuts.push('holá hlava', 'ježek', 'kouty');
-  else cuts.push('culík', 'cop', 'dva copy', 'drdol');
-  const hair = choose(...cuts);
+  const at = male ? 0 : 1;
+  // Výběr podle vah [muž, žena].
+  const weighted = (table) => {
+    const entries = Object.entries(table).filter(([, w]) => w[at] > 0);
+    let left = random() * entries.reduce((sum, [, w]) => sum + w[at], 0);
+    return (entries.find(([, w]) => (left -= w[at]) < 0) ?? entries.at(-1))[0];
+  };
+  const hair = weighted(CUTS);
   // Většina postav je v nejlepších letech, mladíci a staříci jen občas.
   const years = chance(0.7) ? 30 + Math.floor(random() * 11) : 18 + Math.floor(random() * 68);
   const bald = hair === 'holá hlava';
@@ -71,22 +93,22 @@ export function generate(sex, random = Math.random) {
     words.push(chosen);
     return chosen;
   };
-  const build = take(`${choose(...BUILDS)} postava`);
+  const build = take(`${weighted(Object.fromEntries(BUILDS.map((w) => [w, BUILD_LEAN[w] ?? [1, 1]])))} postava`);
   // Tělesný tuk už rozšiřuje tváře i čelist při tvarování sítě.
   const fuller = (meaning(build).set.fat ?? 0) >= 0.25;
   for (const group of FEATURES) {
     for (const text of shuffled(group, random)) {
       if (fuller && (meaning(text).set.cheeks ?? 0) > 0) continue;
-      if (chance(0.3)) take(text);
+      if (chance(0.3 * lean(text, at))) take(text);
     }
   }
 
   const grooming = [hair];
   const hairColor = choose(...NATURAL.hair);
   if (!bald && chance(0.4)) grooming.push(`${choose('vlnité', 'kudrnaté', 'rovné', 'rozcuchané', 'husté', 'řídké')} vlasy`);
-  if (male && chance(0.55)) grooming.push(choose(...BEARDS));
-  if (chance(0.5)) grooming.push(choose(...BROWS));
-  if (chance(0.4)) grooming.push(`${choose('husté', 'řídké', 'tlusté', 'tenké', 'klenuté')} obočí`);
+  if (male && chance(0.55)) grooming.push(weighted(BEARDS));
+  if (chance(0.5)) grooming.push(weighted(BROWS));
+  if (chance(0.4)) grooming.push(`${weighted(BROW_TRAITS)} obočí`);
 
   const traits = [
     male ? 'Muž' : 'Žena',
