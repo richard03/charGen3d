@@ -313,8 +313,9 @@ export class Wardrobe {
     // Při nízkém detailu může velký trojúhelník těla protnout jemný oděv.
     // Střih i maska proto musí vycházet ze stejné nezakryté triangulace.
     const original = (this.source ?? skin.geometry).index;
-    const coarse = this.simplify && original.count < 24000;
-    const index = coarse ? body.shape.skin.index : original;
+    // Lemy ponechávají málo prostoru pro redukci uvnitř oděvu. Stříháme
+    // v plném detailu zdrojového modelu a zjednodušíme jen odkryté tělo.
+    const index = body.shape.skin.index;
     const dirty = this.shape !== body.shapeUsed || this.index !== index || this.original !== original;
     this.original = original;
     // Spodní kus úplně schovaný pod svrchním se nekreslí (prádlo pod kalhotami).
@@ -377,11 +378,6 @@ export class Wardrobe {
         mesh.material.cutHeight.value = built.height;
         mesh.fabric = g.material;
         mesh.cloth = built.grid ? new Cloth(mesh, built.grid, body.shape, g.material) : null;
-        // Prsty, boty a volné prstence mají vlastní hustotu. Velké plochy
-        // při nízkém detailu zjednodušíme ve workeru až po vystřižení lemů.
-        if (coarse && !built.grid && ['shirt', 'tunic', 'trousers', 'hose'].includes(item)) {
-          this.reduce(mesh.geometry, Math.max(0.42, original.count / index.count), mesh);
-        }
         mesh.revision = ++this.revision;
         mesh.signature = signature;
         mesh.thickness = built.thickness;
@@ -411,7 +407,7 @@ export class Wardrobe {
     for (const [key, attr] of Object.entries(this.source.attributes)) geo.setAttribute(key,attr);
     geo.setIndex(visible);
     skin.geometry = geo;
-    if (coarse) this.reduce(geo,original.count / index.count);
+    if (this.simplify && original.count < index.count) this.reduceSkin(geo, original.count / index.count);
   }
 
   animate(dt) {
@@ -460,27 +456,24 @@ export class Wardrobe {
   }
 
   // Kůže, která leží v látce (paže na boku košile), se kreslí, jen když se od látky odtáhne.
-  // Měří se proti tomu, co se opravdu kreslí, takže znovu po každém zjednodušení látky i kůže:
-  // zjednodušená látka vede mezi vrcholy po tětivách a kůže těsně pod podrobnou látkou by z ní vykukovala.
   tuck(visible) {
     if (!this.source) return;
     computeTuck(this.body.shape, this.source, [...this.parts].filter(([key]) => SHELLS[key]).map(([, mesh]) => mesh), visible);
   }
 
   // Hrany odkryté maskováním a okraje střihu musí při zjednodušování zůstat na místě.
-  async reduce(visible, ratio, garment = null) {
+  async reduceSkin(visible, ratio) {
     const { index, attributes } = visible;
     try {
       const [reduced] = await this.simplify([{
         index: new Uint32Array(index.array),
-        position: garment ? attributes.position.array : attributes.restPosition.array,
-        cloth: !!garment,
+        position: this.body.shape.skin.position0,
         normal: attributes.normal.array,
         uv: attributes.uv.array,
         triangles: Math.ceil(index.count / 3 * ratio),
         border: true,
       }]);
-      if (garment ? !garment.parent || garment.geometry !== visible : this.body.shape.skin.mesh.geometry !== visible) return;
+      if (this.body.shape.skin.mesh.geometry !== visible) return;
       visible.dispose();
       visible.setIndex(new THREE.BufferAttribute(reduced,1));
       this.tuck(this.body.shape.skin.mesh.geometry.index.array);

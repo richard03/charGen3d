@@ -28,7 +28,9 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 
 ## Kreslený styl
 
-Editor se otevře v kresleném stylu s cílem 7 000 trojúhelníků na postavu. V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým a kresleným vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
+Editor se otevře v kresleném stylu s cílem 7 000 trojúhelníků pro tělo včetně očí. Přiléhavé oděvy zachovávají plný detail zdrojového modelu. Po skrytí zakrytých ploch se zjednoduší jen zbývající tělo. Pod posuvníkem se zobrazují počty trojúhelníků těla, oblečení, vlasů a vousů a jejich součet. Sdílená geometrie vlasů se počítá jednou.
+
+V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým a kresleným vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
 
 ## Oblečení
 

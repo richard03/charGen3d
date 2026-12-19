@@ -1,3 +1,4 @@
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { crossings } from './cloth_intersections.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -223,6 +224,37 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   wardrobe.update([]);
   assert.equal(skin.geometry,source);
   assert.ok(skin.geometry.attributes.tuck.array.every((v, i) => i % 4 !== 3 || v === 1), 'Svlečená kůže se nikde neskrývá');
+
+  // Krátká košile se dříve při nastavení 7 000 zlomila přes celý hrudník.
+  if (sex === 'male' && lod === 0) {
+    await MeshoptSimplifier.ready;
+    body.shapeUsed = { age: 0.92, fat: -0.2, muscle: 0.4, belly: -0.4, shoulders: 0.7, legs: 0.15 };
+    shape.apply(body.shapeUsed);
+    update(shape.params);
+    const clothes = [piece('braies'), piece('hose'), piece('shirt', undefined, { sleeves: 'short', length: 'waist' }), piece('shoes')];
+    const cuts = () => [...wardrobe.parts.values()].map(m => m.geometry.index.array.slice());
+    wardrobe.update(clothes);
+    const full = cuts();
+    wardrobe.update([]);
+    const jobs = [];
+    wardrobe.simplify = ([part]) => {
+      jobs.push(part);
+      return [MeshoptSimplifier.simplify(part.index, part.position, 3, 3 * part.triangles, 1, ['LockBorder'])[0]];
+    };
+    wardrobe.onCount = () => {};
+    for (const budget of [7000, 15000]) {
+      const [index] = MeshoptSimplifier.simplify(new Uint32Array(source.index.array), shape.skin.position0, 3, budget * 3, 1);
+      skin.geometry = source.clone();
+      skin.geometry.setIndex([...index]);
+      wardrobe.update(clothes);
+      await Promise.resolve();
+      assert.equal(jobs.length, 1, 'Zjednodušuje se jen odkrytá kůže');
+      assert.ok(skin.geometry.index.count < jobs.pop().index.length);
+      assert.deepEqual(cuts(), full, 'Oděv má stejný střih při každém rozpočtu těla');
+      wardrobe.update([]);
+    }
+    skin.geometry = source;
+  }
 }
 
 for (const sex of ['male','female']) {

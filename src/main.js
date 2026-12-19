@@ -369,10 +369,13 @@ function applyLook() {
 function showCount() {
   if (!body) return;
   const count = (n) => n.toLocaleString('cs-CZ');
-  const n = body.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0)
-    + [...body.wardrobe.parts.values()].reduce((s, mesh) => s + mesh.geometry.index.count / 3, 0);
+  const skin = body.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0);
+  const clothes = [...body.wardrobe.parts.values()].reduce((s, m) => s + m.geometry.index.count / 3, 0);
+  // Průsvitné konečky a neprůhledné jádro sdílejí jednu geometrii.
   const hair = body.hair.triangles;
-  statusEl.textContent = `${count(n)} trojúhelníků ve scéně${hair ? ` + ${count(hair)} vlasy${body.sex === 'male' ? ' a vousy' : ''}` : ''}`;
+  const total = count(skin + clothes + hair);
+  statusEl.textContent = `${total} trojúhelníků celkem`;
+  $('#triangleCounts').textContent = `Tělo ${count(skin)} · Oblečení ${count(clothes)} · Vlasy a vousy ${count(hair)} · Celkem ${total}`;
 }
 
 async function refresh() {

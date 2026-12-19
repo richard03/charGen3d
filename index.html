@@ -77,10 +77,10 @@
     <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
     <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
   </div></fieldset>
-  <fieldset><legend>Trojúhelníků na postavu</legend>
+  <fieldset><legend>Cílový počet trojúhelníků těla</legend>
     <div class="count">
-      <input type="range" id="trisRange" min="0" max="1" step="0.001" aria-label="Počet trojúhelníků na postavu, posuvník">
-      <input type="number" id="tris" step="any" aria-label="Počet trojúhelníků na postavu">
+      <input type="range" id="trisRange" min="0" max="1" step="0.001" aria-label="Počet trojúhelníků těla, posuvník">
+      <input type="number" id="tris" step="any" aria-label="Počet trojúhelníků těla">
     </div>
     <div class="seg" role="group" aria-label="Původní úrovně modelu">
       <button type="button" data-lod="0">Základ</button>
@@ -88,6 +88,7 @@
       <button type="button" data-lod="2">2</button>
       <button type="button" data-lod="3">Plný</button>
     </div>
+    <p class="hint" id="triangleCounts"></p>
   </fieldset>
   <fieldset><legend>Povrch</legend><div class="seg">
     <label><input type="radio" name="surface" value="clay" checked><span>Hlína</span></label>
