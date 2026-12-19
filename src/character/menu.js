@@ -3,7 +3,7 @@ import { FACE } from '../face/face.js';
 import { GROOM_MENU } from '../hair/styles.js';
 import { ageOf } from '../shape/age.js';
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR } from '../color/colors.js';
-import { AGE_WORDS, ALL_AGE_WORDS, hasTag, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
+import { AGE_WORDS, ALL_AGE_WORDS, hasTag, ladder, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
 
 // Nabídka levého panelu: každá vlastnost je jeden výběr. Slova z jedné části nabídky se tu dělí podle toho,
 // co spolu nejde („malá“ a „vysoká“ postava), od toho, co se kombinuje („vysoká“ a „hubená“).
@@ -147,8 +147,10 @@ export const PICK_TAGS = Object.values(PICK_MENU).flatMap((groups) => groups.fla
 // Která volba řádku na postavě platí. Přednost má výraz, který je v popisu; potom první, který by na postavě
 // nic nezměnil; jinak výchozí volba ('').
 // Popis může slovo odstupňovat („nepatrně plné tváře“). Výběr pak ukáže právě tenhle stupeň.
-const GRADES = ['nepatrně ', 'trochu ', 'dost ', 'velmi ', 'extrémně '];
-const graded = (tag, grade) => (/^(oči|koutky) /.test(tag) ? tag.replace(' ', ` ${grade}`) : grade + tag);
+const BODY_TAGS = new Set(SHAPE_MENU.flatMap(({ noun, words, more = [] }) => [...words, ...more].map((w) => (noun ? `${w} ${noun}` : w))));
+const FACE_TAGS = new Set(FACE.flatMap(({ words, more = [] }) => [...words, ...more]));
+// Odstupňované tvary volby („nepatrně plnější“, „lehce býčí“), bez základního.
+const variants = (tag) => (FACE_TAGS.has(tag) || BODY_TAGS.has(tag) ? ladder(tag).filter((s) => s.factor !== 1).map((s) => s.text) : []);
 export function picked(character, row) {
   const said = saidTest(character);
   // Bez vlasů popis jmenuje barvu u vousů nebo obočí („černé obočí“); výběr ji ukáže stejně.
@@ -159,7 +161,7 @@ export function picked(character, row) {
   }
   const exact = row.options.find((o) => said(o.tag));
   if (exact) return exact.tag;
-  for (const o of row.options) for (const grade of GRADES) if (said(graded(o.tag, grade))) return graded(o.tag, grade);
+  for (const o of row.options) for (const variant of variants(o.tag)) if (said(variant)) return variant;
   // Výraz, který výběr nenabízí, ale popis ho použil („37 let“).
   const other = row.also?.find((tag) => said(tag));
   if (other) return other;
@@ -170,7 +172,11 @@ export function picked(character, row) {
 export function pickLabel(row, tag) {
   for (const o of row.options) {
     if (o.tag === tag) return [o.label, o];
-    for (const grade of GRADES) if (graded(o.tag, grade) === tag) return [/^(oči|koutky) /.test(o.tag) ? o.label.replace(/^/, grade) : grade + o.label, o];
+    if (variants(o.tag).includes(tag)) {
+      // Popisek bez podstatného jména, které volba v popisku vynechává („nos“, „oči“).
+      const noun = o.tag.split(' ').filter((word) => !o.label.split(' ').includes(word));
+      return [tag.split(' ').filter((word) => !noun.includes(word)).join(' '), o];
+    }
   }
   return [tag, null];
 }

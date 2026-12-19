@@ -8,8 +8,8 @@ export const LITTLE = 2 / 3;
 export const QUITE = 4 / 3; // třetina cesty od hodnoty slova k dorazu
 export const VERY = 5 / 3; // dvě třetiny
 const GRADES = [
-  [/^nepatrne$/, 1 / 3],
-  [/^(trochu|trosicku|trosku|trosinku|mirne|lehce|lehounce|malinko|ponekud|drobet|spise?|vic|vice|snad|priblizne)$/, LITTLE],
+  [/^(nepatrne|lehce|lehounce)$/, 1 / 3],
+  [/^(trochu|trosicku|trosku|trosinku|mirne|malinko|ponekud|drobet|spise?|vic|vice|snad|priblizne)$/, LITTLE],
   [/^(dost|dosti|celkem|docela|pomerne|relativne|vcelku|slusne|taky?ze)$/, QUITE],
   [/^(velmi|velice|hodne|moc|mnohem|opravdu|fakt|vazne|znacne|poradne|neobycejne|nezvykle|neuveritelne|priserne|pekelne|vyjimecne|mimoradne|zvlast|obzvlast|nadmiru|nadprumerne|prilis|notne|hrozne|tuze|prevelice|enormne|napadne|vyslovene|skutecne)$/, VERY],
   [/^(extremne|maximalne|uplne|strasne|naprosto|zcela|nesmirne|absolutne|obludne|totalne|krajne|brutalne|desne)$/, Infinity],

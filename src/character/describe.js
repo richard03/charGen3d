@@ -3,7 +3,7 @@ import { clothesIn } from '../clothes/outfit.js';
 // Postava = { outfit, shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf, nearestColorName } from '../color/colors.js';
 import { FACE, FACE_KEYS } from '../face/face.js';
-import { normalize } from '../grades.js';
+import { LITTLE, QUITE, VERY, graded, normalize } from '../grades.js';
 import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { AGES, AUTOMATIC } from '../shape/age.js';
@@ -20,7 +20,6 @@ const build = (phrases) => applyOps(newCharacter(), phrases.flatMap((p) => p.ops
 
 // --- slova ---
 // Co slova z nabídky udělají s postavou. Význam jim dává čtení textu, takže se popis a čtení nemůžou rozejít.
-const GRADED = ['', 'trochu ', 'velmi ', 'dost ', 'extrémně ', 'nepatrně '];
 function toPhrase(text, extra) {
   const { ops } = readOps(text);
   const set = Object.assign({}, ...ops.map((op) => op.set));
@@ -37,15 +36,70 @@ const split = (text) => {
 
 const GROOM_PARTS = Object.fromEntries(GROOM_MENU.map((menu) => [menu.key, menu]));
 const groomWords = ({ noun, shapes, traits, details = [], more, moreTraits }) => [
-  ...[...shapes, ...details, ...more].map((text) => toPhrase(text)),
+  // „srostlé obočí“ se dá spojit s „hustým“: „srostlé a husté obočí“.
+  ...[...shapes, ...details, ...more].map((text) => toPhrase(text, text.endsWith(` ${noun}`) && split(text).adjective ? { adjective: text.slice(0, -noun.length - 1), noun } : {})),
   ...[...traits, ...moreTraits].map((word) => toPhrase(`${word} ${noun}`, { adjective: word, noun })),
 ];
 const shapeWords = SHAPE_MENU.flatMap(({ noun, words, more }) => [...words, ...more].map((word) => (noun
-  ? { text: `${word} ${noun}`, adjective: word, noun } : { text: word })));
+  ? { text: `${word} ${noun}`, adjective: word, noun } : { text: word, ...split(word) })));
 const faceWords = FACE.flatMap(({ words, more = [] }, order) => [...words, ...more].map((text) => ({ text, order, ...split(text) })));
-const grade = (list) => GRADED.flatMap((prefix) => list.map(({ text, adjective, ...rest }) => toPhrase(adjective || !/^(oči|koutky) /.test(text) ? prefix + text : text.replace(' ', ` ${prefix}`), {
-  ...rest, ...(adjective && { adjective: prefix + adjective }),
-})));
+
+// Stupně slova od nejslabšího po doraz. Každá vlastnost potřebuje vlastní škálu, aby text zněl česky:
+// rozměry se zmírňují druhým stupněm („nepatrně delší ruce“, „delší ruce“), rázovitá slova a příčestí
+// slovem „lehce“ („lehce býčí krk“), u nich se ani neříká „dost“. Míry viz grades.js.
+const COMPARATIVES = [['dlouh', 'delš'], ['krátk', 'kratš'], ['velk', 'větš'], ['mal', 'menš'], ['širok', 'širš'], ['úzk', 'užš'],
+  ['vysok', 'vyšš'], ['nízk', 'nižš'], ['tenk', 'tenč'], ['tlust', 'tlustš'], ['lehk', 'lehč'], ['těžk', 'těžš'], ['slab', 'slabš'],
+  ['pln', 'plnějš'], ['siln', 'silnějš'], ['huben', 'hubenějš'], ['jemn', 'jemnějš'], ['drsn', 'drsnějš'], ['výrazn', 'výraznějš'],
+  ['kulat', 'kulatějš'], ['hranat', 'hranatějš'], ['štíhl', 'štíhlejš'], ['drobn', 'drobnějš'], ['ploch', 'plošš'], ['ostr', 'ostřejš']];
+const SYNONYMS = { nepatrně: ['lehce'], lehce: [], trochu: ['mírně'], dost: ['docela'], velmi: ['hodně'], výrazně: ['hodně'], extrémně: [] };
+const DEGREE_WORDS = Object.keys(SYNONYMS);
+const EXTREMES = /^(obrovsk|obézn|vychrtl)/;
+const PLACES = { 'oči blízko u sebe': 'oči blíž u sebe', 'oči daleko od sebe': 'oči dál od sebe' };
+const NOUN_FIRST = /^(oči|koutky) /;
+// Stupeň vložený do výrazu: „trochu velký nos“, „oči trochu blíž u sebe“.
+const withDegree = (degree, text) => (!degree ? text : NOUN_FIRST.test(text) ? text.replace(' ', ` ${degree} `) : `${degree} ${text}`);
+function comparative(text) {
+  if (PLACES[text]) return PLACES[text];
+  const [adjective, ...rest] = text.split(' ');
+  for (const [stem, step] of COMPARATIVES) if (new RegExp(`^${stem}[ýáéí]$`).test(adjective)) return [`${step}í`, ...rest].join(' ');
+  return null;
+}
+const setOf = (text) => Object.assign({}, ...readOps(text).ops.map((op) => op.set ?? {}));
+const sameSet = (a, b) => Object.keys({ ...a, ...b }).every((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < 1e-3);
+const ladders = new Map();
+// [{ text, factor }] seřazené od nejslabšího. Každý tvar se ověří čtením; nesedí-li, zůstane obecná předpona.
+export function ladder(text) {
+  if (ladders.has(text)) return ladders.get(text);
+  // Slovo, které samo je krajností, slabší stupně nemá: „lehce obrovská postava“ nedává smysl.
+  if (EXTREMES.test(text)) {
+    ladders.set(text, [{ text, factor: 1 }]);
+    return ladders.get(text);
+  }
+  const step = comparative(text);
+  const base = setOf(text);
+  const plan = step
+    ? [[withDegree('nepatrně', step), 1 / 3], [step, LITTLE], [text, 1], [withDegree('dost', text), QUITE], [withDegree('velmi', text), VERY], [withDegree('extrémně', text), Infinity]]
+    : [[withDegree('lehce', text), 1 / 3], [withDegree('trochu', text), LITTLE], [text, 1], [withDegree('výrazně', text), VERY], [withDegree('extrémně', text), Infinity]];
+  const FALLBACK = new Map([[1 / 3, 'nepatrně'], [LITTLE, 'trochu'], [QUITE, 'dost'], [VERY, 'velmi'], [Infinity, 'extrémně']]);
+  const out = plan.map(([variant, factor]) => {
+    if (factor !== 1 && !sameSet(setOf(variant), graded(base, factor))) variant = withDegree(FALLBACK.get(factor), text);
+    const degree = DEGREE_WORDS.find((word) => variant.split(' ').includes(word));
+    // Stejně silná synonyma, aby se v popisu neopakovalo „trochu … a trochu“.
+    const synonyms = degree ? [degree, ...SYNONYMS[degree].filter((word) => sameSet(setOf(variant.replace(degree, word)), setOf(variant)))] : [];
+    return { text: variant, factor, degree, synonyms };
+  });
+  ladders.set(text, out);
+  return out;
+}
+// Základní tvar první: při stejně dobré shodě vyhraje slovo bez stupně.
+const grade = (list) => list.flatMap(({ text, adjective, noun, ...rest }) => {
+  const steps = ladder(text);
+  return [steps.find((s) => s.factor === 1), ...steps.filter((s) => s.factor !== 1)].map(({ text: variant, degree, synonyms, factor }) => {
+    const ending = noun && variant.endsWith(` ${noun}`) ? variant.slice(0, -noun.length - 1) : null;
+    const tail = NOUN_FIRST.test(variant) ? { noun: variant.split(' ')[0], tail: variant.slice(variant.indexOf(' ') + 1) } : {};
+    return toPhrase(variant, { ...rest, ...(noun && { noun }), ...(ending && { adjective: ending }), ...tail, ...(degree && { degree, synonyms }), ...(factor === Infinity && { extreme: true }) });
+  });
+});
 
 // Parametry, které popis nezmiňuje. Text je při čtení nezmění, aplikace jim nechá dosavadní hodnotu.
 export const HIDDEN = ['asymmetry'];
@@ -73,7 +127,7 @@ const detailWords = [
   'bez šedin', 'první šediny', 'šediny', 'úplné zešedivění',
   'bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů',
   'pihy', 'jemné pihy', 'výrazné pihy',
-  'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: 0 }));
+  'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: 0, ...(text.endsWith(' obličej') && { adjective: text.slice(0, -8), noun: 'obličej' }) }));
 SECTIONS.face.words.push(...detailWords);
 // Věk se popisuje v letech; vrásky a stárnutí obličeje z něj plynou.
 // Panel nabízí jen několik věků, popis zvládne každý rok od 18 do 90.
@@ -114,7 +168,8 @@ function solve({ view, words, numbers }, character, verbal) {
       const score = gain * 10 - [...rest.keys()].filter((k) => !left.has(k)).length - handicap;
       if (gain > (verbal ? 0.0001 : 0) && (!best || score > best.score)) best = { list, next, rest, score };
     };
-    for (const phrase of words) consider(phrase, 0);
+    // Krajní stupeň jen tam, kde se bez něj popis neobejde: „extrémně úzká postava“ místo „úzkých boků“ zní divně.
+    for (const phrase of words) consider(phrase, phrase.extreme ? 5 : 0);
     if (!verbal) for (const number of numbers) consider(exactValue(number, character), 1);
     if (!best) break;
     out = best.list;
@@ -129,7 +184,8 @@ function solve({ view, words, numbers }, character, verbal) {
     else i++;
   }
   // Rysy obličeje seřadíme shora dolů, pokud tím pozdější slovo nepřepíše dřívější.
-  const sorted = out.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  // Výraz za podstatným jménem („oči dál od sebe“) jde za přídavnými jmény, aby šly spojit.
+  const sorted = out.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0) || Boolean(a.tail) - Boolean(b.tail));
   return works(sorted) ? sorted : out;
 }
 
@@ -173,11 +229,46 @@ function phrases(character, verbal = false) {
 }
 
 const JOINABLE = new Set(['postava', ...GROOM_MENU.map((m) => m.noun)]);
-const joins = (a, b) => a.adjective && b.adjective && a.noun === b.noun && (JOINABLE.has(a.noun) || a.order !== undefined);
-export const describe = (character) => phrases(character, true).filter((list) => list.length).map((list) => {
-  const parts = list.map((phrase, i) => (joins(phrase, list[i + 1] ?? {}) ? `${phrase.adjective} ` : `${phrase.text}${i < list.length - 1 ? ', ' : '.'}`)).join('');
-  return parts[0].toUpperCase() + parts.slice(1);
-}).join(' ');
+const joins = (a, b) => a.noun && a.noun === b.noun && !a.tail && (b.adjective || b.tail) && (a.adjective || a.tail)
+  && (JOINABLE.has(a.noun) || a.order !== undefined);
+const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} a ${words.at(-1)}`);
+// Výrazy o stejné části se spojí: „trochu přivřené a zapadlé oči dál od sebe“.
+const joined = (run, and = true) => {
+  const adjectives = run.filter((p) => !p.tail).map((p) => p.adjective);
+  return [and ? listed(adjectives) : adjectives.join(' '), run[0].noun, ...run.filter((p) => p.tail).map((p) => p.tail)].filter(Boolean).join(' ');
+};
+// Spojená slova čtení použije v jiném pořadí, a kde dvě nastavují totéž, by vyšlo něco jiného: spojí se jen to, co sedí.
+const fits = (run, text) => !difference(applyOps(newCharacter(), readOps(text).ops), build(run)).length;
+function sentence(list) {
+  const out = [];
+  for (let i = 0; i < list.length;) {
+    let j = i + 1;
+    while (j < list.length && joins(list[j - 1], list[j])) j++;
+    // S „a“ zní věta lépe, bez něj čtení bere slova ve stejném pořadí jako oddělená.
+    let text = null;
+    for (; j - i > 1 && !text; j--) text = [true, false].map((and) => joined(list.slice(i, j), and)).find((t) => fits(list.slice(i, j), t));
+    if (text) j++;
+    out.push(text ?? list[i].text);
+    i = j;
+  }
+  // Celá věta musí znamenat totéž co oddělené výrazy, jinak zůstanou oddělené.
+  const text = `${(fits(list, out.join(', ')) ? out : list.map((p) => p.text)).join(', ')}.`;
+  return text[0].toUpperCase() + text.slice(1);
+}
+// Opakovaný stupeň se nahradí stejně silným synonymem: „trochu zapadlé a mírně přivřené oči“.
+function vary(lists) {
+  const used = new Map();
+  const count = (word) => used.get(word) ?? 0;
+  return lists.map((list) => list.map((phrase) => {
+    if (!phrase.degree) return phrase;
+    const word = phrase.synonyms.reduce((a, b) => (count(b) < count(a) ? b : a));
+    used.set(word, count(word) + 1);
+    if (word === phrase.degree) return phrase;
+    const swap = (text) => text?.replace(new RegExp(`(^| )${phrase.degree} `), `$1${word} `);
+    return { ...phrase, text: swap(phrase.text), adjective: swap(phrase.adjective), tail: swap(phrase.tail) };
+  }));
+}
+export const describe = (character) => vary(phrases(character, true).filter((list) => list.length)).map(sentence).join(' ');
 
 // --- čtení ---
 // Vrátí { sex, character, unknown, unseen, guessed, dropped }, viz readOps. Pohlaví určí text: nejdřív slova jako „žena“

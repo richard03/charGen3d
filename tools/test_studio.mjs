@@ -1,7 +1,7 @@
 import { ageOf, yearsOf, appearance } from '../src/shape/age.js';
 import assert from 'node:assert/strict';
 import { generate, historyOf, loadConfig, loadText, saveConfig, saveText } from '../src/character/studio.js';
-import { HIDDEN, describe, difference, readDescription } from '../src/character/describe.js';
+import { HIDDEN, describe, difference, ladder, readDescription } from '../src/character/describe.js';
 import { detailWeight, shapeValue } from '../src/shape/shape.js';
 import { FACE, FaceShape, FACE_PARAMS } from '../src/face/face.js';
 import { SHAPE_MENU } from '../src/shape/adjectives.js';
@@ -46,21 +46,31 @@ tissue.setShape({ fat: 1, hips: 1 });
 assert.ok(tissue.frequency < firm && tissue.damping > 1 && tissue.amount.glutes > 0.9);
 
 assert.equal(loadText('Žena. Plné tváře.').character.shape.cheeks, 0.9);
-// Stupně dělí rozsah slova rovnoměrně a „velký“ zůstane velký: síla roste od „nepatrně“ po „extrémně“.
-const LADDER = ['nepatrně', 'trochu', '', 'dost', 'velmi', 'extrémně'];
+// Stupně dělí rozsah slova rovnoměrně a „velký“ zůstane velký: síla roste od nejslabšího tvaru po doraz.
+// Rozměry se zmírňují druhým stupněm, ostatní slovem „lehce“; obecná předpona zbude jen tam, kde tvar nečte dobře.
 for (const words of [...SHAPE_MENU.map((m) => m.words.map((w) => (m.noun ? `${w} ${m.noun}` : w))), ...FACE.map((f) => f.words)]) {
   for (const text of words.filter((w) => !/^průměrn/.test(w))) {
+    const steps = ladder(text);
     const base = readDescription(`Žena. ${text}.`, 'female').character.shape;
     const key = Object.keys(base).reduce((a, b) => (Math.abs(base[b]) > Math.abs(base[a]) ? b : a));
-    const values = LADDER.map((g) => {
-      const graded = !g ? text : /^(oči|koutky) /.test(text) ? text.replace(' ', ` ${g} `) : `${g} ${text}`;
-      return readDescription(`Žena. ${graded}.`, 'female').character.shape[key] * Math.sign(base[key]);
-    });
-    for (let i = 1; i < values.length; i++) assert.ok(values[i] >= values[i - 1] - 1e-9 && values[0] > 0, `${text}: ${values}`);
-    assert.ok(Math.abs(values[1] - 2 * values[0]) < 0.01 && Math.abs(values[2] - 3 * values[0]) < 0.01, `${text}: ${values}`);
-    assert.ok(Math.abs(values[5] - 1) < 0.01 || Math.abs(values[4] - values[3] - (values[5] - values[4])) < 0.01, `${text}: ${values}`);
+    const values = steps.map((s) => readDescription(`Žena. ${s.text}.`, 'female').character.shape[key] * Math.sign(base[key]));
+    for (let i = 1; i < values.length; i++) assert.ok(values[i] > values[i - 1] - 1e-9 && values[0] > 0, `${text}: ${values}`);
+    if (steps.length > 1) {
+      assert.ok(Math.abs(values[1] - 2 * values[0]) < 0.01 && Math.abs(values[2] - 3 * values[0]) < 0.01, `${text}: ${values}`);
+      assert.doesNotMatch(steps[0].text, /nepatrně (?!\S+ší |\S+čí |blíž|dál)/, text); // „nepatrně býčí krk“ ani „nepatrně dlouhé ruce“
+    }
   }
 }
+// Výrazy o stejné části se spojí a stupně se neopakují.
+const sample = readDescription('Muž. 33 let, vychrtlá postava, trochu úzká ramena, trochu úzké boky, nepatrně dlouhé ruce. Lehce srdčitý obličej, '
+  + 'vyklenuté trochu vysoké čelo, trochu přivřené trochu zapadlé oči, oči trochu daleko od sebe, trochu dlouhý široký nos, koutky trochu dolů, '
+  + 'nepatrně malá ústa, vystouplá brada, lehce býčí krk.', 'male').character;
+const told = describe(sample);
+assert.match(told, /nepatrně delší ruce/);
+assert.match(told, /lehce býčí krk/);
+assert.match(told, /trochu přivřené a mírně zapadlé oči dál od sebe|trochu zapadlé a mírně přivřené oči dál od sebe/, told);
+assert.equal(told.match(/ oči/g).length, 1, told);
+assert.deepEqual(difference(readDescription(`Muž. ${told}`, 'male').character, sample).filter((k) => !HIDDEN.includes(k) && k !== 'clothes.outfit'), [], told);
 let seed = 59;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 for (const sex of ['male', 'female']) {

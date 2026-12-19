@@ -1,17 +1,14 @@
 import { loadOutfit, outfitWords } from '../clothes/outfit.js';
-import { describe, newCharacter, readDescription } from './describe.js';
+import { describe, ladder, newCharacter, readDescription } from './describe.js';
 import { GROOM_MENU, groomNotes } from '../hair/styles.js';
 import { ageOf, AUTOMATIC } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { FACE, FACE_PARAMS } from '../face/face.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
-import { LITTLE, QUITE, VERY } from '../grades.js';
 import { readOps } from './read.js';
 
 // Každý výběr používá stejná česká slova jako editor. Postava vzniká jen z textu,
 // takže stejný popis dá vždy stejnou postavu.
-const DEGREES = [['nepatrně', 1 / 3], ['trochu', LITTLE], ['', 1], ['dost', QUITE], ['velmi', VERY]]; // extrémní tvary jen ručně
-const withDegree = (text, degree) => (!degree ? text : /^(oči|koutky) /.test(text) ? text.replace(' ', ` ${degree} `) : `${degree} ${text}`);
 const meanings = new Map();
 // Parametry, které slovo nastaví, a nejsilnější z nich.
 function meaning(text) {
@@ -21,15 +18,15 @@ function meaning(text) {
   }
   return meanings.get(text);
 }
-// Stupeň, jehož hodnota leží nejblíž náhodné hodnotě: hodnoty tak pokryjí rozsah slova rovnoměrně.
-function degreeOf(text, random) {
-  const { peak } = meaning(text);
-  const level = (f) => (f <= 1 ? f * peak : peak + (f - 1) * (Math.max(peak, 1) - peak));
-  const levels = DEGREES.map(([, f]) => level(f));
+// Tvar slova (viz ladder), jehož hodnota leží nejblíž náhodné hodnotě: hodnoty tak pokryjí rozsah
+// slova rovnoměrně. Extrémní tvary jen ručně.
+function degreed(text, random) {
+  const steps = ladder(text).filter((s) => Number.isFinite(s.factor));
+  const levels = steps.map((s) => meaning(s.text).peak);
   const target = levels[0] + random() * (levels.at(-1) - levels[0]);
   let best = 0;
   levels.forEach((v, i) => { if (Math.abs(v - target) < Math.abs(levels[best] - target)) best = i; });
-  return DEGREES[best][0];
+  return steps[best].text;
 }
 const shuffled = (list, random) => {
   const out = [...list];
@@ -67,12 +64,12 @@ export function generate(sex, random = Math.random) {
   const taken = new Set();
   const words = [];
   const take = (text) => {
-    const degreed = withDegree(text, degreeOf(text, random));
-    const { keys } = meaning(degreed);
+    const chosen = degreed(text, random);
+    const { keys } = meaning(chosen);
     if (!keys.length || keys.some((k) => taken.has(k))) return null;
     keys.forEach((k) => taken.add(k));
-    words.push(degreed);
-    return degreed;
+    words.push(chosen);
+    return chosen;
   };
   const build = take(`${choose(...BUILDS)} postava`);
   // Tělesný tuk už rozšiřuje tváře i čelist při tvarování sítě.
