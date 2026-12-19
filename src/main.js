@@ -1048,8 +1048,10 @@ const report = (text) => {
   $('#fileStatus').hidden = !text;
   $('#fileStatus').textContent = text;
 };
+// Celá nová postava si losuje i pohlaví; dílčí náhody níž ho nechávají.
 $('#generate').onclick = () => {
-  replacePerson(sex, generateAll(sex));
+  const who = Math.random() < 0.5 ? 'male' : 'female';
+  replacePerson(who, generateAll(who));
   report('');
 };
 // Napsaný popis zůstane, náhoda doplní, o čem mlčí.
