@@ -11,6 +11,7 @@ import { PARAMS } from '../shape/shape.js';
 import { NUMBERS } from './numbers.js';
 import { applyOps, clashes, newCharacter, opValues, paintOps, readOps } from './read.js';
 import { inside, intersect } from '../regions.js';
+import { headlines } from './headline.js';
 import { sexIn } from './sex.js';
 
 export { newCharacter };
@@ -107,7 +108,7 @@ const grade = (list) => list.flatMap(({ text, adjective, noun, ...rest }) => {
   return [steps.find((s) => s.factor === 1), ...steps.filter((s) => s.factor !== 1)].map(({ text: variant, degree, synonyms, factor }) => {
     const ending = noun && variant.endsWith(` ${noun}`) ? variant.slice(0, -noun.length - 1) : null;
     const tail = NOUN_FIRST.test(variant) ? { noun: variant.split(' ')[0], tail: variant.slice(variant.indexOf(' ') + 1) } : {};
-    return toPhrase(variant, { ...rest, word: text, ...(noun && { noun }), ...(ending && { adjective: ending }), ...tail, ...(degree && { degree, synonyms }), ...(factor === Infinity && { extreme: true }) });
+    return toPhrase(variant, { ...rest, word: text, factor, ...(noun && { noun }), ...(ending && { adjective: ending }), ...tail, ...(degree && { degree, synonyms }), ...(factor === Infinity && { extreme: true }) });
   });
 });
 
@@ -283,7 +284,21 @@ function vary(lists) {
     return { ...phrase, text: swap(phrase.text), adjective: swap(phrase.adjective), tail: swap(phrase.tail) };
   }));
 }
-export const describe = (character) => vary(phrases(character, true).filter((list) => list.length)).map(sentence).join(' ');
+// Bez pohlaví jen podrobnosti. S pohlavím začíná popis úvodní větou o tom nejnápadnějším („Statný muž s holou hlavou.“),
+// která se použije, jen když čtení z celého textu sestaví stejnou postavu jako „Muž.“ a podrobnosti.
+export function describe(character, sex) {
+  const lists = vary(phrases(character, true));
+  const plain = lists.filter((list) => list.length).map(sentence).join(' ');
+  if (!sex) return plain;
+  const fallback = [sex === 'male' ? 'Muž.' : 'Žena.', plain].filter(Boolean).join(' ');
+  const goal = readDescription(fallback, sex).character;
+  for (const { text, used } of headlines(lists, sex)) {
+    const rest = lists.map((list) => list.filter((p) => !used.has(p))).filter((list) => list.length).map(sentence);
+    const full = [text, ...rest].join(' ');
+    if (!difference(readDescription(full, sex).character, goal).length) return full;
+  }
+  return fallback;
+}
 
 // --- čtení ---
 // Vrátí { sex, character, unknown, unseen, guessed, clash, dropped }, viz readOps. clash jsou slova, která si odporují,

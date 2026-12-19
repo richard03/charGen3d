@@ -6,6 +6,7 @@ import { PARAMS } from '../shape/shape.js';
 import { FACE, FACE_PARAMS } from '../face/face.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { applyOps, readOps } from './read.js';
+import { sexIn } from './sex.js';
 
 // Každý výběr používá stejná česká slova jako editor. Postava vzniká jen z textu,
 // takže stejný popis dá vždy stejnou postavu.
@@ -150,7 +151,7 @@ export function embellish(text, sex, random = Math.random) {
 }
 
 export function saveText(sex, person) {
-  return [sex === 'male' ? 'Muž.' : 'Žena.', describe(person), outfitWords(person.outfit, sex)].filter(Boolean).join(' ');
+  return [describe(person, sex), outfitWords(person.outfit, sex)].filter(Boolean).join(' ');
 }
 
 const ranges = new Map([...PARAMS, ...FACE_PARAMS].map(([key,,,min = -1]) => [key, min]));
@@ -209,7 +210,8 @@ export function loadConfig(text) {
 }
 
 export function loadText(text) {
-  if (!/^(Muž|Žena)\./i.test(text.trim()) || text.length > 8192) throw new Error('Soubor musí začínat slovem Muž. nebo Žena.');
+  // První věta musí říct, jestli jde o muže, nebo ženu: „Muž.“, „Statná žena s copem.“
+  if (!sexIn(text.trim().split('.')[0]) || text.length > 8192) throw new Error('Soubor musí začínat větou o muži nebo ženě.');
   const result = readDescription(text.trim(), 'male');
   if (result.unknown.length || result.unseen.length || result.dropped.length) throw new Error('Popis obsahuje nepodporované vlastnosti.');
   return result;

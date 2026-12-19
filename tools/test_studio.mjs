@@ -108,6 +108,7 @@ for (const sex of ['male', 'female']) {
     const result = loadText(saved);
     assert.equal(result.sex, sex);
     assert.doesNotMatch(saved, /tvář výš/); // nepravidelnost tváře popis nezmiňuje
+    assert.doesNotMatch(saved.split('. ')[0], /trochu|mírně|lehce|nepatrně|[0-9]/, saved); // úvodní věta jen o tom výrazném
     assert.deepEqual(difference(result.character, original).filter((k) => !HIDDEN.includes(k)), [], saved);
   }
 }
@@ -228,4 +229,12 @@ assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
   assert.ok(!hasTag(up, 'orlí nos') && hasTag(up, 'zdvižený nos'), describe(up));
   assert.ok(!hasTag(toggleTag({ ...plain, shape: { noseHump: 0.7 } }, 'orlí nos'), 'orlí nos'));
 }
+// Úvodní věta: stavba, muž nebo žena a nejnápadnější rysy; zbytek v podrobnostech.
+const said = (text, sex = 'male') => { const r = readDescription(text, sex); return saveText(r.sex, r.character); };
+assert.equal(said('Mohutný muž s holou hlavou a plnovousem.'), 'Statný muž s holou hlavou a plnovousem. V lněném spodním prádle.');
+assert.equal(said('Hubený vysoký muž, býčí krk.'), 'Vysoký hubený muž s býčím krkem. V lněném spodním prádle.');
+assert.equal(said('Muž, dlouhé zrzavé vlasy, velmi velké uši.'), 'Muž s velmi velkýma ušima a dlouhými rezavými vlasy. V lněném spodním prádle.');
+assert.equal(said('Žena, ploché břicho.', 'female'), 'Žena. Ploché břicho. V lněném spodním prádle.');
+assert.equal(said('Muž.'), 'Muž. V lněném spodním prádle.');
+assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
 console.log('Popis, historie a mimika v pořádku');
