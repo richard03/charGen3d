@@ -88,7 +88,9 @@ function bonePlan(name, p) {
       for (const i of [0, 1, 2]) plan.radius[i] += pick(p.neckWidth, [0.3, 0.42, 0.3][i], [0.1, 0.26, 0.2][i]);
       return plan;
     }
-    case 'head': return { uniform: 1 + p.head * 0.14 };
+    // Rozměry hlavy dospělých (délka, šířka, výška) mají směrodatnou odchylku jen asi 3,5 %;
+    // ±8 % pokrývá zhruba 1. až 99. percentil, tedy skutečně malou i velkou hlavu.
+    case 'head': return { uniform: 1 + p.head * 0.08 };
     case 'clavicle': return limb([0.22, 0.28, 0.32], [0.08, 0.1, 0.14], [0.14, 0.2, 0.22], 1 + shoulders * 0.2 + pick(muscle, 0.06, 0.03));
     case 'upperarm': return limb([0.36, 0.46, 0.24], [0.16, 0.2, 0.08], [0.22, 0.32, 0.1], armLength);
     case 'lowerarm': return limb([0.24, 0.28, 0.08], [0.08, 0.14, 0.05], [0.12, 0.22, 0.03], armLength);

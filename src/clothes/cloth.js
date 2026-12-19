@@ -4,26 +4,42 @@ import { Matrix4, Vector3, MathUtils } from 'three';
 const { clamp, smoothstep } = MathUtils;
 const v = () => new Vector3();
 
+// Relativní hmotnost na jednotku plochy a poddajnosti ve směrech sítě.
+// Hodnoty slouží jako výtvarné předvolby, nikoli naměřené konstanty látek.
+const fabrics = {
+  linen:   { density:0.6, stretch:0.000035, shear:6, bend:18, damping:6, friction:0.18 },
+  wool:    { density:1,   stretch:0.00008,  shear:4, bend:12, damping:8, friction:0.28 },
+  leather: { density:1.4, stretch:0.000009, shear:3, bend:7, damping:11, friction:0.36 },
+};
+
 // XPBD v prostoru scény. První prstenec sleduje přímo kostru, další mají
 // postupně větší volnost. Levý a pravý kraj UV mapy sdílejí jeden bod.
 export class Cloth {
-  constructor(mesh, { M, N }, shape, material) {
+  constructor(mesh, { M: segments, N, open, cape, full }, shape, material) {
     this.mesh = mesh;
+    // Šosy a plášť mají jeden uzel na dva sloupce. Sukně potřebuje u stehen všechny.
+    // Mezi nimi se přenáší posun, drobné záhyby zůstanou v klidovém tvaru.
+    const M = segments + (open ? 1 : 0);
+    this.full = full;
+    this.open = open;
+    this.cape = cape;
+    this.segments = segments;
     this.M = M;
     this.scale = shape.metrics.size;
-    this.compliance = { linen: 0.000035, wool: 0.00008, leather: 0.000009 }[material];
+    this.fabric = fabrics[material];
     const attr = mesh.geometry.attributes;
+    const {centerZ} = landmarks(shape,true);
     this.points = Array.from({ length: M * N }, (_, i) => {
       const row = Math.floor(i / M);
-      const index = i + row;
+      const index = row * (segments+1) + i%M;
       const rest = v().fromBufferAttribute(attr.position, index).applyMatrix4(mesh.bindMatrix);
       const bones = [];
       for (let j = 0; j < 4; j++) {
         const w = attr.skinWeight.getComponent(index, j);
         if (w) bones.push([attr.skinIndex.getComponent(index, j), w]);
       }
-      const angle = 2 * Math.PI * (i % M) / M;
-      return { index, rest, bones, base: v(), outward: new Vector3(Math.sin(angle), 0, Math.cos(angle)), dir: v(), target: v(), prev: v(), p: v(), inverse: new Matrix4(),
+      const angle = cape ? Math.PI : Math.atan2(rest.x,rest.z - centerZ);
+      return { panel:this, index, rest, bones, base: v(), outward: new Vector3(Math.sin(angle), 0, Math.cos(angle)), dir: v(), target: v(), prev: v(), p: v(), inverse: new Matrix4(),
         mass: smoothstep(row, 0, N * 0.3), down: row / (N - 1) };
     });
     // Opěrné roviny břicha nad kyčlemi. Při dřepu se k nim zvednou i nižší prstence.
@@ -41,18 +57,45 @@ export class Cloth {
     }
     for (let i = 0; i < this.points.length; i++) this.points[i].support = this.support[i % M];
     this.hipRadius = 0;
-    for (const a of this.points) if (a.down < 0.28) this.hipRadius = Math.max(this.hipRadius, Math.abs(a.rest.x) / this.scale);
+    for (const a of this.points) if (!cape && a.down < 0.28) this.hipRadius = Math.max(this.hipRadius, Math.abs(a.rest.x) / this.scale);
+    // Každý uzel nese čtvrtinu sousedních polí. Váhy normalizujeme
+    // střední plochou kvůli měřítku a odlišným rozlišením panelů.
+    const stride = full ? 1 : 2;
+    const dx = v(), dy = v();
+    let area = 0, count = 0;
+    for (let row=0; row<N-1; row++) for (let j=0; j<segments; j+=stride) {
+      const i = row*M+j, k = row*M+(j+stride)%M;
+      const a = this.points[i].rest;
+      const cell = dx.subVectors(this.points[k].rest,a).cross(dy.subVectors(this.points[i+M].rest,a)).length();
+      for (const id of [i,k,i+M,k+M]) {
+        const node = this.points[id];
+        node.area = (node.area ?? 0) + cell * 0.25;
+      }
+      area += cell;
+      count++;
+    }
+    const average = area / Math.max(1,count);
+    for (const node of this.points) {
+      const factor = average / Math.max(node.area ?? average,1e-8);
+      node.inverseMass = node.mass * clamp(factor,0.9,1.1) / this.fabric.density;
+    }
     this.links = [];
+    this.samples = [];
     for (let i = 0; i < this.points.length; i++) {
       const a = this.points[i];
       const link = (b, flex) => this.links.push({ a, b, flex, length: a.rest.distanceTo(b.rest), lambda: 0 });
-      const next = i % M === M - 1 ? i + 1 - M : i + 1;
-      link(this.points[next], 1);
+      if (!full && (i % M) % 2) {
+        this.samples.push({a, left:this.points[i-1], right:this.points[i%M===M-1 ? i+1-M : i+1]});
+        continue;
+      }
+      const next = i % M >= M - stride ? i + stride - M : i + stride;
+      const joined = !open || i % M !== M - 1;
+      if (joined) link(this.points[next], 1);
       if (i >= M) {
         link(this.points[i - M], 1);
-        link(this.points[next - M], 4);
+        if (joined) link(this.points[next - M], this.fabric.shear);
       }
-      if (i >= 2 * M) link(this.points[i - 2 * M], 12);
+      if (i >= 2 * M) link(this.points[i - 2 * M], this.fabric.bend);
     }
     const size = this.scale * (1 + 0.30 * Math.max(0, shape.params.fat));
     this.capsules = [];
@@ -66,9 +109,17 @@ export class Cloth {
     for (const c of this.capsules) { c.a = v(); c.axis = v(); }
     this.pelvis = mesh.skeleton.bones.findIndex(b => b.name === 'pelvis');
     this.invBind = mesh.bindMatrix.clone().invert();
+
   }
 
-  step(dt) {
+  step(dt, layers = []) {
+    const steps = Math.min(4, Math.max(1, Math.ceil(dt * 60)));
+    for (let i=0; i<steps; i++) this.integrate(dt / steps);
+    this.separate(layers);
+    this.deform();
+  }
+
+  integrate(dt) {
     const { mesh, points, capsules, scale, M } = this;
     const h = clamp(dt || 1 / 60, 1 / 120, 1 / 30);
     const delta = v(), temp = v();
@@ -98,21 +149,41 @@ export class Cloth {
         a.prev.copy(a.target);
         a.p.copy(a.target);
       } else {
-        delta.subVectors(a.p, a.prev).multiplyScalar(Math.exp(-8 * h) * h / this.lastStep);
+        delta.subVectors(a.p, a.prev).multiplyScalar(Math.exp(-this.fabric.damping * h) * h / this.lastStep);
         a.prev.copy(a.p);
         a.p.add(delta);
         a.p.y -= 9.81 * h * h;
         a.p.lerp(a.target, 1 - Math.exp(-h * (35 - 26 * a.mass)));
       }
     }
+    // Zadní panel musí vést za lýtkem i při rychlém přechodu do běhu.
+    // Vezmeme zadní tečny kapslí v jednotlivých výškách nad podlahou.
+    if (this.cape) {
+      const back = points[0].dir;
+      for (let j = 0; j < points.length; j += M) {
+        const y = points[j].target.y;
+        let limit = -Infinity;
+        for (const c of capsules) {
+          // Zadní obálka se otevírá už nad zvednutou patou. Příliš
+          // ostrý lom u kotníku by při běhu prošel napříč chodidlem.
+          for (const t of [0,1]) {
+            const dy = y - (c.a.y+c.axis.y*t);
+            const reach = (t ? c.r2 : c.r1) + 0.085 * scale;
+            const rear = c.a.dot(back)+c.axis.dot(back)*t;
+            limit = Math.max(limit, rear+reach-Math.max(0,dy-reach)*0.84);
+          }
+        }
+        for (let k=j; k<j+M; k++) points[k].limit = limit;
+      }
+    }
     this.ready = true;
     this.lastStep = h;
-    const alpha = this.compliance / (h * h);
+    const alpha = this.fabric.stretch / (h * h);
     for (const link of this.links) link.lambda = 0;
     for (let pass = 0; pass < 4; pass++) {
       for (const link of this.links) {
         const { a, b, flex, length } = link;
-        const wa = a.fixed ? 0 : a.mass, wb = b.fixed ? 0 : b.mass;
+        const wa = a.fixed ? 0 : a.inverseMass, wb = b.fixed ? 0 : b.inverseMass;
         if (!wa && !wb) continue;
         const d = delta.subVectors(a.p, b.p).length();
         if (d < 1e-7) continue;
@@ -120,6 +191,13 @@ export class Cloth {
         link.lambda += dl;
         a.p.addScaledVector(delta, dl * wa / d);
         b.p.addScaledVector(delta, -dl * wb / d);
+      }
+      // Mezi uzly přenášíme posun ve světových souřadnicích. I mezilehlé
+      // vzorky ošetříme proti kolizím, zejména na hranici vah obou stehen.
+      for (const {a, left, right} of this.samples) {
+        if (a.fixed) continue;
+        a.p.copy(a.target).addScaledVector(delta.subVectors(left.p,left.target),0.5)
+          .addScaledVector(delta.subVectors(right.p,right.target),0.5);
       }
       for (const a of points) {
         if (a.fixed) continue;
@@ -129,7 +207,7 @@ export class Cloth {
         for (const c of capsules) {
           const t = clamp(delta.subVectors(a.p, c.a).dot(c.axis) / c.lengthSq, 0, 1);
           const d = delta.addScaledVector(c.axis, -t).length();
-          const radius = c.r1 + t * (c.r2 - c.r1) + scale * (0.035 * c.bend - 0.021 * (1 - bend)) * (1 - t);
+          const radius = c.r1 + t * (c.r2 - c.r1) + scale * ((0.035 + (this.full ? 0 : 0.006)) * c.bend - 0.021 * (1 - bend)) * (1 - t);
           if (d < radius && d > 1e-7) a.p.addScaledVector(delta, (radius - d) / d);
         }
         // Kolem pasu nesmí kontakt s přednoženou nohou vtlačit sukni do břicha.
@@ -139,9 +217,54 @@ export class Cloth {
         const local = delta.subVectors(a.p, origin);
         const overlap = a.support + scale * (0.003 + bend * 0.029) - local.dot(a.dir);
         if (overlap > 0) a.p.addScaledVector(a.dir, overlap * bend * smoothstep(local.dot(up) - this.hipY, -0.155 * scale, -0.055 * scale));
+        if (this.cape) {
+          const depth = Math.max(a.limit, a.target.dot(a.dir) - 0.012 * scale);
+          a.p.addScaledVector(a.dir, Math.max(0,depth-a.p.dot(a.dir)));
+        }
         a.p.y = Math.max(0.006 * scale, a.p.y);
       }
     }
+  }
+
+  // Lokální kontakt záhybů a sousedních panelů. Starší vrstvy jsou
+  // jednostranné překážky. Vlastní přímí sousedé se odpuzovat nesmějí.
+  separate(layers) {
+    const gap = 0.006 * this.scale, cell = 2*gap;
+    const cells = new Map(), diff = v();
+    const key = (x,y,z) => (x*2048+y)*2048+z;
+    const add = a => {
+      const p = a.p;
+      const id = key(Math.floor(p.x/cell),Math.floor(p.y/cell),Math.floor(p.z/cell));
+      const list = cells.get(id);
+      if (list) list.push(a);
+      else cells.set(id,[a]);
+    };
+    for (const layer of layers) for (const a of layer.points) add(a);
+    for (const a of this.points) {
+      const p = a.p;
+      if (!a.fixed) {
+        const x = Math.floor(p.x/cell), y = Math.floor(p.y/cell), z = Math.floor(p.z/cell);
+        for (let i=x-1;i<=x+1;i++) for (let j=y-1;j<=y+1;j++) for (let k=z-1;k<=z+1;k++) {
+          const list = cells.get(key(i,j,k));
+          if (!list) continue;
+          for (const b of list) {
+            if (a.rest.distanceToSquared(b.rest)<gap*gap && a.panel===b.panel) continue;
+            const d = diff.subVectors(p,b.p).length();
+            if (d>=gap) continue;
+            const axis = a.panel===b.panel && d>1e-6 ? diff.divideScalar(d) : a.dir;
+            const push = gap-d;
+            p.addScaledVector(axis,push);
+            a.prev.addScaledVector(axis,push).lerp(p,this.fabric.friction);
+          }
+        }
+      }
+      add(a);
+    }
+  }
+
+  deform() {
+    const { mesh, points, M, open, segments } = this;
+    const temp = v(), delta = v();
     // Převod zpět před skinning zachová kostru i při exportu do GLB.
     const pos = mesh.geometry.attributes.position;
     for (let i = 0; i < points.length; i++) {
@@ -150,16 +273,17 @@ export class Cloth {
       else temp.copy(a.p).applyMatrix4(a.inverse);
       temp.applyMatrix4(this.invBind);
       pos.setXYZ(a.index, temp.x, temp.y, temp.z);
-      if (i % M === 0) pos.setXYZ(a.index + M, temp.x, temp.y, temp.z);
+      if (!open && i % M === 0) pos.setXYZ(a.index + segments, temp.x, temp.y, temp.z);
     }
     pos.needsUpdate = true;
     mesh.geometry.computeVertexNormals();
+    if (open) return;
     const normals = mesh.geometry.attributes.normal;
     for (let i = 0; i < points.length; i += M) {
       const j = points[i].index;
-      temp.fromBufferAttribute(normals, j).add(delta.fromBufferAttribute(normals, j + M)).normalize();
+      temp.fromBufferAttribute(normals, j).add(delta.fromBufferAttribute(normals, j + segments)).normalize();
       normals.setXYZ(j, temp.x, temp.y, temp.z);
-      normals.setXYZ(j + M, temp.x, temp.y, temp.z);
+      normals.setXYZ(j + segments, temp.x, temp.y, temp.z);
     }
   }
 }

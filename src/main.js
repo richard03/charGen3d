@@ -1,5 +1,5 @@
 import { Wardrobe } from './clothes/linen.js';
-import { GARMENTS, WEARABLE, fabrics, colorWord, linen, piece, randomOutfit, underwear } from './clothes/outfit.js';
+import { GARMENTS, WEARABLE, materialsFor, fabrics, colorWord, linen, piece, randomOutfit, underwear } from './clothes/outfit.js';
 import { download, embellish, generate, generateAll, historyOf, loadConfig, loadText, saveConfig, saveText } from './character/studio.js';
 import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
@@ -286,8 +286,11 @@ const outfits = { male: underwear('male'), female: underwear('female') };
 const grooms = { male: emptyGroom(), female: emptyGroom() };
 const setGroom = (who, groom) => { grooms[who] = groomFor(who, groom); };
 function regroom() {
-  if (!body || body.groomUsed === grooms[body.sex]) return;
-  body.hair.build(grooms[body.sex], body.shape.params);
+  if (!body) return;
+  const covered = outfits[body.sex].some(g => GARMENTS[g.item].head);
+  if (body.groomUsed === grooms[body.sex] && body.coveredHead === covered) return;
+  body.coveredHead = covered;
+  body.hair.build(grooms[body.sex], body.shape.params, covered);
   body.groomUsed = grooms[body.sex];
 }
 
@@ -813,6 +816,7 @@ const wearChange = (item, update, together = false) => {
       current.set('bandeau', piece('bandeau', next.color, { material: next.material }));
     }
   }
+  if (next && GARMENTS[item].head) for (const k of current.keys()) if (GARMENTS[k].head) current.delete(k);
   if (next) current.set(item, next);
   else current.delete(item);
   outfits[sex] = Object.keys(GARMENTS).filter(k => current.has(k)).map(k => current.get(k));
@@ -846,7 +850,7 @@ for (const item of WEARABLE) {
     option.style.setProperty('--c', entry[0]);
     return option;
   }), custom]);
-  row('material', 'Materiál', Object.entries(fabrics).map(([id, name]) => new Option(name, id)));
+  row('material', 'Materiál', materialsFor(item).map(id => new Option(fabrics[id], id)));
   for (const [key, option] of Object.entries(spec.options)) {
     row(key, option.label, Object.entries(option.values).map(([value, [words, , , label]]) => new Option(label ?? words, value)));
   }

@@ -160,7 +160,15 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   }
   wardrobe.update([piece('braies', undefined, { length: 'knee' }), piece('trousers', undefined, { length: 'above' })]);
   assert.ok(wardrobe.parts.get('braies')?.geometry.index.count, 'Spodky vykukují pod krátkými kalhotami');
-  for (const [inner, outer] of [['shirt','gloves'], ['hose','trousers'], ['trousers','shirt']]) {
+  // Těžký kabát měkké spodní vrstvy splácne: přes košili a prádlo stojí jen o málo dál než na holém těle.
+  const coatAt = (outfit) => {
+    wardrobe.update(outfit);
+    const t = wardrobe.parts.get('coat').thickness.filter((v) => v > 0.001);
+    return t.reduce((a, b) => a + b, 0) / t.length;
+  };
+  const bareCoat = coatAt([piece('coat')]);
+  assert.ok(coatAt([...underwear(sex), piece('trousers'), piece('shirt'), piece('coat')]) - bareCoat < 0.007, `${sex}: kabát obtiskl spodní vrstvy`);
+  for (const [inner, outer] of [['shirt','gloves'], ['hose','trousers'], ['trousers','shirt'], ['shirt','coat'], ['shirt','gambeson'], ['gambeson','coat']]) {
     wardrobe.update([piece(inner), piece(outer)]);
     rig.apply(new Map());
     const a = wardrobe.parts.get(inner), b = wardrobe.parts.get(outer);
@@ -179,7 +187,8 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     shape.apply(params);
     update(shape.params);
     body.shapeUsed = params;
-    for (const garment of [piece('skirt'), piece('tunic', undefined, { length: 'knee' })]) {
+    for (const garment of [piece('skirt'), piece('tunic', undefined, { length: 'knee' }),
+      piece('coat',undefined,{length:'knee'}), piece('coat',undefined,{length:'calf',closure:'open'}), piece('cape')]) {
       rig.apply(new Map());
       wardrobe.update([garment]);
       const cloth = wardrobe.parts.get(garment.item + ':tube');
@@ -191,6 +200,42 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       }
     }
   }
+  // Spodní vrstva se po rozepnutí odhalí bez přestavby svého střihu.
+  shape.apply({});
+  update(shape.params);
+  body.shapeUsed = {};
+  rig.apply(new Map());
+  const shirt = piece('shirt');
+  wardrobe.update([shirt]);
+  const shirtMesh = wardrobe.parts.get('shirt');
+  const originalIndex = shirtMesh.geometry.index;
+  wardrobe.update([shirt, piece('vest')]);
+  const closed = shirtMesh.geometry.index.count;
+  wardrobe.update([piece('vest',undefined,{closure:'open'}),shirt]);
+  assert.ok(closed < shirtMesh.geometry.index.count && shirtMesh.geometry.index.count < originalIndex.count);
+  wardrobe.update([shirt]);
+  assert.equal(wardrobe.parts.get('shirt').geometry.index,originalIndex);
+
+  wardrobe.update([piece('gambeson'),piece('armor'),piece('helmet')]);
+  const armor = wardrobe.parts.get('armor');
+  const plate = armor.articulation.parts[0];
+  const distance = () => {
+    const pos = armor.geometry.attributes.position;
+    const i = plate.start, j = i+12;
+    return Math.hypot(pos.getX(i)-pos.getX(j),pos.getY(i)-pos.getY(j),pos.getZ(i)-pos.getZ(j));
+  };
+  const diameter = distance();
+  const rest = armor.geometry.attributes.position.array.slice();
+  rig.apply(new Map(Object.entries(poses.paže)));
+  wardrobe.animate(1/60);
+  assert.ok(Math.abs(distance()-diameter)<1e-5, 'Pevný plát nesmí měnit rozměry');
+  assert.notDeepEqual(armor.geometry.attributes.position.array,rest);
+  assert.ok(wardrobe.parts.get('helmet').geometry.attributes.skinWeight.array.every((w,i)=>w===(i%4?0:1)));
+  wardrobe.update([]);
+  assert.equal(rig.cuirass,false);
+  assert.equal(rig.outerPadding,0);
+  rig.apply(new Map());
+
   // Paže v klidu leží na boku. Kde košile paži nezakrývá, kůže paže prochází bokem košile:
   // shader ji tam nekreslí (tuck), dokud se paže od látky neodtáhne.
   for (const params of [{}, {fat:0.45, belly:0.15, hips:0.3, legs:-0.7}]) {
@@ -279,13 +324,13 @@ for (const sex of ['male','female']) {
 assert.deepEqual(loadText('Muž. Bez spodního prádla.').character.outfit,[]);
 assert.deepEqual(loadText('Žena. Modré krátké spodky.').character.outfit,[piece('braies','#47688a',{length:'short'})]);
 assert.deepEqual(loadText('Muž. Hnědé kalhoty nad kolena.').character.outfit,[piece('braies'),piece('trousers','#78533e',{length:'above'})]);
-// Sukně a tunika jsou dočasně vypnuté: text je nepozná a starý soubor je vynechá.
-for (const text of ['Žena. Červená sukně.', 'Muž. Dlouhá tunika.']) assert.throws(() => loadText(text));
-{
-  const { character } = readDescription('','female');
-  const json = JSON.stringify({sex:'female',...character,outfit:[piece('skirt'),piece('shirt'),piece('tunic')]});
-  assert.deepEqual(loadConfig(json).character.outfit,[piece('shirt')]);
-}
+assert.throws(()=>loadText('Muž. Klobouk a přilba.'));
+assert.throws(()=>loadText('Žena. Ocelová košile.'));
+assert.equal(loadText('Žena. Ocelová plátová zbroj s mohutnými nárameníky.').character.outfit.at(-1).shoulders,'large');
+assert.deepEqual(loadText('Muž. Dlouhý rozepnutý vlněný kabát s kožešinovým límcem.').character.outfit.at(-1),
+  piece('coat',undefined,{length:'calf',closure:'open',collar:'fur'}));
+assert.equal(loadText('Žena. Červená sukně.').character.outfit.at(-1).item, 'skirt');
+assert.equal(loadText('Muž. Dlouhá tunika.').character.outfit.at(-1).item, 'tunic');
 for (const sex of ['male','female']) for (let i = 0; i < 200; i++) {
   const outfit = randomOutfit(sex);
   assert.ok(outfit.every((g) => WEARABLE.includes(g.item)));
@@ -312,7 +357,7 @@ for (const sex of ['male','female']) {
   // Každá hodnota každé vlastnosti projde textem tam i zpět.
   const variants = WEARABLE.map((item) => [item, GARMENTS[item]]).flatMap(([item, spec]) => Object.entries(spec.options).flatMap(([key, o]) =>
     Object.keys(o.values).map((value) => [piece(item, undefined, { [key]: value })])));
-  for (const items of [WEARABLE.map((k) => piece(k)), [piece('hose'),piece('trousers','#47688a'),piece('shoes','#292728')], ...variants,
+  for (const items of [WEARABLE.filter(k=>k!=='helmet').map((k) => piece(k)), [piece('hose'),piece('trousers','#47688a'),piece('shoes','#292728')], ...variants,
     [piece('trousers','#292728',{fit:'tight',length:'calf'}),piece('shirt',undefined,{sleeves:'none',length:'waist'}),piece('gloves',undefined,{fingers:'none',cuff:'long'})]]) {
     const person = { ...character, outfit: items };
     const text = saveText(sex,person);

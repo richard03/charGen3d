@@ -18,9 +18,10 @@ export function armContacts(rig) {
   const at = (name) => new Vector3().setFromMatrixPosition(rig.joints.get(name).bone.matrixWorld);
   const pelvis = at('pelvis');
   const chest = at('spine_03');
+  const padding = rig.outerPadding ?? 0;
   const obstacles = [
-    [pelvis, chest, radii.waist ?? 0.118],
-    [chest, at('neck_01'), radii.chest ?? 0.12],
+    [pelvis, chest, (radii.waist ?? 0.118) + padding],
+    [chest, at('neck_01'), (radii.chest ?? 0.12) + padding],
     ...sides.map((s) => [at('thigh_' + s), at('calf_' + s), radii.thigh ?? 0.077]),
   ];
   if (rig.clothRadius) {

@@ -5,9 +5,10 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const cartoon = process.argv.includes('--toon');
+const outer = process.argv.includes('--outer');
+const cartoon = outer || process.argv.includes('--toon');
 const clothes = process.argv.includes('--clothes');
-const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : 'dist/faces');
+const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (outer ? 'dist/outer' : cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : 'dist/faces');
 mkdirSync(output, { recursive: true });
 // Přístup ke scéně je součástí pouze tohoto testovacího serveru.
 const comparison = `
@@ -59,10 +60,38 @@ window.checkClothes = async () => {
   if (outfits.female[1]?.color !== '#123456') throw Error('Ztráta barvy po přepnutí');
   await new Promise(resolve => requestAnimationFrame(resolve));
 };
+window.checkHeadwear = async () => {
+  sex='female';
+  setCharacter(readDescription('Žena. Dlouhé vlasy. Bílá košile.',sex).character);
+  await refresh();
+  const original = JSON.stringify(grooms[sex]);
+  const positions = () => body.hair.mesh.geometry.attributes.position.array;
+  const before = positions().slice();
+  const click = async item => {
+    clothesControls.find(c=>c.item===item).wear.click();
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+  };
+  await click('hat');
+  if (!body.hair.hat || !positions().some((x,i)=>x!==before[i])) throw Error('Vlasy pod kloboukem');
+  await click('helmet');
+  if (body.wardrobe.parts.has('hat') || !body.wardrobe.parts.has('helmet')) throw Error('Přilba a klobouk');
+  await click('helmet');
+  if (body.hair.hat || JSON.stringify(grooms[sex])!==original || !positions().every((x,i)=>x===before[i]))
+    throw Error('Účes po sejmutí přilby');
+};
 window.compareClothes = async (who, mode) => {
   sex = who;
   tris = mode === 'detail' ? MAX_TRIS : 7000;
-  const sets = [
+  const sets = ${outer} ? [
+    'Bílá košile. Klobouk. Hnědá vesta. Černé kalhoty. Boty.',
+    'Bílá košile. Klobouk se širokou krempou. Rozepnutá červená vesta. Kalhoty. Boty.',
+    'Opasek s měšcem. Přilba. Plátová zbroj. Modrá prošívanice. Kalhoty. Vysoké boty.',
+    'Dlouhý rozepnutý zelený kabát s kožešinovým límcem. Košile. Kalhoty. Vysoké boty.',
+    'Červený plášť. Kroužková košile. Kalhoty. Vysoké boty.',
+    'Opasek. Modrý kabát ke kolenům. Kalhoty. Boty.',
+    'Bílá košile. Zelená sukně. Boty.',
+    'Červená tunika ke kolenům. Boty.',
+  ] : [
     'Modrá košile. Hnědé kalhoty. Rukavice. Vysoké boty.',
     'Bílá košile s krátkými rukávy. Modré kalhoty ke kolenům. Boty.',
     'Červená košile. Punčochy. Vysoké boty.',
@@ -86,8 +115,17 @@ window.compareClothes = async (who, mode) => {
     body.rig.apply(new Map(i === 3 ? [['thigh_l.flex', 60]] : []));
     for (let frame = 0; frame < 12; frame++) body.wardrobe.animate(1/60);
     const target = new THREE.Vector3(0,body.shape.metrics.height/2,0);
+    if (${outer} && i===2) {
+      const {exportBody} = await import('./export.js');
+      const glb = await exportBody(body, colors[who]);
+      const exported = await new GLTFLoader().parseAsync(glb,'');
+      for (const mesh of body.wardrobe.parts.values()) {
+        const name = THREE.PropertyBinding.sanitizeNodeName(mesh.name);
+        if (!exported.scene.getObjectByName(name)) throw Error('V GLB chybí '+name);
+      }
+    }
     for (const [row,angle] of [0,Math.PI/2,Math.PI,-Math.PI/2].entries()) {
-      camera.position.set(Math.sin(angle)*4.12,0,Math.cos(angle)*4.12).add(target);
+      camera.position.set(Math.sin(angle)*4.4,0,Math.cos(angle)*4.4).add(target);
       camera.lookAt(target);
       toon.render(scene,camera);
       ctx.drawImage(canvas,i*w,row*h,w,h);
@@ -199,7 +237,8 @@ try {
   };
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
   await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
-  const modes = cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay'];
+  if (outer) await evaluate('checkHeadwear()');
+  const modes = outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay'];
   for (const sex of ['female', 'male']) for (const mode of modes) {
     const png = await evaluate(`${['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');

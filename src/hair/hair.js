@@ -1,6 +1,7 @@
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { correctiveShader } from '../shape/correct.js';
+import { hatFit, compressHair } from '../clothes/gear.js';
 import { tuckShader } from '../clothes/tuck.js';
 import { animateSkin } from '../face/life.js';
 import * as THREE from 'three';
@@ -327,6 +328,7 @@ const GRAVITY = 9.81;
 export class Hair {
   constructor(body, skinMaterial) {
     this.skin = body.skins[0];
+    this.rig = body.rig;
     this.surface = new HeadSurface(body.shape, this.skin);
     const { bones } = this.skin.skeleton;
     this.headBone = bones.findIndex((b) => b.name === 'head');
@@ -527,7 +529,8 @@ export class Hair {
   }
 
   // Postaví účes a vousy znovu podle parametrů a současného tvaru postavy.
-  build(source, { silver = 0, thinning = 0, character = 0 } = {}) {
+  build(source, { silver = 0, thinning = 0, character = 0 } = {}, covered = false) {
+    this.hat = covered ? hatFit(this.surface.shape) : null;
     this.hairAge.value.set(silver, thinning);
     const { hair: cut, brow } = source;
     const groom = {
@@ -561,6 +564,14 @@ export class Hair {
     if (hasBeard(beard)) this.growBeard(beard);
     if (this.builder.index.length) {
       const geo = this.builder.geometry(this.headBone, this.spineBone);
+      if (this.hat) {
+        const pos = geo.attributes.position, p = vec();
+        for (let i=0; i<pos.count; i++) {
+          compressHair(p.fromBufferAttribute(pos,i), this.hat);
+          pos.setXYZ(i,p.x,p.y,p.z);
+        }
+        geo.computeVertexNormals();
+      }
       // Jádro a průsvitný průchod sdílejí síť i kostru, liší se jen materiálem.
       const [solid, halo] = [this.solid, this.soft].map((material) => {
         const mesh = new THREE.SkinnedMesh(geo, material);
@@ -1366,12 +1377,13 @@ export class Hair {
       for (let i = pins; i < n; i++) {
         const length = chain.lengths[i];
         b.copy(pos[i]);
+        const extra = (this.rig?.outerPadding ?? 0) * smoothstep(this.surface.center.y - chain.path[i].y,0.12,0.25);
         for (let pass = 0; pass < 3; pass++) {
           const d = a.subVectors(pos[i], pos[i - 1]);
           if (d.length() > length * 1.02) pos[i].copy(pos[i - 1]).addScaledVector(d, length / d.length());
           const contact = pass === 0 && length > 0.018 && i > pins &&
-            this.field.pushSegment(pos[i-1], pos[i], (chain.gaps[i-1] + chain.gaps[i]) * 0.5, middle);
-          if (!this.field.pushOut(pos[i], chain.gaps[i]) && !contact) break;
+            this.field.pushSegment(pos[i-1], pos[i], (chain.gaps[i-1] + chain.gaps[i]) * 0.5 + extra, middle);
+          if (!this.field.pushOut(pos[i], chain.gaps[i]+extra) && !contact) break;
         }
         // Korekce nesmí přidat rychlost.
         prev[i].add(b.subVectors(pos[i], b));
@@ -1410,6 +1422,7 @@ export class Hair {
       at(ca, ka, floats[f], offA, p);
       if (w < 0.999) p.multiplyScalar(w).add(at(cb, kb, floats[f + 4], offB, a).multiplyScalar(1 - w));
       p.applyMatrix4(back);
+      if (this.hat) compressHair(p,this.hat);
       position.setXYZ(v, p.x, p.y, p.z);
       const { turn } = this.chains[ca];
       q.slerpQuaternions(turn[ka], turn[ka + 1], floats[f]);

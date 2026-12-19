@@ -109,7 +109,12 @@ export class Rig {
   }
 
   value(pose, name, dof) {
-    return clamp(pose.get(`${name}.${dof.key}`) ?? dof.rest, dof.min, dof.max);
+    const angle = pose.get(`${name}.${dof.key}`) ?? dof.rest;
+    if (this.cuirass && /^spine_0[23]$/.test(name)) {
+      const travel = dof.key === 'flex' ? 6 : 8;
+      return clamp(angle, Math.max(dof.min,dof.rest-travel), Math.min(dof.max,dof.rest+travel));
+    }
+    return clamp(angle, dof.min, dof.max);
   }
 
   apply(pose, dt = null) {

@@ -102,7 +102,9 @@ const rest = (text) => { const { character, unknown, unseen, guessed } = readDes
 assert.deepEqual(rest('kostkovaný nos'), ['', ['kostkovaný'], [], []]);
 assert.deepEqual(rest('modré'), ['', ['modré (čeho?)'], [], []]);
 assert.deepEqual(rest('hranaté uši'), ['', [], ['hranaté uši'], []]);
-assert.deepEqual(rest('vysoký, nosí černý plášť a velký meč, jizva'), ['Vysoká postava.', [], ['černý plášť', 'velký meč', 'jizva'], []]);
+const cloaked = 'vysoký, nosí černý plášť a velký meč, jizva';
+assert.deepEqual(rest(cloaked), ['Vysoká postava.', [], ['velký meč', 'jizva'], []]);
+assert.equal(readDescription(cloaked, 'male').character.outfit.find(g => g.item === 'cape')?.color, '#292728');
 assert.deepEqual(rest('kudrnté vlasy'), ['Kudrnaté vlasy.', [], [], ['kudrnté']]);
 
 // Muž, nebo žena: slova, rod přídavných jmen, účes. Když text nic neprozradí, zůstane dosavadní pohlaví.
