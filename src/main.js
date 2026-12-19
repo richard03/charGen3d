@@ -946,11 +946,10 @@ function tell(notes) {
 
 // Text je úplný popis: postava se podle něj sestaví od začátku, takže smazané slovo svou vlastnost zruší.
 // Z textu se pozná i pohlaví. Když popisuje druhé, aplikace na ně přepne.
-// Popis se použije sám chvíli po psaní. Dokud v poli píšete, text se nepřepisuje; ustálenou podobu dostane,
-// až pole opustíte nebo stisknete Enter.
-let understood = true; // poslední použitý text neobsahoval nic nesrozumitelného
+// Popis se použije sám chvíli po psaní. Napsaný text aplikace nepřepisuje: nový popis složí, až když se postava
+// změní jinak než textem (panel, posuvníky, náhodná postava, krok zpět).
 let applying = false; // během použití textu se pole s popisem nepřepisuje
-function applyDescription(settle = true) {
+function applyDescription() {
   clearTimeout(typingTimer);
   const text = description.value;
   if (text !== read) {
@@ -969,7 +968,6 @@ function applyDescription(settle = true) {
     applying = false;
     written = compose();
     read = text;
-    understood = !unknown.length;
     const list = (words) => `„${[...new Set(words)].join('“, „')}“`;
     if (unknown.length) notes.push(`Nerozumím: ${list(unknown)}.`);
     if (unseen.length) notes.push(`Zatím neumím zobrazit: ${list(unseen)}.`);
@@ -979,13 +977,11 @@ function applyDescription(settle = true) {
     syncPanels();
     queueShape();
   }
-  // Srozumitelný text se přepíše do ustálené podoby, v nesrozumitelném zůstane, co je potřeba opravit.
-  if (settle && understood && description.value !== written) description.value = read = written;
 }
 let typingTimer = 0;
 description.addEventListener('input', () => {
   clearTimeout(typingTimer);
-  typingTimer = setTimeout(() => applyDescription(false), 500);
+  typingTimer = setTimeout(applyDescription, 500);
 });
 description.addEventListener('change', () => applyDescription());
 description.addEventListener('keydown', (e) => {
@@ -995,7 +991,9 @@ description.addEventListener('keydown', (e) => {
 });
 
 // Jedna položka historie pro celé tažení posuvníku nebo potvrzený popis.
-const snapshot = () => ({ sex, shapes, grooms, colors, outfits, arrived });
+// Napsaný popis patří k historii, dokud postavu popisuje: složený popis (written) pak odpovídá postavě.
+const ownText = () => (description.value !== written && written === compose() ? description.value : null);
+const snapshot = () => ({ sex, shapes, grooms, colors, outfits, arrived, text: ownText() });
 function restore(state) {
   Object.assign(shapes, state.shapes);
   Object.assign(grooms, state.grooms);
@@ -1005,7 +1003,13 @@ function restore(state) {
   setSex(state.sex);
   written = null;
   syncPanels();
+  if (state.text != null) keepText(state.text);
   queueShape();
+}
+// Ponechá v poli napsaný text místo složeného popisu.
+function keepText(text) {
+  description.value = read = text;
+  written = compose();
 }
 const remember = historyOf(snapshot(), restore);
 const commit = () => remember(snapshot());
@@ -1026,7 +1030,8 @@ document.addEventListener('keydown', (e) => {
   else remember.back();
 });
 
-function replacePerson(who, person) {
+// text = napsaný popis, který má v poli zůstat (načtený textový soubor).
+function replacePerson(who, person, text = null) {
   arrived = null;
   shapes[who] = person.shape;
   outfits[who] = person.outfit;
@@ -1035,6 +1040,7 @@ function replacePerson(who, person) {
   setSex(who);
   written = null;
   syncPanels();
+  if (text != null) keepText(text);
   queueShape();
   commit();
 }
@@ -1085,7 +1091,7 @@ $('#personFile').onchange = async (e) => {
     if (file.size > 32768) throw new Error('Zvolte textový popis do 32 kB.');
     const contents = await file.text();
     const saved = contents.trimStart().startsWith('{') ? loadConfig(contents) : loadText(contents);
-    replacePerson(saved.sex, saved.character);
+    replacePerson(saved.sex, saved.character, contents.trimStart().startsWith('{') ? null : contents.trim()); // text zůstane, jak byl napsaný
     report('Postava načtena.');
   } catch (error) { report(error.message); }
 };
