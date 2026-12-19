@@ -84,7 +84,8 @@ function bonePlan(name, p) {
     case 'spine_03': return trunk(1 + pick(fat, 0.2, 0.09) + pick(muscle, 0.11, 0.07) + chest * 0.1 + shoulders * 0.09,
       1 + pick(fat, 0.26, 0.1) + pick(muscle, 0.14, 0.08) + chest * 0.2);
     case 'neck_01': {
-      const plan = limb([0.3, 0.32, 0.22], [0.1, 0.13, 0.08], [0.2, 0.2, 0.1], 1 + pick(p.neckLength, 0.35, 0.25));
+      // Delší krk než o pětinu už nevypadá lidsky (dřívějších +60 je teď doraz).
+      const plan = limb([0.3, 0.32, 0.22], [0.1, 0.13, 0.08], [0.2, 0.2, 0.1], 1 + pick(p.neckLength, 0.21, 0.25));
       for (const i of [0, 1, 2]) plan.radius[i] += pick(p.neckWidth, [0.3, 0.42, 0.3][i], [0.1, 0.26, 0.2][i]);
       return plan;
     }
@@ -303,6 +304,11 @@ export class BodyShape {
     const belly = Math.max(0, p.belly);
     const bulge = belly * (0.082 - 0.026 * fat) + fat * 0.038;
     const joint = this.byName.get('head').pos;
+    // Šíje: silný krk je vzadu osvalený (trapézový sval), prohlubeň mezi zády a týlem se vyplní,
+    // takže záda přecházejí do hlavy skoro rovně. Nejvíc v nejhlubším místě šíje, kousek nad krční kostí.
+    const neck = this.byName.get('neck_01').pos;
+    const nape = 0.052 * Math.max(0, p.neckWidth);
+    const napeY = neck.y + 0.075;
     const cheeks = pick(p.fat, 0.010 * (1 - 0.55 * Math.max(0, p.cheeks)), 0.004);
     const lift = this.bones.map((b) => b.next.clone().divideScalar(size));
     const plans = this.bones.map((b) => b.plan);
@@ -393,6 +399,21 @@ export class BodyShape {
         nz += g;
         ny -= g * 0.07;
         nx += g * side * 0.48;
+      }
+      if (nape) {
+        // Dolů k ramenům se sval rozšiřuje a slábne pomaleji, nahoru pod týlem končí rychle.
+        const u = y - napeY;
+        const behind = 1 - smoothstep(z, neck.z, neck.z + 0.05);
+        const tall = Math.exp(-((u / (u < 0 ? 0.075 : 0.06)) ** 2));
+        const wide = Math.exp(-((x / (0.055 + Math.max(0, -u) * 0.8)) ** 2));
+        const g = nape * tall * wide * behind;
+        nz -= g;
+        nx += g * clamp(x / 0.06, -1, 1) * 0.25;
+        // Trapéz zvedá přechod krku do ramen: svah od krku k ramenům je vyšší a vypouklý.
+        const side = Math.abs(x);
+        const slope = nape * Math.exp(-(((y - neck.y + 0.01) / 0.05) ** 2)) * smoothstep(side, 0.03, 0.075)
+          * (1 - smoothstep(side, 0.13, 0.19)) * (1 - smoothstep(z, neck.z + 0.04, neck.z + 0.09));
+        ny += slope * 0.5;
       }
       if (head && cheeks) {
         // Tváře a čelist, oči a čelo zůstávají.
