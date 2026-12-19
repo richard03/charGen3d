@@ -1,5 +1,5 @@
 // Česká slova pro rysy obličeje. Podstatné jméno vybere část, přídavné jméno v její tabulce hodnoty.
-// Téma: [podstatná jména, [[kmeny, nepravidelný druhý stupeň, parametry], …]]. Míru slova řeší grades.js, text čte character/read.js.
+// Téma: [podstatná jména, [[kmeny, nepravidelný druhý stupeň, parametry, oblast?], …]]. Míru slova řeší grades.js, text čte character/read.js.
 export const FACE_TOPICS = {
   head: ['hlav(?:a|y|u|ou|e|ick\\w*)|lebk\\w*|oblicej(?:e|i|em|ik\\w*|ick\\w*)?|tvar(?:i|em|u)?|ksicht\\w*|ciferni\\w*|vizaz\\w*|fyziognomi\\w*|rys(?:y|u|em|ech|ama)?|kebul\\w*|makovic\\w*', [
     ['kulat|okrouhl|mesickovit|mesicn|kulatouck|kolac', '', { headWidth: 0.6, faceLength: -0.6, cheeks: 0.6, chinWidth: 0.3, jawWidth: 0.2 }],
@@ -50,21 +50,35 @@ export const FACE_TOPICS = {
     ['vesel|usmevav|smejic|laskav|mil|dobrosrdecn', '', { eyeOpen: -0.4, mouthCorners: 0.45 }],
   ]],
   nose: ['nos(?:u|em|e|y|ik\\w*|an\\w*|isk\\w*)?|frac(?:ek|ku|kem)|frnak\\w*|rypak\\w*|cumak\\w*|nozdr\\w*|chripi|rafak\\w*', [
-    ['velk|obrovsk|velik|velikansk|mohutn|ohromn|poradn', 'vetsi', { noseSize: 0.8, noseLength: 0.6, noseWidth: 0.4 }],
-    ['mal|drobn|malick|malink|jemn|knofl|knoflik|knoflikov|detsk|nezn', 'mensi', { noseSize: -0.6, noseLength: -0.7, noseWidth: -0.4 }],
-    ['dlouh|protahl|dlouhansk', 'delsi', { noseLength: 0.9, noseSize: 0.4 }],
-    ['kratk|kratouck', 'kratsi', { noseLength: -0.9 }],
-    ['sirok|tlust|masit|rozplacl|rozplesl|hrub|rozsiren', 'sirsi|tlustsi|hrubsi', { noseWidth: 0.9 }],
-    ['uzk|tenk|stihl|uzouck|aristokratick', 'uzsi|tensi|tenci', { noseWidth: -0.9 }],
-    ['orl|orlic|jestrab|hrbat|hrbolat|zahnut|skobovit|skob|rimsk|hakovit|zoban|zobanovit|sup|supi|papousc|papouskovit|ohnut|carodejnick|kriv|klenut', '', { noseHump: 0.9, noseTip: -0.5, noseSize: 0.4 }],
-    ['rovn|reck|prim|rovnouck|klasick', '', { noseHump: 0.15, noseTip: 0 }],
-    ['prohnut|sedlovit|sedlov', '', { noseHump: -0.9 }],
-    ['zdvizen|zvednut|nahoru|ohrnut|prsat|prsav|pozvednut|vzhuru|skokansk|drz', '', { noseTip: 0.9, noseHump: -0.5, noseLength: -0.3 }],
-    ['svesen|dolu|povisl|visic|sklopen|sklonen', '', { noseTip: -0.9 }],
-    ['bambulat|bambulovit|bambul|cibulovit|cibul|kulat|bramborovit|brambor|bramborak|kartof|klaunsk', '', { noseBulb: 1, noseWidth: 0.4 }],
-    ['spicat|ostr|zaspicatel|pichlav', '', { noseBulb: -1, noseWidth: -0.5, noseSize: 0.4 }],
-    ['ploch|placat|boxersk|rozbit|zplostel|zplacl|prerazen|zlomen|nevyrazn', 'plossi', { noseSize: -0.9, noseWidth: 0.3 }],
-    ['vyrazn|vystoupl|vystupujic|vycnivajic|markantn', '', { noseSize: 0.9 }],
+    // Nos: slovo určuje jen to, co ho definuje (pevné hodnoty), typickou podobu (like) doplní tam,
+    // kde o části text nic jiného neříká, a oblast (is) říká, kdy na nos slovo ještě sedí.
+    // Dolní mez oblasti je nejvýš třetina pevné hodnoty, aby do ní patřil i „nepatrně“ odstupňovaný tvar.
+    ['velk|obrovsk|velik|velikansk|mohutn|ohromn|poradn', 'vetsi', { noseSize: 0.8 },
+      { like: { noseLength: 0.6, noseWidth: 0.4 }, is: { noseSize: [0.25, 1] } }],
+    ['mal|drobn|malick|malink|jemn|knofl|knoflik|knoflikov|detsk|nezn', 'mensi', { noseSize: -0.6 },
+      { like: { noseLength: -0.5, noseWidth: -0.4 }, is: { noseSize: [-1, -0.2], noseLength: [-1, 0.1], noseWidth: [-1, 0.2] } }],
+    ['dlouh|protahl|dlouhansk', 'delsi', { noseLength: 0.9 }, { like: { noseSize: 0.2 }, is: { noseLength: [0.3, 1] } }],
+    ['kratk|kratouck', 'kratsi', { noseLength: -0.9 }, { is: { noseLength: [-1, -0.3] } }],
+    ['sirok|tlust|masit|rozplacl|rozplesl|hrub|rozsiren', 'sirsi|tlustsi|hrubsi', { noseWidth: 0.9 }, { is: { noseWidth: [0.3, 1] } }],
+    ['uzk|tenk|stihl|uzouck|aristokratick', 'uzsi|tensi|tenci', { noseWidth: -0.9 }, { is: { noseWidth: [-1, -0.3] } }],
+    // Orlí nos má hrb a špičku rovně nebo dolů; se zdviženou špičkou už je jen hrbatý.
+    ['orl|orlic|jestrab|zahnut|skobovit|skob|rimsk|hakovit|zoban|zobanovit|sup|supi|papousc|papouskovit|ohnut|carodejnick|klenut', '',
+      { noseHump: 0.9 }, { like: { noseTip: -0.25, noseSize: 0.15 }, is: { noseHump: [0.3, 1], noseTip: [-1, 0.15] } }],
+    ['hrbat|hrbolat|kriv', '', { noseHump: 0.9 }, { is: { noseHump: [0.3, 1] } }],
+    ['rovn|reck|prim|rovnouck|klasick', '', { noseHump: 0.15, noseTip: 0 }, { is: { noseHump: [-0.2, 0.2], noseTip: [-0.3, 0.3] } }],
+    ['prohnut|sedlovit|sedlov', '', { noseHump: -0.9 }, { is: { noseHump: [-1, -0.3] } }],
+    // Zdvižený nos nemá hrb: hřbet je rovný nebo prohnutý.
+    ['zdvizen|zvednut|nahoru|ohrnut|prsat|prsav|pozvednut|vzhuru|skokansk|drz', '', { noseTip: 0.9 },
+      { like: { noseHump: -0.4, noseLength: -0.25 }, is: { noseTip: [0.3, 1], noseHump: [-1, 0.3] } }],
+    ['svesen|dolu|povisl|visic|sklopen|sklonen', '', { noseTip: -0.9 }, { is: { noseTip: [-1, -0.3] } }],
+    ['bambulat|bambulovit|bambul|cibulovit|cibul|kulat|bramborovit|brambor|bramborak|kartof|klaunsk', '', { noseBulb: 1 },
+      { like: { noseWidth: 0.25 }, is: { noseBulb: [0.33, 1], noseWidth: [-0.3, 1] } }],
+    // Špičatý nos nemůže být zároveň široký.
+    ['spicat|ostr|zaspicatel|pichlav', '', { noseBulb: -1 },
+      { like: { noseWidth: -0.25, noseSize: 0.15 }, is: { noseBulb: [-1, -0.33], noseWidth: [-1, 0.3] } }],
+    ['ploch|placat|boxersk|rozbit|zplostel|zplacl|prerazen|zlomen|nevyrazn', 'plossi', { noseSize: -0.9 },
+      { like: { noseWidth: 0.25 }, is: { noseSize: [-1, -0.3] } }],
+    ['vyrazn|vystoupl|vystupujic|vycnivajic|markantn', '', { noseSize: 0.9 }, { is: { noseSize: [0.3, 1] } }],
   ]],
   corners: ['koutk(?:y|u|em|ama|ech|um)|koutek', [
     ['nahoru|zdvizen|zvednut|usmevav|vesel|pozvednut|vzhuru|vytocen', 'vys|vyse', { mouthCorners: 0.9 }],

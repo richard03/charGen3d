@@ -954,7 +954,7 @@ function applyDescription(settle = true) {
   clearTimeout(typingTimer);
   const text = description.value;
   if (text !== read) {
-    const { sex: found, character: person, unknown, unseen, guessed, dropped } = readDescription(text, sex);
+    const { sex: found, character: person, unknown, unseen, guessed, clash, dropped } = readDescription(text, sex);
     const notes = [];
     if (found !== sex) notes.push(`Podle popisu jde o ${WHOM[found]}.`);
     notes.push(...dropped);
@@ -974,6 +974,7 @@ function applyDescription(settle = true) {
     if (unknown.length) notes.push(`Nerozumím: ${list(unknown)}.`);
     if (unseen.length) notes.push(`Zatím neumím zobrazit: ${list(unseen)}.`);
     if (guessed.length) notes.push(`Překlep? Vyložil jsem si po svém: ${list(guessed.map(([typed]) => typed))}.`);
+    if (clash.length) notes.push(`Odporuje si s ostatním popisem, proto neplatí: ${list(clash)}.`);
     tell(notes);
     syncPanels();
     queueShape();

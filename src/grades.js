@@ -33,10 +33,10 @@ export function graded(values, amount) {
 const END = '(?:y|a|e|ej|i|o|u|ou|eho|iho|emu|imu|em|im|ym|ych|ich|ymi|imi|yma|ima|ama|mi)?';
 const COMPARED = '(?:ejsi|eji|si)(?:ho|mu|m|ch|mi|ma)?';
 
-// Tabulka řádků [kmeny, nepravidelné druhé stupně, význam] → funkce slovo → { value, step } nebo null.
+// Tabulka řádků [kmeny, nepravidelné druhé stupně, význam, oblast?] → funkce slovo → { value, region, step } nebo null.
 export function wordTable(rows) {
-  const rules = rows.map(([stems, comparative, value]) => ({
-    base: new RegExp(`^(?:${stems})${END}$`), value,
+  const rules = rows.map(([stems, comparative, value, region]) => ({
+    base: new RegExp(`^(?:${stems})${END}$`), value, region,
     step: new RegExp(`^(?:(?:${stems})${COMPARED}${comparative ? `|(?:${comparative})(?:ho|mu|m|ch|mi|ma)?` : ''})$`),
   }));
   const known = new Map();
@@ -44,9 +44,9 @@ export function wordTable(rows) {
     if (known.has(word)) return known.get(word);
     const bare = word.replace(/^nej/, '');
     let found = null;
-    for (const { base, step, value } of rules) {
-      if (base.test(word)) found = { value, step: false };
-      else if (step.test(bare)) found = { value, step: true };
+    for (const { base, step, value, region } of rules) {
+      if (base.test(word)) found = { value, region, step: false };
+      else if (step.test(bare)) found = { value, region, step: true };
       if (found) break;
     }
     if (known.size < 5000) known.set(word, found);

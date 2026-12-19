@@ -9,7 +9,8 @@ import { SHAPE_MENU } from '../shape/adjectives.js';
 import { AGES, AUTOMATIC } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { NUMBERS } from './numbers.js';
-import { applyOps, newCharacter, paintOps, readOps } from './read.js';
+import { applyOps, clashes, newCharacter, opValues, paintOps, readOps } from './read.js';
+import { inside, intersect } from '../regions.js';
 import { sexIn } from './sex.js';
 
 export { newCharacter };
@@ -24,9 +25,17 @@ function toPhrase(text, extra) {
   const { ops } = readOps(text);
   const set = Object.assign({}, ...ops.map((op) => op.set));
   const peak = Math.max(0, ...Object.values(set).map(Math.abs));
-  // keys = parametry tvaru, které slovo nastaví, peaks = ty, o které mu jde nejvíc
-  const shape = ops[0].set && { keys: Object.keys(set), peaks: Object.keys(set).filter((k) => peak && Math.abs(set[k]) === peak) };
-  return { text, ops, rank: Math.max(...ops.map((op) => op.rank)), ...shape, ...extra };
+  // Oblast, ve které slovo na postavu sedí (průnik oblastí jeho operací), jen u slov, která ji mají.
+  const regions = ops.filter((op) => op.is).map((op) => op.is);
+  const is = regions.length ? regions.reduce((a, b) => intersect(a, b) ?? a) : undefined;
+  // keys = parametry tvaru, které slovo nastaví (i typické hodnoty), peaks = ty, o které mu jde nejvíc,
+  // claims = ty, které slovo nastaví vždy (bez typických hodnot)
+  const shape = ops[0].set && {
+    keys: Object.keys(Object.assign({}, ...ops.map(opValues))),
+    peaks: Object.keys(set).filter((k) => peak && Math.abs(set[k]) === peak),
+    claims: Object.keys(set),
+  };
+  return { text, ops, rank: Math.max(...ops.map((op) => op.rank)), ...shape, ...(is && { is }), ...extra };
 }
 // Přídavné jméno a podstatné jméno, aby šlo víc vlastností spojit: „trochu široký orlí nos“.
 const split = (text) => {
@@ -64,7 +73,7 @@ function comparative(text) {
   for (const [stem, step] of COMPARATIVES) if (new RegExp(`^${stem}[ýáéí]$`).test(adjective)) return [`${step}í`, ...rest].join(' ');
   return null;
 }
-const setOf = (text) => Object.assign({}, ...readOps(text).ops.map((op) => op.set ?? {}));
+const setOf = (text) => Object.assign({}, ...readOps(text).ops.map(opValues));
 const sameSet = (a, b) => Object.keys({ ...a, ...b }).every((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < 1e-3);
 const ladders = new Map();
 // [{ text, factor }] seřazené od nejslabšího. Každý tvar se ověří čtením; nesedí-li, zůstane obecná předpona.
@@ -97,7 +106,7 @@ const grade = (list) => list.flatMap(({ text, adjective, noun, ...rest }) => {
   return [steps.find((s) => s.factor === 1), ...steps.filter((s) => s.factor !== 1)].map(({ text: variant, degree, synonyms, factor }) => {
     const ending = noun && variant.endsWith(` ${noun}`) ? variant.slice(0, -noun.length - 1) : null;
     const tail = NOUN_FIRST.test(variant) ? { noun: variant.split(' ')[0], tail: variant.slice(variant.indexOf(' ') + 1) } : {};
-    return toPhrase(variant, { ...rest, ...(noun && { noun }), ...(ending && { adjective: ending }), ...tail, ...(degree && { degree, synonyms }), ...(factor === Infinity && { extreme: true }) });
+    return toPhrase(variant, { ...rest, word: text, ...(noun && { noun }), ...(ending && { adjective: ending }), ...tail, ...(degree && { degree, synonyms }), ...(factor === Infinity && { extreme: true }) });
   });
 });
 
@@ -154,6 +163,9 @@ function solve({ view, words, numbers }, character, verbal) {
     const top = Math.max(0, ...out.map((p) => p.rank));
     const consider = (phrase, handicap) => {
       if (phrase.keys && !phrase.keys.some((k) => left.has(k))) return;
+      // Slovo s oblastí smí popsat jen postavu, na kterou opravdu sedí: „orlí“ nikdy nos se zdviženou špičkou.
+      if (phrase.is && !inside(goal, phrase.is)) return;
+      if (phrase.word && out.some((p) => p.word === phrase.word)) return; // „lehce orlí orlí nos“
       // Slova se při čtení použijí podle pořadí rank, ne podle toho, kdy jsme je našli.
       rate([...out, phrase], phrase.rank >= top ? applyOps(current, phrase.ops) : build([...out, phrase]), handicap);
       // „velké šikmé oči“: někdy slovo sedne, jen když stojí před ostatními.
@@ -163,6 +175,8 @@ function solve({ view, words, numbers }, character, verbal) {
       // Holá hlava také nastaví plné boky účesu, ale další změna délky
       // by nechala narůst výchozí sestřih a znovu je zkrátila.
       if (view === SECTIONS.hair.view && hasHair(goal) && !hasHair(next.groom.hair)) return;
+      // Slova se nesmějí vyvracet: co z nich čtení sestaví, musí ležet v oblasti každého z nich.
+      if (list.some((p) => p.is && !inside(next.shape, p.is))) return;
       const rest = wrong(next);
       const gain = total(left) - total(rest);
       const score = gain * 10 - [...rest.keys()].filter((k) => !left.has(k)).length - handicap;
@@ -271,7 +285,8 @@ function vary(lists) {
 export const describe = (character) => vary(phrases(character, true).filter((list) => list.length)).map(sentence).join(' ');
 
 // --- čtení ---
-// Vrátí { sex, character, unknown, unseen, guessed, dropped }, viz readOps. Pohlaví určí text: nejdřív slova jako „žena“
+// Vrátí { sex, character, unknown, unseen, guessed, clash, dropped }, viz readOps. clash jsou slova, která si odporují,
+// takže na výslednou postavu nesedí („orlí zdvižený nos“). Pohlaví určí text: nejdřív slova jako „žena“
 // nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky. Když text nic neprozradí, platí sex.
 // dropped jsou věty o tom, co postava jiného pohlaví mít nemůže, a proto se nepoužilo.
 export function readDescription(text, sex) {
@@ -279,7 +294,8 @@ export function readDescription(text, sex) {
   text = clothes.text;
   const read = (as) => {
     const { ops, ...report } = readOps(text, as);
-    return { ...report, character: applyOps(newCharacter(), ops) };
+    const character = applyOps(newCharacter(), ops);
+    return { ...report, character, clash: clashes(ops, character.shape) };
   };
   const said = sexIn(text);
   let report = read(said ?? sex);
@@ -288,7 +304,7 @@ export function readDescription(text, sex) {
   if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
   const { character } = report;
   return {
-    sex: found, unknown: report.unknown, unseen: [...report.unseen, ...clothes.unsupported], guessed: report.guessed,
+    sex: found, unknown: report.unknown, unseen: [...report.unseen, ...clothes.unsupported], guessed: report.guessed, clash: report.clash,
     character: { ...character, outfit: clothes.outfit(found), groom: groomFor(found, character.groom) }, dropped: groomNotes(found, character.groom),
   };
 }
@@ -317,9 +333,13 @@ export function difference(a, b) {
 }
 
 // Vrátí test, jestli značka na postavě platí: buď je v popisu, nebo by na postavě nic nezměnila.
+// Slovo s oblastí platí, kdykoli postava leží v jeho oblasti, i když popis zvolil jiná slova.
 export function tagTest(character) {
   const said = new Set(phrases(character).flat().map((p) => p.text));
-  return (text) => said.has(text) || !difference(press(TAGS.get(text), character), character).length;
+  return (text) => {
+    const tag = TAGS.get(text);
+    return said.has(text) || (tag.is ? inside(character.shape, tag.is) : !difference(press(tag, character), character).length);
+  };
 }
 export const hasTag = (character, text) => tagTest(character)(text);
 // Jen výrazy, které v popisu opravdu jsou (bez těch, které by jen nic nezměnily).
@@ -335,10 +355,15 @@ export function toggleTag(character, text) {
   const list = phrases(character).flat();
   if (hasTag(character, text)) {
     if (tag.color) return applyOps(character, paintOps(tag.color, null));
-    return list.some((p) => p.text === text) ? rebuild(list.filter((p) => p.text !== text)) : character;
+    if (list.some((p) => p.text === text)) return rebuild(list.filter((p) => p.text !== text));
+    // Platí jen díky oblasti: vypnutí vrátí jeho pevné hodnoty do výchozího tvaru.
+    if (tag.is) return applyOps(character, [{ rank: 2, set: Object.fromEntries(Object.keys(tag.ops.reduce((a, op) => ({ ...a, ...op.set }), {})).map((k) => [k, 0])) }]);
+    return character;
   }
   if (!tag.keys) return press(tag, character);
   // Dřívější slovo, kterému nové přepíše to hlavní, už neplatí: po „kulatém“ obličeji zbude jen „hranatý“.
-  const kept = list.filter((p) => !p.peaks?.some((k) => tag.keys.includes(k)));
+  // Slovo s oblastí zůstane, dokud na postavu i s novou značkou sedí („malý“ a „orlí“ nos spolu jdou).
+  const after = applyOps(character, tag.ops).shape;
+  const kept = list.filter((p) => !p.peaks?.some((k) => tag.claims.includes(k)) && !(p.is && !inside(after, p.is)));
   return applyOps(kept.length < list.length ? rebuild(kept) : character, tag.ops);
 }

@@ -32,7 +32,7 @@ export const FACE = [
     ['eyeDepth', 'Hloubka', 'Zapadlé – vypouklé'],
   ] },
   { title: 'Nos', words: ['velký nos', 'malý nos', 'dlouhý nos', 'krátký nos', 'široký nos', 'úzký nos', 'orlí nos', 'zdvižený nos', 'bambulatý nos', 'špičatý nos'],
-    more: ['rovný nos', 'prohnutý nos', 'svěšený nos', 'plochý nos', 'výrazný nos'], params: [
+    more: ['rovný nos', 'prohnutý nos', 'hrbatý nos', 'svěšený nos', 'plochý nos', 'výrazný nos'], params: [
     ['noseSize', 'Vystouplost nosu', 'Plochý – výrazný'],
     ['noseLength', 'Délka nosu', 'Krátký – dlouhý'],
     ['noseWidth', 'Šířka nosu', 'Úzký – široký'],

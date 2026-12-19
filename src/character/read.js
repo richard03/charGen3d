@@ -11,11 +11,23 @@ import { BARE_GROOM, GROOM_NOUNS, NO_GROOM, STYLE_WORDS, groomWord, paintGroom, 
 import { BODY_KEYS, SHAPE_TOPICS } from '../shape/adjectives.js';
 import { ageOf, AUTOMATIC } from '../shape/age.js';
 import { takeNumbers } from './numbers.js';
+import { inside } from '../regions.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';
 
 export const newCharacter = (sex) => ({ outfit: underwear(sex), shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS } });
 
-function applyOp(c, { set, groom, paint }) {
+// Slovo s oblastí (like, is): pevné hodnoty set platí vždy, typické hodnoty like jen u parametrů, které jsou
+// zatím výchozí, a co by slovo vylučovalo, se vrátí do jeho oblasti. „Malý orlí nos“ tak zůstane malý.
+function applyOp(c, { set, like, is, groom, paint }) {
+  if (set && is) {
+    const shape = { ...c.shape, ...set };
+    for (const [k, v] of Object.entries(like ?? {})) if (!(k in set) && (shape[k] ?? 0) === 0) shape[k] = v;
+    for (const [k, [lo, hi]] of Object.entries(is)) {
+      const v = shape[k] ?? 0;
+      if (v < lo || v > hi) shape[k] = Math.min(hi, Math.max(lo, like?.[k] ?? v));
+    }
+    return { ...c, shape };
+  }
   if (set) return { ...c, shape: { ...c.shape, ...set } };
   if (groom) return { ...c, groom: groom(c.groom) };
   return { ...c, colors: { ...c.colors, [paint.part]: paint.color ?? DEFAULT_COLORS[paint.part] } };
@@ -26,7 +38,7 @@ export const applyOps = (character, ops) => ops.toSorted((a, b) => a.rank - b.ra
 const TOPICS = { ...SHAPE_TOPICS, ...FACE_TOPICS };
 const overTopics = (read) => Object.fromEntries(Object.entries(TOPICS).map(([topic, [nouns, rows]]) => [topic, read(rows, nouns)]));
 const TABLES = overTopics((rows) => wordTable(rows));
-const KEYS = { ...overTopics((rows) => [...new Set(rows.flatMap((r) => Object.keys(r[2])))]), body: BODY_KEYS, head: FACE_KEYS.filter((key) => !AUTOMATIC.includes(key)) };
+const KEYS = { ...overTopics((rows) => [...new Set(rows.flatMap((r) => Object.keys({ ...r[2], ...r[3]?.like })))]), body: BODY_KEYS, head: FACE_KEYS.filter((key) => !AUTOMATIC.includes(key)) };
 const NOUNS = Object.entries({ ...overTopics((rows, nouns) => nouns), ...GROOM_NOUNS, ...COLOR_NOUNS }).map(([topic, nouns]) => [topic, new RegExp(`^(?:${nouns})$`)]);
 const COLORED = { skin: 'skin', eyes: 'eyes', lips: 'lips', mouth: 'lips' };
 const GROOMED = new Set(['hair', 'beard', 'eyebrow']);
@@ -50,6 +62,32 @@ const meant = anyOf(MEANINGS.map(({ re }) => re));
 const paint = (part, color) => [{ rank: 2, paint: { part, color } }];
 export const paintOps = (part, color) => (part === 'hair' ? paintGroom('eyebrow', color ?? DEFAULT_HAIR) : paint(part, color));
 
+// Operace slova. Odstupňuje se celá jeho podoba; záporná míra („méně orlí“) oblast slova opouští.
+function wordOp(rank, { value, region }, amount) {
+  if (!region) return { rank, set: graded(value, amount) };
+  const all = graded({ ...region.like, ...value }, amount);
+  if (amount < 0) return { rank, set: all };
+  const set = Object.fromEntries(Object.keys(value).map((k) => [k, all[k]]));
+  const like = Object.fromEntries(Object.keys(region.like ?? {}).map((k) => [k, all[k]]));
+  // Slabší stupeň („nepatrně užší“) sedí na mírnější tvar: mez definujícího parametru se zmenší stejnou mírou.
+  const scale = Math.min(amount, 1);
+  const is = Object.fromEntries(Object.entries(region.is).map(([k, [lo, hi]]) => [k,
+    k in value ? [lo > 0 ? lo * scale : lo, hi < 0 ? hi * scale : hi] : [lo, hi]]));
+  return { rank, set, like, is };
+}
+// Odstupňuje hotovou operaci (viz wordOp).
+const gradeOp = (op, amount) => {
+  if (!op.set) return op;
+  if (!op.is) return { ...op, set: graded(op.set, amount) };
+  const all = graded({ ...op.like, ...op.set }, amount);
+  const part = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, all[k]]));
+  return { ...op, set: part(op.set), like: part(op.like) };
+};
+// Všechny hodnoty, které operace může nastavit, i typické.
+export const opValues = (op) => ({ ...op.like, ...op.set });
+// Odporuje výsledná postava některému slovu? Vrátí slova, která na ni nesedí.
+export const clashes = (ops, shape) => [...new Set(ops.filter((op) => op.is && op.said && op.rank >= 1 && !inside(shape, op.is)).map((op) => op.said))];
+
 // Význam přídavného jména u dané části těla, null, když ho část nezná.
 function lookup(topic, word, grade = 1) {
   if (GROOMED.has(topic)) {
@@ -62,7 +100,7 @@ function lookup(topic, word, grade = 1) {
   if (TABLES[topic]) {
     for (const t of [topic, ...(KIN[topic] ?? [])]) {
       const found = TABLES[t](word);
-      if (found) return [{ rank, set: graded(found.value, wordGrade(word, found.step, grade)) }];
+      if (found) return [wordOp(rank, found, wordGrade(word, found.step, grade))];
     }
     if (ORDINARY.test(word)) return [{ rank, set: Object.fromEntries(KEYS[topic].map((k) => [k, 0])) }];
   }
@@ -77,9 +115,7 @@ const isAdjective = remember((word) => ORDINARY.test(word) || NEUTRAL.test(word)
 const isColor = (word) => ['skin', 'hair', 'eyes', 'lips'].some((part) => colorOf(part, word));
 
 // „elf“, „nosatý“, „krásná“: význam je napsaný zase jako popis. Přesnější slova ho můžou přebít, proto má nižší rank.
-const meaningOps = (text, grade) => readOps(text).ops.map((op) => ({
-  ...op, rank: op.rank / 10, ...(op.set && { set: graded(op.set, Math.min(grade, 1)) }),
-}));
+const meaningOps = (text, grade) => readOps(text).ops.map((op) => ({ ...gradeOp(op, Math.min(grade, 1)), rank: op.rank / 10 }));
 
 // „modrooký“, „dlouhovlasá“, „širokoramenný“
 const TAILS = {
@@ -391,7 +427,8 @@ function emit({ noun, adjs }, report) {
       if (noun && topic !== 'body') report.unseen.push([adj.raw, noun.raw].filter(Boolean).join(' '));
       else report.unknown.push(`${adj.raw} (čeho?)`);
     }
-    else if (adj.negative !== 1) ops.push(...found); // „není tlustý“ neříká, jaký je
+    // „není tlustý“ neříká, jaký je. Slovo s oblastí si pamatuje, jak zaznělo, aby šlo ohlásit rozpor.
+    else if (adj.negative !== 1) ops.push(...found.map((op) => (op.is ? { ...op, said: [adj.raw, noun?.raw].filter(Boolean).join(' ') } : op)));
   }
 }
 

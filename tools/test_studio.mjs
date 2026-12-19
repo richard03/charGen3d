@@ -1,7 +1,9 @@
 import { ageOf, yearsOf, appearance } from '../src/shape/age.js';
 import assert from 'node:assert/strict';
 import { generate, historyOf, loadConfig, loadText, saveConfig, saveText } from '../src/character/studio.js';
-import { HIDDEN, describe, difference, ladder, readDescription } from '../src/character/describe.js';
+import { HIDDEN, describe, difference, hasTag, ladder, readDescription, toggleTag } from '../src/character/describe.js';
+import { readOps } from '../src/character/read.js';
+import { inside, sampleIn } from '../src/regions.js';
 import { detailWeight, shapeValue } from '../src/shape/shape.js';
 import { FACE, FaceShape, FACE_PARAMS } from '../src/face/face.js';
 import { SHAPE_MENU } from '../src/shape/adjectives.js';
@@ -164,4 +166,49 @@ assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 
 assert.equal(describe(readDescription('Muž, 37 let', 'female').character), '37 let.');
 assert.equal(loadConfig(JSON.stringify({ ...JSON.parse(json), shape: { wrinkles: 1 } })).character.shape.age, 1); // starý formát: plné vrásky = 90 let
 assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
+
+// Slova s oblastí (zatím nos): slovo popisuje celou oblast tvarů, ne jeden bod.
+{
+  const nose = FACE.find((f) => f.title === 'Nos');
+  const shapeOf = (text) => readDescription(`Muž. ${text}.`, 'male');
+  for (const word of [...nose.words, ...nose.more]) {
+    for (const step of ladder(word).filter((s) => Number.isFinite(s.factor))) {
+      const { ops } = readOps(step.text);
+      const { character, clash } = shapeOf(step.text);
+      assert.deepEqual(clash, [], step.text);
+      for (const op of ops.filter((o) => o.is)) assert.ok(inside(character.shape, op.is), `${step.text} leží mimo svou oblast`);
+    }
+  }
+  // Typická podoba ustoupí tomu, co text říká výslovně, v jakémkoli pořadí.
+  for (const text of ['malý orlí nos', 'orlí malý nos', 'orlí nos, malý nos']) {
+    const { shape } = shapeOf(text).character;
+    assert.ok(shape.noseSize < -0.3 && shape.noseHump > 0.5, text);
+  }
+  assert.deepEqual(shapeOf('orlí zdvižený nos').clash, ['orlí nos']);
+  assert.deepEqual(shapeOf('špičatý široký nos').clash, ['špičatý nos']);
+  // Popis nikdy nepoužije slovo, které na nos nesedí, a přečtený popis se popíše stejně.
+  const keys = nose.params.map(([key]) => key);
+  let s = 7;
+  const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const plain = readDescription('Muž.', 'male').character;
+  for (let i = 0; i < 300; i++) {
+    const shape = sampleIn({}, keys, rnd, 1);
+    const person = { ...plain, shape };
+    const text = describe(person);
+    for (const op of readOps(text).ops.filter((o) => o.is)) assert.ok(inside(shape, op.is), `${JSON.stringify(shape)}: ${text}`);
+    const again = readDescription(`Muž. ${text}`, 'male');
+    assert.deepEqual(again.clash, [], text);
+    // Přečtený popis dá postavu, na kterou sedí i všechna slova, a její popis zase sedí na ni.
+    const retold = describe(again.character);
+    for (const op of readOps(retold).ops.filter((o) => o.is)) assert.ok(inside(again.character.shape, op.is), `${text} → ${retold}`);
+  }
+  // Nos odpovídá slovům v panelu i bez nich v popisu, a nové slovo nezruší to, co s ním jde dohromady.
+  assert.ok(hasTag({ ...plain, shape: { noseHump: 0.7, noseTip: -0.1 } }, 'orlí nos'));
+  assert.ok(!hasTag({ ...plain, shape: { noseHump: 0.7, noseTip: 0.5 } }, 'orlí nos'));
+  const small = toggleTag(shapeOf('malý nos').character, 'orlí nos');
+  assert.ok(hasTag(small, 'malý nos') && hasTag(small, 'orlí nos'), describe(small));
+  const up = toggleTag(shapeOf('orlí nos').character, 'zdvižený nos');
+  assert.ok(!hasTag(up, 'orlí nos') && hasTag(up, 'zdvižený nos'), describe(up));
+  assert.ok(!hasTag(toggleTag({ ...plain, shape: { noseHump: 0.7 } }, 'orlí nos'), 'orlí nos'));
+}
 console.log('Popis, historie a mimika v pořádku');

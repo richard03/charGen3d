@@ -13,8 +13,11 @@ const meanings = new Map();
 // Parametry, které slovo nastaví, a nejsilnější z nich.
 function meaning(text) {
   if (!meanings.has(text)) {
-    const set = Object.assign({}, ...readOps(text).ops.map((op) => op.set ?? {}));
-    meanings.set(text, { set, keys: Object.keys(set), peak: Math.max(0, ...Object.values(set).map(Math.abs)) });
+    const { ops } = readOps(text);
+    const set = Object.assign({}, ...ops.map((op) => op.set ?? {}));
+    // Klíče i s typickými hodnotami a mezemi oblasti, aby se náhodná slova nevyvracela („orlí“ a „zdvižený“).
+    const keys = [...new Set(ops.flatMap((op) => [...Object.keys(op.set ?? {}), ...Object.keys(op.like ?? {}), ...Object.keys(op.is ?? {})]))];
+    meanings.set(text, { set, keys, peak: Math.max(0, ...Object.values(set).map(Math.abs)) });
   }
   return meanings.get(text);
 }

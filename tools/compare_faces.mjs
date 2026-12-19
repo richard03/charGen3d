@@ -1,4 +1,5 @@
 // node tools/compare_faces.mjs [adresář] — srovnání v lokálním Chromu, cesta v CHROME.
+// --nose: každé slovo o nosu jako typická podoba a tři náhodné nosy z jeho oblasti, zepředu a z profilu.
 import { createServer } from 'vite';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -8,7 +9,8 @@ import { join } from 'node:path';
 const outer = process.argv.includes('--outer');
 const cartoon = outer || process.argv.includes('--toon');
 const clothes = process.argv.includes('--clothes');
-const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (outer ? 'dist/outer' : cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : 'dist/faces');
+const noses = process.argv.includes('--nose');
+const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (outer ? 'dist/outer' : cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : noses ? 'dist/noses' : 'dist/faces');
 mkdirSync(output, { recursive: true });
 // Přístup ke scéně je součástí pouze tohoto testovacího serveru.
 const comparison = `
@@ -133,6 +135,62 @@ window.compareClothes = async (who, mode) => {
   }
   return sheet.toDataURL();
 };
+window.compareNoses = async (who) => {
+  const { readOps } = await import('./character/read.js');
+  const { sampleIn } = await import('./regions.js');
+  const { FACE } = await import('./face/face.js');
+  const nose = FACE.find(f => f.title === 'Nos');
+  const keys = nose.params.map(([key]) => key);
+  const words = [...nose.words, ...nose.more].filter(text => readOps(text).ops.some(op => op.is));
+  sex = who;
+  tris = MAX_TRIS;
+  let seed = 11;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const w = 150, h = 180, label = 150, samples = 4;
+  const sheet = document.createElement('canvas');
+  sheet.width = label + samples * 2 * w;
+  sheet.height = 32 + words.length * h;
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = '#242529';
+  ctx.fillRect(0,0,sheet.width,sheet.height);
+  ctx.font = '15px sans-serif';
+  ctx.fillStyle = 'white';
+  ctx.textAlign = 'center';
+  ['typický', 'z oblasti', 'z oblasti', 'z oblasti'].forEach((t, i) => ctx.fillText(t, label + (i + 0.5) * 2 * w, 22));
+  renderer.setSize(w,h,false);
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  const base = readDescription((who === 'male' ? 'Muž.' : 'Žena.') + ' Holá hlava.', who).character;
+  for (const [row, text] of words.entries()) {
+    const region = Object.assign({}, ...readOps(text).ops.map(op => op.is ?? {}));
+    const typical = readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + text + '. Holá hlava.', who).character;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'white';
+    ctx.fillText(text, 8, 32 + row * h + h / 2);
+    ctx.textAlign = 'center';
+    for (let i = 0; i < samples; i++) {
+      const shape = i ? { ...base.shape, ...sampleIn(region, keys, random) } : typical.shape;
+      setCharacter({ ...base, shape });
+      await refresh();
+      if (body?.sex !== who) throw Error(statusEl.textContent);
+      body.life.motion.value.set(0,0,0,0);
+      body.root.rotation.set(0,0,0);
+      const target = facePoint();
+      target.z += 0.11; // nos, ne střed hlavy: z profilu tak stojí uprostřed obrázku
+      target.y += 0.0;
+      const material = body.skins[0].material;
+      for (const mesh of body.skins) mesh.material = surfaces.clay;
+      for (const [view, angle] of [0, Math.PI / 2].entries()) {
+        camera.position.set(Math.sin(angle)*0.4,0,Math.cos(angle)*0.4).add(target);
+        camera.lookAt(target);
+        toon.render(scene,camera);
+        ctx.drawImage(canvas,label + (i * 2 + view) * w,32 + row * h,w,h);
+      }
+      for (const mesh of body.skins) mesh.material = material;
+    }
+  }
+  return sheet.toDataURL();
+};
 window.compareFaces = async (who, mode) => {
   sex = who;
   tris = toon.enabled ? DEFAULT_TRIS : MAX_TRIS;
@@ -236,11 +294,11 @@ try {
     return r.result.value;
   };
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
-  await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
+  if (!noses) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
   if (outer) await evaluate('checkHeadwear()');
-  const modes = outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : ['age', 'character', 'hair', 'clay'];
+  const modes = outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
   for (const sex of ['female', 'male']) for (const mode of modes) {
-    const png = await evaluate(`${['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
+    const png = await evaluate(`${noses ? 'compareNoses' : ['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');
     writeFileSync(path, Buffer.from(png.split(',')[1], 'base64'));
     console.log(path);

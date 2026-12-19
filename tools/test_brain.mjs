@@ -84,12 +84,12 @@ for (const ordinary of ['', 'obyčejný člověk', 'průměrná postava, tělov�
 described('zavalitá, dlouhé nohy, orlí nos a velké uši, dlouhý zrzavý cop', 'Zavalitá postava, dlouhé nohy. Orlí nos, velké uši. Cop, dlouhé vlasy. Rezavé vlasy.');
 described('štíhlá modrooká blond žena, mikádo, šířka nosu -20', 'Štíhlá postava. Nepatrně užší nos. Mikádo. Modré oči, blond vlasy.');
 described('kůže #123456, holá hlava, plnovous a řídítka', 'Holá hlava, plnovous, řídítka. Tmavě modrá kůže.');
-described('nos velký a široký, malé uši', 'Velký široký nos, malé uši.');
+described('nos velký a široký, malé uši', 'Velký a široký nos, malé uši.');
 described('velká kulatá hlava', 'Velká hlava. Kulatý obličej.');
 described('oči a vlasy černé, rty červené', 'Černé oči, černé vlasy, červené rty.');
 described('Vlasy má krátké, zrzavé a rozcuchané, nos dlouhý, rovný, oči šedé.', 'Dlouhý a rovný nos. Rozcuchané vlasy. Šedé oči, rezavé vlasy.');
 described('oci modre vlasy blond nos maly', 'Malý nos. Modré oči, blond vlasy.');
-described('hubený jako lunt, oči černé jako uhel, dlouhý nos jako skoba, uši jako slon', 'Vychrtlá postava. Orlí a dlouhý nos, velké uši. Černé oči.');
+described('hubený jako lunt, oči černé jako uhel, dlouhý nos jako skoba, uši jako slon', 'Vychrtlá postava. Dlouhý orlí nos, velké uši. Černé oči.');
 described('Není moc vysoký, nemá vousy ani vlasy.', 'Nižší postava. Holá hlava.');
 described('dlouhá bílá brada', 'Dlouhé vousy. Bílé vlasy.');
 described('vlasy sahající do pasu, zapletené do copu, barva kaštanová', 'Cop, vlasy po pas. Kaštanové vlasy.');
