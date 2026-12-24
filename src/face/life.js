@@ -1,15 +1,29 @@
-import { MathUtils, Vector2, Vector4 } from 'three';
+import { Box3, MathUtils, Vector2, Vector3, Vector4 } from 'three';
 
 export class FaceMotion {
   constructor() {
     this.gaze = { value: new Vector2() };
     this.motion = { value: new Vector4(0, 0, 0, 0) };
+    this.lidCenters = { value: [new Vector3(), new Vector3()] };
+    this.lidScale = { value: new Vector2() };
     this.fixation = new Vector2();
     this.driftIn = 0;
     this.target = new Vector2();
     this.blinkIn = 2;
     this.lookIn = 0;
     this.attention = 0;
+  }
+
+  // Mrkání musí sledovat skutečnou polohu obou očí i u asymetrické tváře.
+  fitLids(shape) {
+    const { params, metrics, byName, meshes, skin } = shape;
+    for (const data of meshes) {
+      if (data === skin) continue;
+      const center = this.lidCenters.value[data.position0[0] > 0 ? 1 : 0];
+      new Box3().setFromBufferAttribute(data.position).getCenter(center);
+    }
+    const scale = metrics.size * byName.get('head').plan.uniform;
+    this.lidScale.value.set(scale * (1 + params.eyeSize * 0.2), scale * params.eyeTilt * 0.2);
   }
 
   update(dt, brain, manual, expression) {
@@ -66,8 +80,13 @@ export const animateSkin = `
   float rest = 0.13 * smoothstep(-0.002, 0.004, localEye.y) * arc * lidWeight * smoothstep(0.0,0.006,localEye.z);
   float newY = mix(localEye.y, shutY, rest + (1.0 - rest) * closeBy);
   lidTravel = newY - localEye.y;
-  transformed.y += newY - localEye.y;
-  transformed.z += max(rest, closeBy) * (sqrt(max(0.0, dot(localEye.yz,localEye.yz) - newY*newY)) - localEye.z + 0.0011);
+  vec3 center = lidCenters[vHead.x > 0.0 ? 1 : 0];
+  float travel = rest * (shutY - localEye.y) * lidScale.x;
+  float seamY = center.y + shutY * lidScale.x + localEye.x * lidScale.y;
+  transformed.y += mix(travel, seamY - transformed.y, closeBy);
+  float depth = sqrt(max(0.0, dot(localEye.yz,localEye.yz) - newY*newY));
+  transformed.z += mix(rest * (depth - localEye.z + 0.0011) * lidScale.x,
+                       center.z + (depth + 0.0011) * lidScale.x - transformed.z, closeBy);
   vec2 mouth = vec2(abs(vHead.x), vHead.y - eyeAt.y - lipShape.x);
   float front = smoothstep(0.005, 0.05, vHead.z);
   float corner = exp(-dot((mouth - vec2(lipShape.y, 0.0)) / vec2(0.017, 0.014),

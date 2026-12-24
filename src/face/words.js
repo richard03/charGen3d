@@ -45,11 +45,11 @@ export const FACE_TOPICS = {
     ['velk|obrovsk|velik|velikansk|ohromn|detsk', 'vetsi', { eyeSize: 0.8 }], // velké, ne vytřeštěné
     ['mal|drobn|malick|malink', 'mensi', { eyeSize: -0.8 }],
     ['prasec|koralkov|mysi', '', { eyeSize: -0.8 }, { whole: true }],
-    ['kulat|okrouhl', '', { eyeOpen: 0.9, eyeSize: 0.2 }],
-    ['sovi', '', { eyeOpen: 0.9, eyeSize: 0.2 }, { whole: true }],
+    ['kulat|okrouhl', '', { eyeShape: 0.8, eyeOpen: 0.7, eyeSize: 0.2 }],
+    ['sovi', '', { eyeShape: 0.8, eyeOpen: 0.7, eyeSize: 0.2 }, { whole: true }],
     ['vykulen|otevren|vytrestenen|vytresten|vyvalen|vydesen|vyjeven|udiven|prekvapen|rozsiren|poulen', '', { eyeOpen: 1, eyeDepth: 0.4 }],
     ['privren|prizmouren|prihmouren|uzk|ospal|unaven|zuzen|poloprivren|zavren|zasnen|lin|mdl|sterbinov|skviritkov', 'uzsi|linejsi', { eyeOpen: -0.8 }],
-    ['mandlov|mandlovit|mandl|orientaln', '', { eyeTilt: 0.5, eyeOpen: -0.4, eyeSize: 0.2 }, { whole: true }],
+    ['mandlov|mandlovit|mandl|orientaln', '', { eyeShape: -0.8, eyeTilt: 0.5, eyeOpen: -0.3, eyeSize: 0.2 }, { whole: true }],
     ['sikm|zesikmen|asijsk', '', { eyeTilt: 0.9, eyeOpen: -0.6 }], // šikmé oči jsou i nízké
     ['kocic|lisc', '', { eyeTilt: 0.9, eyeOpen: -0.45 }, { whole: true }],
     ['smutn|svesen|povisl|povadl|melancholick|uplakan', '', { eyeTilt: -0.9 }],

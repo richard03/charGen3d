@@ -30,6 +30,21 @@ assert.equal(shapeValue('cheeks', -1), -1);
 assert.ok(shapeValue('mouthWidth', 1) < 0.55);
 
 const model = new FaceShape({ x: 0.031, z: 0.1 }, -0.034);
+// Tvar očí mění oblouk, ale ne výšku uprostřed ani vzdálenost víčka od středu oka.
+function lidHeight(eyeShape, dx, y) {
+  model.set({ ...Object.fromEntries(FACE_PARAMS.map(([key]) => [key, 0])), eyeShape });
+  const move = [];
+  model.skin(0.031 + dx, y, 0.109, move);
+  assert.ok(Math.abs(Math.hypot(y + move[1], 0.009 + move[2]) - Math.hypot(y, 0.009)) < 1e-9);
+  return Math.abs(y + move[1]);
+}
+for (const y of [-0.004, 0.004]) {
+  assert.equal(lidHeight(-1, 0, y), lidHeight(1, 0, y));
+  assert.ok(lidHeight(-1, 0.008, y) < lidHeight(1, 0.008, y));
+}
+assert.ok(readDescription('Mandlové oči.', 'female').character.shape.eyeShape < 0);
+assert.ok(readDescription('Kulaté oči.', 'male').character.shape.eyeShape > 0);
+
 const offset = (params, x, y) => {
   model.set({ ...Object.fromEntries(FACE_PARAMS.map(([key]) => [key, 0])), ...params });
   const result = [];

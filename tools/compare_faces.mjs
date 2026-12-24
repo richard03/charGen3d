@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+// --eyes [--toon]: detail víček zepředu, ze strany a při mrknutí.
+const eyes = process.argv.includes('--eyes');
 const outer = process.argv.includes('--outer');
 const cartoon = outer || process.argv.includes('--toon');
 const clothes = process.argv.includes('--clothes');
@@ -33,6 +35,7 @@ window.checkSliders = async () => {
     input.value = value;
     input.dispatchEvent(new Event('input'));
     await next();
+    while (dressTimer) await next(); // účes a pleť se obnoví až po skončení tažení
     return input;
   };
   await move('age', 85);
@@ -195,11 +198,12 @@ window.compareFaces = async (who, mode) => {
   sex = who;
   tris = toon.enabled ? DEFAULT_TRIS : MAX_TRIS;
   const motion = mode === 'turn';
+  const lids = mode === 'eyes';
   const pixelRatio = renderer.getPixelRatio();
   if (motion) renderer.setPixelRatio(who === 'male' ? 2 : 1);
-  const labels = motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
+  const labels = lids ? ['35 let', 'mandlové oči', 'kulaté oči', 'přivřené oči'] : motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
     : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let'];
-  const w = 290, h = 352;
+  const w = lids ? 360 : 290, h = lids ? 180 : 352;
   const sheet = document.createElement('canvas');
   sheet.width = (motion ? 4 : labels.length) * w;
   sheet.height = h * 3 + 32;
@@ -220,14 +224,21 @@ window.compareFaces = async (who, mode) => {
     body.life.motion.value.set(0,0,0,0);
     body.root.rotation.set(0,0,0);
     const target = facePoint();
-    target.z += 0.012;
-    target.y += 0.021;
+    if (lids) {
+      const globe = body.meshes.find(({mesh, full}) => !body.skins.includes(mesh) && full.attributes.restPosition.getX(0) > 0).mesh;
+      globe.computeBoundingBox();
+      globe.boundingBox.getCenter(target).applyMatrix4(globe.matrixWorld);
+    } else {
+      target.z += 0.012;
+      target.y += 0.021;
+    }
     ctx.fillText(label,(i+0.5)*w,22);
     const material = body.skins[0].material;
     if (mode === 'character' || mode === 'clay') for (const mesh of body.skins) mesh.material = surfaces.clay;
-    const angles = motion ? Array.from({length: 12}, (_, f) => 0.72 + f * 0.009) : [0,0.78,Math.PI/2];
+    const angles = lids ? [0, 0.7, 0] : motion ? Array.from({length: 12}, (_, f) => 0.72 + f * 0.009) : [0,0.78,Math.PI/2];
     for (const [row,angle] of angles.entries()) {
-      const distance = motion ? 0.68 - row * 0.002 : 0.68;
+      if (lids) body.life.motion.value.x = row === 2 ? 1 : 0;
+      const distance = lids ? 0.079 : motion ? 0.68 - row * 0.002 : 0.68;
       camera.position.set(Math.sin(angle)*distance,0,Math.cos(angle)*distance).add(target);
       camera.lookAt(target);
       toon.render(scene,camera);
@@ -296,7 +307,7 @@ try {
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
   if (!noses) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
   if (outer) await evaluate('checkHeadwear()');
-  const modes = outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
+  const modes = eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
   for (const sex of ['female', 'male']) for (const mode of modes) {
     const png = await evaluate(`${noses ? 'compareNoses' : ['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');

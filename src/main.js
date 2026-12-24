@@ -275,6 +275,7 @@ let body = null; // zobrazený model; po přepnutí pohlaví chvíli ještě ten
 const shapes = { male: {}, female: {} };
 function applyBodyShape(model, shape) {
   model.shape.apply({ ...shape, ...appearance(shape, model.sex) });
+  model.life.fitLids(model.shape);
   model.flesh.setShape(model.shape.params);
   for (const update of model.correctives) update(model.shape.params);
 }
@@ -405,7 +406,8 @@ function showCount() {
 async function refresh() {
   const target = tris;
   const who = sex;
-  const lod = LOD_TRIS.findIndex((n) => n >= target);
+  // Jemnější zdroj má další prstence víček i při běžném rozpočtu.
+  const lod = target >= PRESETS[0] ? 1 : 0;
   const id = ++request;
   statusEl.textContent = 'Načítám model…';
   try {

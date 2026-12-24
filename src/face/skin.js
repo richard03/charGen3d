@@ -138,7 +138,7 @@ export const skinTone = `
 export const lidShade = `
   if (eye.z > 0.0 && lid < 24.0) {
     float outer = smoothstep(-11.0, 12.0, eye.x);
-    float upper = smoothstep(-1.5, 2.0, eye.y);
+    float upper = smoothstep(-2.2, 1.6, eye.y - 0.11 * eye.x);
     float arc = max(0.0,1.0-eye.x*eye.x/220.0);
     float crease = abs(eye.y - (2.7 + 4.7*arc + 0.9*outer));
     float edge = 1.0-smoothstep(12.0,17.0,abs(eye.x));
@@ -148,12 +148,20 @@ export const lidShade = `
     float wet = edge * (1.0-upper) * exp(-abs(lid-13.35)*2.8) * (1.0-motion.x);
     sheen += 0.32 * wet;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.64,0.27,0.23), wet * 0.32);
-    float width = mix(0.25, mix(0.45, 1.18, outer), upper) * (0.45 + 0.55 * eyeAt.w);
-    float lash = 1.0 - smoothstep(12.4,13.2+width,lid);
+    // Úzký tmavý lem u kořínků řas, silnější na horním víčku a u spánku.
+    // Profil štěrbiny v klidovém modelu (mm). Samotná vzdálenost od koule
+    // by obarvila i plochu nad řasami tam, kde víčko přiléhá k oku.
+    float restY = eye.y - lidTravel * 1000.0;
+    float x = eye.x - 1.4;
+    float rim = mix(eyeRim.y + 0.021*x*x - restY, restY - eyeRim.x + 0.039*x*x, upper);
+    float width = mix(0.88, mix(0.92, 1.66, outer), upper) * (0.7 + 0.3 * eyeAt.w);
+    float soft = 0.35 + min(pixel, 1.0) * 0.4;
+    float lash = (1.0 - smoothstep(width-soft, width+soft, max(lid-12.0, rim))) * smoothstep(-14.0,-7.0,eye.x);
     float seam = abs(eye.y + 1.8*arc - 0.55*outer);
     float shut = (1.0 - smoothstep(0.12,0.51+0.55*pixel,seam)) * edge * (0.62+0.28*outer);
-    float line = mix(lash * mix(0.26,0.93,upper), shut, smoothstep(0.72,1.0,motion.x));
-    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.019,0.009,0.007),line * min(1.0,0.48+0.46*eyeAt.w));
+    float line = mix(lash * mix(0.84,0.99,upper), shut, smoothstep(0.72,1.0,motion.x));
+    sheen -= 0.26 * line;
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.019,0.009,0.007),line * min(1.0,0.9+0.1*eyeAt.w));
   }
 `;
 

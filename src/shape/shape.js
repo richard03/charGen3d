@@ -140,6 +140,8 @@ export class BodyShape {
     this.face = this.skin ? measureFace(this.skin, this.meshes.filter((m) => m !== this.skin)) : null; // testy jsou bez sítě
     if (this.skin) {
       this.face.sculpt(this.skin.position0);
+      this.skin.weld = weldMap(this.skin.position0);
+      smoothLids(this.skin, this.face.eye);
       this.skin.position.array.set(this.skin.position0);
       this.updateNormals(this.skin);
       this.skin.normal0.set(this.skin.normal.array);
@@ -197,13 +199,22 @@ export class BodyShape {
         const importance = detailWeight(Math.abs(position[i]), position[i + 1] - y, position[i + 2] - z,
           x, headWeight[v], trunk, normal0[i + 2], joint);
         // Pouze pro metriku meshoptimizeru, skutečné normály při vykreslení se nemění.
-        const factor = 1 + strength * (importance - 1);
+        // Při mrknutí tvoří obrys i vnitřní hrana víčka.
+        const radius = Math.hypot(Math.abs(position[i]) - x, position[i + 1] - y, position[i + 2] - z);
+        const lid = (1 - smoothstep(radius, 0.014, 0.021)) * smoothstep(position[i + 2] - z, -0.003, 0.005);
+        const factor = 1 + strength * (importance - 1 + 6 * lid);
         for (let axis = 0; axis < 3; axis++) normal[i + axis] *= factor;
         const grow = FACE_DETAIL * headWeight[i / 3] * smoothstep(position[i + 2] - z, -0.075, 0);
         if (!grow) continue;
         position[i] *= 1 + grow;
         position[i + 1] += (position[i + 1] - y + 0.03) * grow;
         position[i + 2] += (position[i + 2] - z + 0.08) * grow;
+      }
+    } else {
+      // Zadní polokoule zůstává schovaná i při pohledu ze strany.
+      for (let i = 0; i < normal.length; i += 3) {
+        const weight = 0.08 + smoothstep(normal[i + 2], -0.25, 0.4);
+        for (let k = 0; k < 3; k++) normal[i + k] *= weight;
       }
     }
     return { position, normal };
@@ -459,6 +470,41 @@ export class BodyShape {
       const o = weld[i] * 3;
       const l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]) || 1;
       normal.setXYZ(i, sum[o] / l, sum[o + 1] / l, sum[o + 2] / l);
+    }
+  }
+}
+
+// Jemné vyhlazení v klidu před výpočtem normál a redukcí sítě.
+// Sousedé přes UV šev patří ke stejnému bodu, jinak by se kůže roztrhla.
+function smoothLids({ position0: p, index, weld }, eye) {
+  const ring = new Map();
+  for (let i = 0; i < p.length; i += 3) {
+    const dz = p[i + 2] - eye.z;
+    if (dz <= 0) continue;
+    const r = Math.hypot(Math.abs(p[i]) - eye.x, p[i + 1] - eye.y, dz);
+    if (r >= 0.023) continue;
+    const v = weld[i / 3];
+    if (!ring.has(v)) ring.set(v, { neighbors: new Set(), copies: [], weight: 0.45 * (1 - smoothstep(r, 0.015, 0.023)) });
+    ring.get(v).copies.push(i);
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = weld[index.array[i + j]], b = weld[index.array[i + (j + 1) % 3]];
+      ring.get(a)?.neighbors.add(b * 3);
+      ring.get(b)?.neighbors.add(a * 3);
+    }
+  }
+  const prev = new Float32Array(p.length);
+  for (let pass = 0; pass < 3; pass++) {
+    prev.set(p);
+    for (const [v, { neighbors, copies, weight }] of ring) {
+      if (!neighbors.size) continue;
+      for (let k = 0; k < 3; k++) {
+        let sum = 0;
+        for (const j of neighbors) sum += prev[j + k];
+        const value = THREE.MathUtils.lerp(prev[v * 3 + k], sum / neighbors.size, weight);
+        for (const i of copies) p[i + k] = value;
+      }
     }
   }
 }

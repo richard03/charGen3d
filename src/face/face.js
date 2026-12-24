@@ -27,6 +27,7 @@ export const FACE = [
   { title: 'Oči', words: ['velké oči', 'malé oči', 'mandlové oči', 'šikmé oči', 'smutné oči', 'kulaté oči', 'přivřené oči', 'zapadlé oči', 'vypouklé oči', 'oči blízko u sebe', 'oči daleko od sebe'],
     more: ['vykulené oči', 'veselé oči'], params: [
     ['eyeSize', 'Velikost očí', 'Malé – velké'],
+    ['eyeShape', 'Tvar očí', 'Mandlové – kulaté'],
     ['eyeOpen', 'Otevření', 'Přivřené – vykulené'],
     ['eyeTilt', 'Sklon', 'Svěšené – zešikmené'],
     ['eyeSpacing', 'Rozestup', 'U sebe – od sebe'],
@@ -193,11 +194,16 @@ export class FaceShape {
     out[2] += (p.eyeDepth * 0.005 - this.sink) * near;
     let y = u;
     let front = dz;
-    if (p.eyeOpen) {
+    if (p.eyeOpen || p.eyeShape) {
       // Víčko klouže po kouli: co ubere na výšce, přidá dopředu.
-      const k = lerp(1, p.eyeOpen > 0 ? 1 + 0.22 * p.eyeOpen : 1 + 0.5 * p.eyeOpen, fade(d, 0.0145, p.eyeOpen > 0 ? 0.034 : 0.025));
-      y = u * k;
-      if (dz > 0) front = lerp(dz, Math.sqrt(Math.max(0, dz * dz + u * u - y * y)), fade(d, 0.0145, 0.021));
+      const opening = p.eyeOpen * (p.eyeOpen > 0 ? 0.22 : 0.5) * fade(d, 0.0145, p.eyeOpen > 0 ? 0.034 : 0.025);
+      // Natočení kolem osy X zachová poloměr i u koutků, kde je víčko téměř kolmé.
+      const flank = step(Math.abs(dx), 0.001, 0.011) * fade(Math.abs(dx), 0.011, 0.016);
+      const curve = 0.26 * (p.eyeShape ?? 0) * flank * fade(d, 0.0145, 0.023);
+      const angle = (opening + curve) * u * Math.max(0, dz) / Math.max(0.00006, u*u + dz*dz);
+      const sin = Math.sin(angle), cos = Math.cos(angle);
+      y = u * cos + dz * sin;
+      front = dz * cos - u * sin;
     }
     const size = p.eyeSize * 0.2 * fade(d, 0.016, 0.04);
     const tilt = p.eyeTilt * 0.2 * near;

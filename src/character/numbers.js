@@ -35,7 +35,7 @@ const HIDDEN_ROWS = {
 // Názvy parametrů tvaru, které by samy o sobě nebyly jednoznačné.
 const LABELS = {
   belly: 'velikost břicha', chest: 'velikost hrudníku', shoulders: 'šířka ramen', hips: 'šířka boků', muscle: 'svalnatost',
-  eyeOpen: 'otevření očí', eyeTilt: 'sklon očí', eyeSpacing: 'rozestup očí', eyeDepth: 'hloubka očí', noseTip: 'sklon špičky nosu', noseBulb: 'bambulatost nosu',
+  eyeShape: 'tvar očí', eyeOpen: 'otevření očí', eyeTilt: 'sklon očí', eyeSpacing: 'rozestup očí', eyeDepth: 'hloubka očí', noseTip: 'sklon špičky nosu', noseBulb: 'bambulatost nosu',
   mouthCorners: 'zvednutí koutků', cheeks: 'plnost tváří', cheekbones: 'výraznost lícních kostí', brow: 'výraznost nadočnicových oblouků', earOut: 'odstávání uší', earPoint: 'špičatost uší',
 };
 const shapeNumber = ([key, label, , min], order) => ({ label: LABELS[key] ?? label.toLowerCase(), order, signed: true, get: (c) => c.shape[key] ?? 0, op: (v) => ({ rank: 3, set: { [key]: limit(v, min) } }) });
