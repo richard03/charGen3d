@@ -113,3 +113,107 @@ textarea:focus-visible { outline: 0; border-color: var(--on); }
 #detailTabRig { grid-column: 1 / -1; }
 #tabClothes { grid-column: span 2; }
 .garment select { width: 48%; }
+
+.sections {
+  position: fixed;
+  z-index: 1;
+  top: 12px;
+  left: 16px;
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #22262a;
+}
+.sections button, .stage-primary, .stage-secondary {
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sections button[aria-pressed=true], .stage-primary { background: var(--on); color: #221a14; }
+.sections button:hover, .stage-primary:hover, .stage-secondary:hover { border-color: var(--on); }
+button:disabled { opacity: .55; cursor: default; }
+#generator .panel { top: 64px; }
+
+#stageView {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  height: 100dvh;
+  padding-top: 60px;
+  background: #22262a;
+}
+.stage-scene { position: relative; min-height: 0; overflow: hidden; background: #32383e; }
+#stageCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#stageCanvas:active { cursor: grabbing; }
+#stageLabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.stage-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  max-width: 180px;
+  padding: 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #22262aeb;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 13px;
+}
+.stage-label.selected { background: var(--on); color: #221a14; border-color: var(--on); }
+.stage-panel { padding: 18px; border-left: 1px solid var(--line); overflow: auto; }
+.stage-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.stage-heading h1, #characterDialog h2 { margin: 0; font-size: 18px; font-weight: 600; }
+#stageStatus:empty, #importStatus:empty, #stageReply:empty { display: none; }
+#stageStatus { margin-bottom: 8px; }
+#stageCharacters { display: grid; gap: 4px; max-height: 32dvh; overflow: auto; margin: 0; padding: 0; list-style: none; }
+#stageCharacters button {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #181b1e;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font: inherit;
+  cursor: pointer;
+}
+#stageCharacters button:hover, #stageCharacters button[aria-pressed=true] { border-color: var(--on); }
+#stageCharacters button[aria-pressed=true] { color: var(--on); }
+#stageCommand { display: grid; gap: 8px; margin-top: 20px; }
+#stageRecipient { overflow-wrap: anywhere; }
+#stageCommand .line button { padding: 0 10px; }
+#stageCommand .chips { justify-content: flex-start; }
+#characterDialog {
+  width: min(420px, calc(100vw - 24px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #22262a;
+  color: var(--ink);
+}
+#characterDialog::backdrop { background: #101316b8; }
+#characterImport { display: grid; gap: 14px; }
+#characterImport input { min-width: 0; width: 100%; color: var(--ink); font: inherit; }
+#characterImport input[type=text] {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #181b1e;
+}
+.stage-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.stage-secondary { border-color: var(--line); }
+
+@media (max-width: 640px) {
+  #generator .panel { top: auto; }
+  #generator #command { top: 60px; }
+  #generator #status { top: 23px; left: auto; right: 12px; font-size: 11px; max-width: calc(100vw - 195px); text-align: right; }
+  #stageView { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 1fr) minmax(0, auto); }
+  .stage-panel { max-height: 49dvh; padding: 12px; border-left: 0; border-top: 1px solid var(--line); }
+  #stageCharacters { max-height: 15dvh; }
+  #stageCommand { margin-top: 12px; }
+}

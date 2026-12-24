@@ -137,11 +137,11 @@ function makeWire(mesh, edges) {
   return new SkinnedLines(geo, wireMaterial, mesh);
 }
 
-async function loadBody(sex, lod) {
+async function loadBody(sex, lod, { wire = true, onCount = showCount } = {}) {
   const file = `${BASE}models/body_${sex}_lod${lod}`;
   const [{ scene: root }, edges] = await Promise.all([
     gltf.loadAsync(`${file}.glb`),
-    loadEdges(`${file}.edges.bin`),
+    wire ? loadEdges(`${file}.edges.bin`) : null,
   ]);
   const body = { sex, root, meshes: [], skins: [], wire: null, quadWire: null, reduced: null, rig: null };
   root.traverse((o) => {
@@ -155,8 +155,10 @@ async function loadBody(sex, lod) {
       o.customDepthMaterial = skinDepth;
     }
   });
-  body.quadWire = body.wire = makeWire(body.skins[0], edges);
-  body.skins[0].add(body.wire);
+  if (edges) {
+    body.quadWire = body.wire = makeWire(body.skins[0], edges);
+    body.skins[0].add(body.wire);
+  }
   body.rig = new Rig(root, body.skins[0]);
   body.correctives = body.skins.map(prepareCorrectives);
   for (const skin of body.skins) {
@@ -167,7 +169,7 @@ async function loadBody(sex, lod) {
   body.eyes = new Eyes(body.shape, body.life);
   body.hair = new Hair(body, surfaces.clay);
   body.flesh = new Flesh(body);
-  body.wardrobe = new Wardrobe(body, simplifyParts, showCount);
+  body.wardrobe = new Wardrobe(body, simplifyParts, onCount);
   const paint = body.hair.skinMaterial.onBeforeCompile;
   body.hair.skinMaterial.onBeforeCompile = (shader, renderer) => {
     paint(shader, renderer);
@@ -271,13 +273,17 @@ let body = null; // zobrazený model; po přepnutí pohlaví chvíli ještě ten
 
 // Tvar patří postavě, ne modelu, takže platí pro všechny úrovně detailu.
 const shapes = { male: {}, female: {} };
+function applyBodyShape(model, shape) {
+  model.shape.apply({ ...shape, ...appearance(shape, model.sex) });
+  model.flesh.setShape(model.shape.params);
+  for (const update of model.correctives) update(model.shape.params);
+}
+
 function reshape() {
   if (!body || body.shapeUsed === shapes[body.sex]) return;
   const position = body.shape.skin.position.array;
   const before = position.slice();
-  body.shape.apply({ ...shapes[body.sex], ...appearance(shapes[body.sex], body.sex) });
-  body.flesh.setShape(body.shape.params);
-  for (const update of body.correctives) update(body.shape.params);
+  applyBodyShape(body, shapes[body.sex]);
   // Vlasy vyrůstají z pokožky a oděvy ji obalují. Znovu se postaví, jen když se kůže pohnula v jejich výšce:
   // nos nepřestaví kalhoty, boky nepřestaví krátké vlasy.
   let low = Infinity;
@@ -1136,6 +1142,50 @@ $('#exportGlb').onclick = async () => {
   finally { button.disabled = false; }
 };
 
+async function createStageCharacter({ sex, character: { shape, groom, colors, outfit } }) {
+  // Každé načtení má vlastní kostru i geometrii, i když jde o stejný soubor.
+  const model = await loadBody(sex, 0, { wire: false, onCount: () => {} });
+  applyBodyShape(model, shape);
+  model.shapeUsed = shape;
+  const covered = outfit.some(({ item }) => GARMENTS[item].head);
+  model.hair.build(groom, model.shape.params, covered);
+  model.hair.detail.value.set(shape.freckles ?? 0, model.shape.params.creases, oldness(model.shape.params.age), model.shape.params.character);
+  model.hair.flush.value = shape.flush ?? 0;
+  model.eyes.color.value.set(colors.eyes);
+  model.hair.setColors(colors.skin, colors.lips ?? naturalLips(colors.skin), colors);
+  for (const mesh of model.skins) mesh.material = model.hair.skinMaterial;
+  model.wardrobe.update(outfit);
+  return model;
+}
+
+const generator = $('#generator');
+const stageView = $('#stageView');
+let openStage;
+for (const button of document.querySelectorAll('[data-section]')) {
+  button.addEventListener('click', async () => {
+    const onStage = button.dataset.section === 'stage';
+    generator.hidden = onStage;
+    stageView.hidden = !onStage;
+    for (const tab of document.querySelectorAll('[data-section]')) {
+      tab.setAttribute('aria-pressed', tab === button);
+    }
+    if (!onStage) return;
+    const status = $('#stageStatus');
+    if (!openStage) {
+      status.textContent = 'Načítám plochu…';
+      openStage = import('./stage.js').then(({ createStage }) => createStage(stageView, createStageCharacter));
+      try {
+        await openStage;
+        status.textContent = '';
+      } catch (error) {
+        console.error(error);
+        openStage = null;
+        status.textContent = '3D plochu se nepodařilo otevřít.';
+      }
+    }
+  });
+}
+
 const reply = $('#reply');
 function sendCommand(text) {
   const { orders, unknown } = parseCommand(text);
@@ -1175,6 +1225,7 @@ const timer = new THREE.Timer();
 timer.connect(document); // po návratu na kartu prohlížeče čas neposkočí
 renderer.setAnimationLoop((now) => {
   timer.update(now);
+  if (generator.hidden) return;
   if (!manual && body && brain?.rig) {
     brain.update(timer.getDelta());
     moveFollow(brain.body.x, brain.body.z);
