@@ -25,7 +25,7 @@ export const FACE = [
     ['brow', 'Nadočnicové oblouky', 'Jemné – výrazné'],
   ] },
   { title: 'Oči', words: ['velké oči', 'malé oči', 'mandlové oči', 'šikmé oči', 'smutné oči', 'kulaté oči', 'přivřené oči', 'zapadlé oči', 'vypouklé oči', 'oči blízko u sebe', 'oči daleko od sebe'],
-    more: ['vykulené oči'], params: [
+    more: ['vykulené oči', 'veselé oči'], params: [
     ['eyeSize', 'Velikost očí', 'Malé – velké'],
     ['eyeOpen', 'Otevření', 'Přivřené – vykulené'],
     ['eyeTilt', 'Sklon', 'Svěšené – zešikmené'],
@@ -87,34 +87,44 @@ function aged(p) {
     const base = p[key] ?? 0;
     return base + by * (1 - Math.abs(base));
   };
+  // Mužné a ženské rysy nejsou zrcadlové: ženský obličej nemá vypoulené oči, ustupující bradu ani vyboulené čelo,
+  // jen jemnější kosti, níž posazenou špičku nosu a rty, které nevystupují před bradu.
+  const m = Math.max(0, c);
+  const f = Math.max(0, -c);
   return {
     ...p,
-    foreheadSlope: add('foreheadSlope', -0.29 * c),
-    brow: add('brow', 0.56 * c + 0.14 * old),
-    eyeDepth: add('eyeDepth', -0.31 * c),
-    eyeOpen: add('eyeOpen', -0.13 * c - 0.28 * old),
+    foreheadSlope: add('foreheadSlope', -0.29 * m - 0.3 * f),
+    brow: add('brow', 0.56 * m - 0.2 * f + 0.14 * old),
+    eyeDepth: add('eyeDepth', -0.31 * m - 0.5 * f),
+    eyeOpen: add('eyeOpen', -0.13 * m - 0.28 * old),
     cheeks: add('cheeks', -0.19 * c - 0.24 * old + 0.19 * young),
     lips: add('lips', -0.22 * c - 0.57 * old + 0.12 * young),
     noseLength: add('noseLength', 0.16 * c + 0.28 * old),
     noseWidth: add('noseWidth', 0.19 * c),
     noseSize: add('noseSize', 0.14 * c),
-    noseTip: add('noseTip', -0.32 * old - 0.09 * c),
+    noseTip: add('noseTip', -0.32 * old - 0.09 * m - 0.9 * f),
     noseBulb: add('noseBulb', 0.16 * old + 0.1 * c),
     earSize: add('earSize', 0.37 * old),
     mouthCorners: add('mouthCorners', -0.4 * old),
     jawWidth: add('jawWidth', 0.39 * c),
     chinWidth: add('chinWidth', 0.39 * c),
-    chinForward: add('chinForward', 0.21 * c),
+    chinForward: add('chinForward', 0.21 * m + 0.75 * f),
+    mouthDepth: add('mouthDepth', -0.6 * f),
   };
 }
 const fade = (v, from, to) => 1 - step(v, from, to);
+const FLAT = 1.8; // jak rychle s ženskostí čelo zplošťuje (výchozí žena skoro naplno)
+const BROW_GAP = 0.0075;
+const SPACING = 0.003; // posun oka do strany při krajním rozestupu; víc už je mimo lidskou anatomii
 
 // Posuny povrchu hlavy v klidové póze. Souřadnice jsou vztažené k očím: ax od osy obličeje do strany, u nad očima, z dopředu.
 // Obě poloviny obličeje jsou souměrné, stačí tedy počítat jednu. Velikosti posunů jsou v metrech.
 export class FaceShape {
-  constructor(eye, noseTip) {
+  constructor(eye, noseTip, corner = 0.0265, sink = 0) {
     this.eye = eye; // střed pravého oka { x, y, z }
+    this.sink = sink; // o kolik zasadit oči hlouběji, aby model neměl vypoulené oči (viz measureFace)
     this.shift = noseTip + 0.034; // rozdíl proti hlavě, na které jsou změřené ostatní body
+    this.corner = corner; // koutek úst od osy obličeje; ženský model má ústa užší
   }
 
   // Jemný reliéf základní sítě se vytvoří pouze jednou, ještě před úpravami proporcí.
@@ -134,7 +144,7 @@ export class FaceShape {
         position[i + 1] += inlet * 0.001;
         position[i + 2] += rim * 0.00065 - inlet * 0.0016;
         // Koutky přecházejí do tváří drobnou prohlubní.
-        const corner = bell(x, 0.027, 0.0045) * bell(height, -0.073, 0.0038);
+        const corner = bell(x, this.corner + 0.0005, 0.0045) * bell(height, -0.073, 0.0038);
         position[i + 2] -= corner * 0.0011;
       }
       if (x > 0.071 && z > 0 && z < 0.07) {
@@ -156,9 +166,15 @@ export class FaceShape {
     this.width = clamp(mouthWidth + (0.055 * jawWidth + 0.095 * eyeSpacing) * (1 - Math.abs(mouthWidth)), -1, 1);
     this.boneWidth = 0.019 + 0.003 * cheeks;
     this.boneLift = cheekbones * 0.0065 * (1 - 0.22 * Math.max(0, cheeks));
-    this.active = FACE_KEYS.some((k) => params[k]) || this.old > 0;
+    this.active = FACE_KEYS.some((k) => params[k]) || this.old > 0 || this.sink > 0;
     this.atEye = [0, 0, 0];
     if (this.active) this.features(this.eye.x, 0, this.eye.z, this.atEye);
+  }
+
+  // Okolí úst: co rozšiřuje dolní část obličeje (čelist, tváře, tuk), koutky nechá na místě.
+  // Široká ústa dělá jen šířka úst, ne tlustá nebo hranatá tvář.
+  mouthGuard(ax, u) {
+    return bell(u, -0.071 + this.shift, 0.016) * fade(ax, 0.03, 0.058);
   }
 
   // Zapíše posun vrcholu kůže do out = [do strany, nahoru, dopředu].
@@ -173,8 +189,8 @@ export class FaceShape {
     const near = fade(d, 0.016, 0.03);
     for (let k = 0; k < 3; k++) out[k] = lerp(out[k], atEye[k], near);
     const side = step(ax, 0.004, 0.014);
-    out[0] += p.eyeSpacing * 0.0045 * fade(d, 0.016, 0.042) * side;
-    out[2] += p.eyeDepth * 0.005 * near;
+    out[0] += p.eyeSpacing * SPACING * fade(d, 0.016, 0.042) * side;
+    out[2] += (p.eyeDepth * 0.005 - this.sink) * near;
     let y = u;
     let front = dz;
     if (p.eyeOpen) {
@@ -194,9 +210,9 @@ export class FaceShape {
   eyeball(ax, u, z, out) {
     const { p, eye, atEye } = this;
     const size = p.eyeSize * 0.2;
-    out[0] = atEye[0] + p.eyeSpacing * 0.0045 + (ax - eye.x) * size;
+    out[0] = atEye[0] + p.eyeSpacing * SPACING + (ax - eye.x) * size;
     out[1] = atEye[1] + u * size;
-    out[2] = atEye[2] + p.eyeDepth * 0.005 + (z - eye.z) * size;
+    out[2] = atEye[2] + p.eyeDepth * 0.005 - this.sink + (z - eye.z) * size;
   }
 
   features(ax, u, z, out) {
@@ -234,7 +250,7 @@ export class FaceShape {
       const upper = cheek * bell(below, 0.037, 0.019);
       const lower = cheek * bell(below, 0.076, 0.022);
       dz += 0.0032 * lower * sag - 0.0045 * upper * loss;
-      dx += 0.002 * lower * sag - 0.0022 * upper * loss;
+      dx += 0.002 * lower * sag * (1 - this.mouthGuard(ax, u)) - 0.0022 * upper * loss;
       dy -= 0.005 * sag * cheek * bell(below, 0.056, 0.035);
       dy -= 0.0025 * age * bell(below, 0.07, 0.02) * bell(ax, 0, 0.024);
       const fold = ax - (0.02 + (below - 0.036) * 0.36);
@@ -246,8 +262,12 @@ export class FaceShape {
     if (u > 0) {
       dy += p.foreheadHeight * 0.015 * step(u, 0.02, 0.08) * lerp(0.6, 1, front);
       dz += p.foreheadSlope * 0.013 * step(u, 0.022, 0.07) * front;
+      // Ženské čelo je ploché: místo aby se hned nad obočím stáčelo dozadu jako koule, stoupá k vlasům
+      // po mírně skloněné přímce a teprve pak se ohne do temene.
+      const flat = Math.min(1, Math.max(0, -(p.character ?? 0)) * FLAT) * bell(ax, 0, 0.06) * step(u, 0.04, 0.06) * step(z, 0.06, 0.095);
+      dz += flat * 0.6 * Math.max(0, 0.139 - 0.3 * (u - 0.045) - z);
       const ridge = p.brow * bell(u, 0.018, 0.01) * step(u, 0.004, 0.015) * bell(ax, 0.026, 0.028) * front;
-      dz += ridge * 0.007;
+      dz += ridge * (p.brow > 0 ? 0.011 : 0.007);
       dy -= ridge * 0.0015;
     }
 
@@ -269,16 +289,18 @@ export class FaceShape {
     // Ústa
     if (z > 0.09 && Math.abs(u - lip) < 0.04) {
       const mouth = bell(u, lip, 0.014);
-      dx += ax * this.width * (this.width > 0 ? 0.28 : 0.24) * bell(u, lip, 0.018) * fade(ax, 0.028, 0.062);
+      dx += ax * this.width * (this.width > 0 ? 0.28 : 0.17) * bell(u, lip, 0.018) * fade(ax, 0.028, 0.062);
       // Horní a spodní ret mají každý ještě vlastní plnost; na čáře mezi rty se plynule střídají.
       // Zapadlá ústa (bez zubů) jsou zatažená dovnitř a rty v nich ztenčí.
       const own = lerp(p.lowerLip ?? 0, p.upperLip ?? 0, step(u, lip - 0.002, lip + 0.002));
       const sunk = Math.max(0, -(p.mouthDepth ?? 0));
       const fullness = clamp(p.lips + own - 0.45 * sunk, -1, 1.4) * bell(u, lip, 0.0115) * fade(ax, 0.014, 0.031);
-      dy += (u - lip) * fullness * 0.6;
+      dy += (u - lip) * fullness * (fullness > 0 ? 0.4 : 0.6); // plné rty vystoupí víc dopředu než do výšky
       dz += fullness * 0.0058;
       dz += (p.mouthDepth ?? 0) * (p.mouthDepth > 0 ? 0.004 : 0.0055) * bell(u, lip, 0.017) * fade(ax, 0.02, 0.045);
-      dy += p.mouthCorners * 0.006 * mouth * step(ax, 0.008, 0.028) * fade(ax, 0.03, 0.05);
+      // Zdvih koutků končí kousek za koutkem, jinak by se vráska táhla do tváře a ústa vypadala širší.
+      const corner = this.corner;
+      dy += p.mouthCorners * 0.006 * mouth * step(ax, 0.3 * corner, corner) * fade(ax, corner + 0.002, corner + 0.02);
     }
 
     // Líce, čelist a brada
@@ -289,7 +311,7 @@ export class FaceShape {
       dz += bone * 0.6;
       if (p.cheeks < 0) {
         // Propadlé tváře: prohlubeň pod lícní kostí.
-        const hollow = p.cheeks * 0.008 * bell(ax, 0.052, 0.02) * bell(below, 0.06, 0.022) * step(z, 0.035, 0.075);
+        const hollow = p.cheeks * 0.0055 * bell(ax, 0.052, 0.02) * bell(below, 0.06, 0.022) * step(z, 0.035, 0.075);
         dx += hollow * 0.8;
         dz += hollow * 0.45;
       } else if (p.cheeks > 0) {
@@ -297,12 +319,13 @@ export class FaceShape {
         // Nejvíc pod vnějším koutkem oka, k nosu, ke spánku i ke krku plynule ubývá.
         const pad = bell(ax, 0.047, 0.03) * bell(below, 0.058, 0.032) * fade(ax, 0.075, 0.09) * step(z, 0.0, 0.06) * step(ax, 0.012, 0.032);
         const fill = p.cheeks * 0.0085 * pad;
+        const guard = 1 - this.mouthGuard(ax, u);
         const out = Math.hypot(ax, z - 0.01) || 1;
-        dx += fill * ax / out;
+        dx += fill * ax / out * guard;
         dz += fill * (z - 0.01) / out;
         dy += fill * 0.15; // tuk tváře lehce nadzvedne kůži pod okem
       }
-      dx += p.jawWidth * 0.0095 * step(ax, 0.01, 0.052) * bell(below, 0.08, 0.037) * step(z, 0.015, 0.05);
+      dx += p.jawWidth * 0.0095 * step(ax, 0.01, 0.052) * bell(below, 0.08, 0.037) * step(z, 0.015, 0.05) * (1 - this.mouthGuard(ax, u));
       if (this.old) {
         // Ve stáří povolí kůže podél čelisti: vedle brady se objeví lalůčky a linie čelisti změkne.
         const jowl = this.old * (1 + 0.26 * this.fat) * bell(ax, 0.043, 0.014) * bell(below, 0.094, 0.013) * step(z, 0.015, 0.05);
@@ -311,7 +334,7 @@ export class FaceShape {
         dz += jowl * 0.0008;
       }
       const chin = step(below, 0.08, 0.11) * step(z, 0.06, 0.115);
-      dy -= p.chinLength * 0.012 * chin * fade(ax, 0.035, 0.075);
+      dy -= p.chinLength * (p.chinLength > 0 ? 0.012 : 0.0075) * chin * fade(ax, 0.035, 0.075);
       dz += p.chinForward * 0.01 * step(below, 0.078, 0.1) * step(z, 0.07, 0.12) * fade(ax, 0.018, 0.055);
       dx += ax * p.chinWidth * 0.36 * chin * fade(ax, 0.028, 0.06);
     }
@@ -364,5 +387,27 @@ export function measureFace(skin, eyes) {
     far = skin.position0[i + 2];
     tip = u;
   }
-  return new FaceShape(new THREE.Vector3(x, y, z), clamp(tip, -0.04, -0.026));
+  // Koutek úst: nejvzdálenější místo na čáře rtů, kde se síť rtů sbíhá (vrchol je tam několikrát kvůli švům).
+  const lip = y - 0.071 + clamp(tip, -0.04, -0.026) + 0.034;
+  const copies = new Map();
+  const p = skin.position0;
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i] <= 0 || Math.abs(p[i + 1] - lip) > 0.003 || p[i + 2] < 0.13) continue;
+    const key = `${p[i].toFixed(5)},${p[i + 1].toFixed(5)},${p[i + 2].toFixed(5)}`;
+    copies.set(key, (copies.get(key) ?? 0) + 1);
+  }
+  const corners = [...copies].filter(([, n]) => n >= 3).map(([key]) => +key.split(',')[0]);
+  const corner = corners.length ? clamp(Math.max(...corners), 0.018, 0.032) : undefined;
+  // Hloubka očí: měkká tkáň nad nadočnicovým okrajem stojí u mladých dospělých asi 10 mm před rohovkou.
+  // Modely mají oči vysunuté víc (ženský skoro o 6 mm), proto je zasadíme hlouběji, až mezera dosáhne BROW_GAP;
+  // zbytek k normě dodá charakter rysů (u mužů výraznější nadočnicové oblouky).
+  let apex = -Infinity;
+  for (const { position0 } of eyes) for (let i = 2; i < position0.length; i += 3) apex = Math.max(apex, position0[i]);
+  let brow = -Infinity;
+  for (let i = 0; i < p.length; i += 3) {
+    const u = p[i + 1] - y;
+    if (Math.abs(Math.abs(p[i]) - x) < 0.004 && u > 0.012 && u < 0.03) brow = Math.max(brow, p[i + 2]);
+  }
+  const sink = Number.isFinite(brow) ? clamp(BROW_GAP - (brow - apex), 0, 0.006) : 0;
+  return new FaceShape(new THREE.Vector3(x, y, z), clamp(tip, -0.04, -0.026), corner, sink);
 }

@@ -317,6 +317,7 @@ const LEANINGS = {
   tunic: { length: { hip: [1, 0.6], thigh: [1.5, 0.8], calf: [0.4, 1], ankle: [0.2, 1] } },
   gloves: { cuff: { long: [0.4, 1] } },
 };
+const hideColor = (random) => ['#3b2a20', '#3b2a20', '#78533e', '#292728'][Math.floor(random() * 4)];
 const LEGS = [['trousers', [4, 2.5]], ['hose', [2, 1]], ['skirt', [0.05, 2.5]]];
 const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
 export function randomOutfit(sex, random = Math.random) {
@@ -331,7 +332,7 @@ export function randomOutfit(sex, random = Math.random) {
   const any = (item) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
     [key, weighted(Object.keys(o.values).map((value) => [value, LEANINGS[item]?.[key]?.[value] ?? [1, 1]]))]));
   const cloth = () => choose(linen)[0];
-  const hide = () => choose(['#3b2a20', '#3b2a20', '#78533e', '#292728']);
+  const hide = () => hideColor(random);
   const outfit = underwear(sex);
   const add = (item, options = {}, color = cloth()) => outfit.push(piece(item, color, { ...any(item), ...options }));
 
@@ -358,4 +359,66 @@ export function randomOutfit(sex, random = Math.random) {
   if (!outfit.some(g=>g.item==='helmet') && chance(0.16)) add('hat',{},hide());
   if (chance(0.15)) add('belt',{},hide());
   return ordered(new Map(outfit.map((g) => [g.item, g])));
+}
+
+// --- skupiny oblečení ---
+// Levý panel nabízí oblečení po skupinách; každou jde zvlášť vylosovat nebo svléknout.
+const UNDER = ['braies', 'bandeau'];
+const ARMOR = ['gambeson', 'mail', 'armor', 'helmet'];
+export const CLOTHES_GROUPS = {
+  under: UNDER.filter((k) => WEARABLE.includes(k)),
+  over: WEARABLE.filter((k) => !UNDER.includes(k) && !ARMOR.includes(k)),
+  armor: ARMOR.filter((k) => WEARABLE.includes(k)),
+};
+export const groupOf = (item) => Object.keys(CLOTHES_GROUPS).find((group) => CLOTHES_GROUPS[group].includes(item));
+
+// Oděv, v němž skupinu nahradí nové kusy (prázdný seznam skupinu svlékne). Ostatní kusy zůstanou.
+// Pokrývka hlavy, kterou postava už má z jiné skupiny, má přednost před novou.
+export function dressGroup(outfit, group, fresh) {
+  const items = new Map(outfit.filter((g) => groupOf(g.item) !== group).map((g) => [g.item, g]));
+  const covered = [...items.keys()].some((k) => GARMENTS[k].head);
+  for (const g of fresh) if (!(covered && GARMENTS[g.item].head)) items.set(g.item, g);
+  return ordered(items);
+}
+
+export function randomUnderwear(sex, random = Math.random) {
+  const choose = (list) => list[Math.floor(random() * list.length)];
+  const color = choose(['#e8e0cf', '#e8e0cf', '#faf9f3', '#faf9f3', '#292728', '#8d3932', '#47688a']);
+  const material = random() < 0.8 ? 'linen' : 'wool';
+  const length = choose(Object.keys(GARMENTS.braies.options.length.values));
+  const bottom = piece('braies', color, { material, length });
+  return sex === 'female' ? [bottom, piece('bandeau', color, { material })] : [bottom];
+}
+
+// Zbroj: prošívanice samotná, pod kroužkovou košilí nebo pod plátovou zbrojí; často přilba.
+export function randomArmor(random = Math.random) {
+  const choose = (list) => list[Math.floor(random() * list.length)];
+  const armor = [piece('gambeson', choose(['#e8e0cf', '#e8e0cf', '#78533e', '#8d3932', '#47688a', '#292728']))];
+  const roll = random();
+  if (roll < 0.45) armor.push(piece('armor', undefined, {
+    shoulders: choose(Object.keys(GARMENTS.armor.options.shoulders.values)),
+    ...(random() < 0.2 ? { material: 'leather', color: hideColor(random) } : {}),
+  }));
+  else if (roll < 0.8) armor.push(piece('mail'));
+  if (random() < 0.65) armor.push(piece('helmet'));
+  return armor.filter((g) => WEARABLE.includes(g.item));
+}
+
+// Kusy oblečení jedné skupiny z náhodného oděvu. Přes zbroj, kterou postava má (outfit), nejde vesta ani kabát.
+export function randomGroup(sex, group, random = Math.random, outfit = []) {
+  if (group === 'under') return randomUnderwear(sex, random);
+  if (group === 'armor') return randomArmor(random);
+  const armored = outfit.some((g) => groupOf(g.item) === 'armor' && g.item !== 'helmet');
+  return randomOutfit(sex, random).filter((g) => groupOf(g.item) === 'over' && !(armored && ['vest', 'coat'].includes(g.item)));
+}
+
+// Nové barvy celého oděvu. Kov zůstane kovový, kůže hnědá nebo černá, prsní ovin ladí se spodky.
+export function recolorOutfit(outfit, random = Math.random) {
+  const cloth = () => linen[Math.floor(random() * linen.length)][0];
+  const result = outfit.map((g) => g.material === 'steel' ? { ...g }
+    : { ...g, color: g.material === 'leather' ? hideColor(random) : g.item === 'shirt' && random() < 0.5 ? '#faf9f3' : cloth() });
+  const bottom = result.find((g) => g.item === 'braies');
+  const band = result.find((g) => g.item === 'bandeau');
+  if (bottom && band) band.color = bottom.color;
+  return result;
 }

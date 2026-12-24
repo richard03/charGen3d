@@ -2,7 +2,7 @@ import { SHAPE_MENU } from '../shape/adjectives.js';
 import { FACE } from '../face/face.js';
 import { GROOM_MENU } from '../hair/styles.js';
 import { ageOf } from '../shape/age.js';
-import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR } from '../color/colors.js';
+import { COLOR_MENU, paintedColors, DEFAULT_HAIR } from '../color/colors.js';
 import { AGE_WORDS, ALL_AGE_WORDS, hasTag, ladder, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
 
 // Nabídka levého panelu: každá vlastnost je jeden výběr. Slova z jedné části nabídky se tu dělí podle toho,
@@ -191,7 +191,7 @@ export function pick(character, row, tag) {
   if (before === tag) return character;
   // Barva se jen přebarví: slovo „vlasy“ by holé hlavě přidalo účes.
   if (row.color === 'hair') return { ...character, groom: { ...character.groom, color: tag ? tagColor(tag) : DEFAULT_HAIR } };
-  if (row.color) return { ...character, colors: { ...character.colors, [row.color]: tag ? tagColor(tag) : DEFAULT_COLORS[row.color] } };
+  if (row.color) return { ...character, colors: paintedColors(character.colors, row.color, tag ? tagColor(tag) : null) };
   if (row.also) { // věk
     const { age, ...shape } = character.shape;
     return { ...character, shape: tag ? { ...shape, age: ageOf(parseInt(tag, 10)) } : shape };

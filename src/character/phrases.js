@@ -9,6 +9,7 @@ const w = (s) => new RegExp(`(?<![a-z])(?:${s})(?![a-z])`, 'g');
 
 // Spojení, která stačí přepsat jiným slovem.
 export const REWRITES = [
+  ['(?:velmi|hodne|vyrazne|extremne|uplne) tmav(\\w*)(?= (?:kuz|plet|pokozk|teint))', 'tmave hned$1'], // velmi tmavá kůže je tmavě hnědá
   ['(?:daleko|siroko) od sebe(?: posazen\\w*)?|(?:siroce|daleko) (?:posazen|rozmisten|rozestoupen)\\w*', 'vzdalene'], ['dal(?:e)? od sebe', 'vzdalenejsi'],
   ['bliz(?:e|s)? (?:k |u )?sebe', 'blizsi'], ['(?:blizko|tesne|uzko) (?:u |k |vedle )?sebe(?: posazen\\w*)?|u sebe|blizko posazen\\w*', 'blizke'],
   ['hluboko (?:posazen|zasazen|vsazen|zapadl|usazen)\\w*|hluboko|s hloubkou', 'zapadle'], ['ostre (?:rezan|vyrysovan|tesan)\\w*', 'ostre'], ['vysoko (?:posazen|polozen)\\w*(?= licn| kost)', 'vysoke'],

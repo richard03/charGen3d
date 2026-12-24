@@ -25,8 +25,10 @@ const bump = (x, width) => Math.exp(-((x / width) ** 2));
 // Souřadnice jsou vztažené k očím: x do strany, u nad očima, z dopředu. Azimut 0 = obličej, π = týl.
 const azimuth = (x, z) => Math.atan2(Math.abs(x), z - 0.045);
 // Za uchem linie hned klesá k ušnímu lalůčku a dál k týlu; jinak hlava nad ušima vypadá vyholená.
-const BEHIND_EAR = [[1.44, 0.014], [1.7, 0.012], [1.9, -0.028], [2.15, -0.05], [2.45, -0.062], [Math.PI, -0.07]];
-const HAIRLINE = [[0, 0.073], [0.45, 0.074], [0.78, 0.06], [1.0, 0.036], [1.12, 0.0], [1.3, -0.006], ...BEHIND_EAR];
+// Nad uchem vede linie těsně nad jeho horním okrajem (ten leží asi u výšky očí, u mužů o 6 mm výš).
+const BEHIND_EAR = [[1.44, 0.009], [1.7, 0.008], [1.9, -0.028], [2.15, -0.05], [2.45, -0.062], [Math.PI, -0.07]];
+// Na spáncích vlasy sahají dopředu a dolů skoro k výšce očí; holý spánek působil jako vyholené místo nad uchem.
+const HAIRLINE = [[0, 0.073], [0.45, 0.074], [0.75, 0.062], [0.9, 0.042], [1.02, 0.014], [1.12, 0.0], [1.3, -0.006], ...BEHIND_EAR];
 const RECEDING = [[0, 0.086], [0.25, 0.09], [0.55, 0.102], [0.85, 0.085], [1.02, 0.04], [1.12, 0.0], [1.3, -0.006], ...BEHIND_EAR];
 const BALD_EDGE = [[0, -0.02], [0.95, 0.0], [1.3, 0.05], [2, 0.062], [Math.PI, 0.05]]; // horní okraj věnce vlasů
 const TOP_LINE = [[0, 0.06], [0.8, 0.056], [1.5, 0.055], [2.2, 0.05], [Math.PI, 0.035]]; // hranice vršku a stran
@@ -323,7 +325,10 @@ const CHAIN_STEP = 1 / 120; // krok simulace v sekundách
 // Chování řetízků. pins: kolik článků od kořene drží tělo; damping: kolik rychlosti článek za krok podrží
 // (zbytek sebere vzduch a tření vlasů); stiff: jak silně ho táhne cíl u kořene a na konci; hang: jak moc cíl
 // na konci visí dolů místo toho, aby se otáčel s hlavou; gravity: tíže navíc, aby se vlasy při švihu prověsily.
-const TAIL = { pins: 2, damping: 0.86, stiff: [0.02, 0.006], hang: 0.9, gravity: 0.3, spine: false };
+// tail: ohon (zužuje se, nepřeloží se), apart: odtlačuje se od ostatních ohonů.
+const TAIL = { tail: true, apart: true, pins: 2, damping: 0.86, stiff: [0.02, 0.006], hang: 0.9, gravity: 0.3, spine: false };
+// Dredů je hodně a už u kořínků se dotýkají. Rozrážení by je na ramenou rozkmitalo, chlupaté se klidně překryjí.
+const DREAD = { ...TAIL, apart: false };
 const LOOSE = { pins: 2, damping: 0.86, stiff: [0.05, 0.012], hang: 0.5, gravity: 0.3, spine: true };
 const GRAVITY = 9.81;
 
@@ -341,6 +346,8 @@ export class Hair {
     this.hairAge = { value: new THREE.Vector2() };
     this.solid = this.hairMaterial('solid');
     this.soft = this.hairMaterial('soft');
+    this.browLine = { value: new Float32Array(17).fill(20) };
+    this.eyeShadow = { value: new THREE.Vector4(0, 0, 0, 0) };
     this.lashes = LASHES[body.sex];
     this.lips = { color: { value: new THREE.Color() }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
     this.detail = { value: new THREE.Vector4() };
@@ -374,7 +381,10 @@ export class Hair {
         .replace('#include <map_fragment>', `
         #include <color_fragment>
         vec4 strand = texture2D(map, vMapUv);
-        if (vShell > 3.5) {
+        if (vShell > 4.5) {
+          // Chomáček ježka: plný uprostřed, na okrajích a ke špičce se rozpadá na jednotlivé vlasy.
+          strand.a *= 1.0 - smoothstep(0.35, 1.0, abs(vCard.x) + 0.35 * vMapUv.y);
+        } else if (vShell > 3.5) {
           // Jemné vlasy u čela zůstávají průsvitné i uprostřed pásku.
           strand.a = vCard.y * 0.51 * (1.0 - smoothstep(0.1, 1.0, abs(vCard.x)));
         } else if (vShell > 0.5) {
@@ -460,6 +470,8 @@ export class Hair {
       shader.uniforms.hairPaint = this.paint;
       shader.uniforms.browPaint = this.browPaint;
       const eye = this.surface.eye0.clone().sub(center0);
+      shader.uniforms.browLine = this.browLine;
+      shader.uniforms.eyeShadow = this.eyeShadow;
       shader.uniforms.eyeAt = { value: new THREE.Vector4(eye.x, eye.y, eye.z, this.lashes) };
       shader.uniforms.lipColor = this.lips.color;
       shader.uniforms.lipShape = this.lips.shape;
@@ -468,7 +480,7 @@ export class Hair {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
       tuckShader(shader);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
@@ -484,6 +496,30 @@ export class Hair {
           diffuseColor.rgb *= 1.0 - vec3(0.32, 0.48, 0.55) * mask * freckles;
         }
         ${skinWrinkles}
+        // Líčení v klidových souřadnicích sleduje víčka i při změně sklonu a velikosti očí.
+        if (eyeShadow.a > 0.0 && lid < 42.0) {
+          float x = eye.x / 15.0;
+          float y = eye.y - 1.8 * x;
+          float outerLid = smoothstep(-1.0, 0.8, x);
+          float arch = 5.2 * max(0.0, 1.0 - x * x);
+          // Stín slábne od záhybu víčka až k obočí. Výšku čteme ze stejné křivky jako chloupky.
+          float sampleX = clamp(abs(vHead.x) * (16.0 / ${BROW_AREA.width}), 0.0, 16.0);
+          int i = min(int(sampleX), 15);
+          float browY = mix(browLine[i], browLine[i + 1], sampleX - float(i)) - 3.0 * skinDetail.w;
+          float rise = smoothstep(arch, browY + 2.0, eye.y);
+          float browFade = 1.0 - smoothstep(browY - 11.0, browY + 3.0, eye.y);
+          // Za koutkem se stín lehce zvedá ke spánku a rozplývá se i podél spodního okraje.
+          float wing = smoothstep(0.55, 1.9, x);
+          float upperLid = smoothstep(-4.5, 2.5 + 6.0 * wing, y)
+                         * (1.0 - 0.62 * rise) * browFade;
+          float lowerLid = 0.28 * (1.0 - smoothstep(0.0, 7.0, abs(y + 0.8 * arch)));
+          float edge = smoothstep(-1.5, -0.5, x) * (1.0 - smoothstep(0.65, 2.1, x));
+          float mask = mix(lowerLid, 1.0, upperLid) * edge * smoothstep(-15.0, 5.0, eye.z);
+          float alpha = eyeShadow.a * mask * mix(0.5, 1.0, outerLid);
+          vec3 pigment = sqrt(eyeShadow.rgb) * mix(1.0, 0.72, outerLid);
+          vec3 tinted = mix(sqrt(diffuseColor.rgb), pigment, alpha);
+          diffuseColor.rgb = tinted * tinted;
+        }
         eye.y += lidTravel * 1000.0;
         ${lidShade}
         // Přirozené zastínění nosních dírek, koutků a vnitřku boltce.
@@ -646,7 +682,9 @@ export class Hair {
 
 
   // Barva kůže a rtů; vlasy a obočí mají barvu v popisu účesu.
-  setColors(skin, lips) {
+  setColors(skin, lips, { shadow, shadowStrength = 65 } = {}) {
+    const tint = new THREE.Color(shadow ?? 0);
+    this.eyeShadow.value.set(tint.r, tint.g, tint.b, shadow ? shadowStrength / 100 : 0);
     this.skinMaterial.color.set(skin);
     this.lips.color.value.set(lips);
   }
@@ -699,6 +737,8 @@ export class Hair {
     const length = hairLength(hair.length);
     const tied = hair.tie !== 'none';
     const loose = !tied && !hair.dreads && length > 0.11; // vlasy, které visí pod hlavou
+    // Ježek: krátké vlasy vyčesané nahoru netvoří plášť z pramenů, ale husté stojící chomáčky nad tenkou podkladní vrstvou.
+    const spiky = hair.comb === 'up' && !tied && !hair.dreads && hair.curl < 0.5 && length < 0.03;
     const part = hair.comb === 'side' ? PART[hair.part] : undefined;
     const bottom = 0.105 - length;
     // Hrany účesu: kde se vlasy dělí a kde začíná obličej, musí mít vlastní sloupce.
@@ -708,7 +748,7 @@ export class Hair {
     const cut = phis.map(() => random() - 0.5);
     ridge[phis.length - 1] = ridge[0];
     cut[phis.length - 1] = cut[0];
-    const bodyOf = tied || hair.dreads ? 0.005 + 0.007 * hair.volume
+    const bodyOf = spiky ? 0.0025 : tied || hair.dreads ? 0.005 + 0.007 * hair.volume
       : loose ? 0.009 + 0.02 * hair.volume
         : Math.min(length * 0.75, 0.006 + 0.02 * hair.volume);
 
@@ -741,7 +781,10 @@ export class Hair {
       if (hair.crown === 'balding') from = curve(BALD_EDGE, az);
       if (hair.crown === 'tonsure') from = TONSURE;
       const shaved = hair.sides <= 0.02;
-      const to = shaved ? Math.max(hairline, curve(TOP_LINE, az)) : hairline;
+      // Delší vlasy (od sestřihu výš) nad uchem nekončí u kořínků, ale přepadají přes jeho horní okraj.
+      // Svázané vlasy jsou přitažené, uchem se jen dotknou.
+      const overEar = hair.crown === 'mohawk' ? 0 : (tied ? 0.006 : 0.011) * smoothstep(length, 0.02, 0.045) * smoothstep(az, 0.95, 1.2) * (1 - smoothstep(az, 1.85, 2.1));
+      const to = shaved ? Math.max(hairline, curve(TOP_LINE, az)) : hairline - overEar;
       const nape = napeLength && az > 1.9;
       const falls = (loose && az >= FACE && bottom < hairline - 0.004) || nape;
       const fringe = hair.fringe > 0 && az < 0.75;
@@ -764,10 +807,13 @@ export class Hair {
         let t = thickness(q, c, k) * rim;
         // K okraji účesu se plášť sklání ke kůži pozvolna, aby nevypadal jako nasazená čepice.
         const edge = !plan.falls && !plan.fringe;
-        if (edge) t *= smoothstep(1 - k, 0, plan.blunt ? 0.36 : tied ? 0.16 : 0.44); // přitažené vlasy drží tloušťku až k linii
+        // U čela okraj řídne pozvolna; na bocích a vzadu drží vlasy tloušťku až skoro k linii, jinak kolem uší
+        // zůstane pruh holé kůže, jako by byly vyholené. Přitažené vlasy drží tloušťku nejdéle.
+        const taper = plan.blunt ? 0.36 : tied ? 0.16 : lerp(0.44, 0.08, smoothstep(az, 0.6, 1.0));
+        if (edge) t *= smoothstep(1 - k, 0, taper);
         if (plan.from !== Infinity) t *= clamp(k / 0.35, 0, 1) ** 0.8;
         // Jak moc tu vlasy řídnou a nechávají prosvítat kůži.
-        const root = rim ? Math.max(edge ? smoothstep(k, plan.blunt ? 0.76 : 0.85, 1) : 0, plan.from !== Infinity ? 1 - smoothstep(k, 0, 0.35) : 0) : 1;
+        const root = rim ? Math.max(edge ? smoothstep(k, plan.blunt ? 0.76 : lerp(0.85, 0.93, smoothstep(az, 0.6, 1.0)), 1) : 0, plan.from !== Infinity ? 1 - smoothstep(k, 0, 0.35) : 0) : 1;
         const groove = part !== undefined && q.z > 0 ? bump(q.x - part, 0.009) * smoothstep(q.y, 0.06, 0.08) : 0;
         p.addScaledVector(n, (t - (t < 0.001 ? 0.002 : 0)) * s);
         column.push({ p, tone: (0.94 + 0.12 * ridge[c]) * (1 - 0.4 * groove), v: plan.falls || plan.fringe ? k * 0.4 : k * TIP * 0.98, root });
@@ -792,7 +838,8 @@ export class Hair {
       return column;
     });
     const from = this.builder.count;
-    this.builder.sheet(columns, this.hairColor, this.spineWeight(), (c) => phis[c] * TILE_AROUND, hair.curl > 0.6 ? 1 : 0, 3);
+    this.builder.sheet(columns, this.hairColor, this.spineWeight(), (c) => phis[c] * TILE_AROUND, hair.curl > 0.6 ? 1 : 0, spiky ? 0 : 3);
+    if (spiky) this.growSpikes(hair, length);
     // Padající vlasy vedou vodicí řetízky, jeden na sloupec: od spánku nebo týla až po konečky.
     const guides = [];
     columns.forEach((column, i) => {
@@ -805,6 +852,53 @@ export class Hair {
     if (length > 0.018 && hair.crown !== 'balding' && hair.sides > 0.02) this.hairlineStrands(hair, part);
     if (hair.dreads) this.growDreads(hair, length);
     if (tied) for (const knot of this.knots(hair.tie)) this.tail(hair, knot, length);
+  }
+
+  // Ježek: husté chomáčky stojí z kůže, mírně skloněné nahoru a dozadu. Každý chomáček tvoří dva překřížené
+  // zužující se pásky, aby byl vidět z každé strany. U vlasové linie a na bocích (podle hair.sides) jsou kratší.
+  growSpikes(hair, length) {
+    const random = randomizer(77);
+    const s = this.surface.scale;
+    const builder = this.builder;
+    const tall = clamp(length * 0.8, 0.006, 0.02);
+    const count = 4200;
+    const up = vec(0, 1, 0);
+    for (let i = 0; i < count; i++) {
+      // Rovnoměrně po kulovém vrchlíku: azimut náhodně, výška podle plochy.
+      const phi = (random() * 2 - 1) * Math.PI;
+      const az = Math.abs(phi);
+      const line = scalpLine(hair, phi);
+      const end = this.rowAt(phi, line);
+      const row = end * Math.sqrt(random());
+      const { p, q, n } = this.spot(phi, row);
+      const above = q.y - line; // vzdálenost nad vlasovou linií
+      const top = smoothstep(q.y, curve(TOP_LINE, az) - 0.04, curve(TOP_LINE, az) + 0.03);
+      const h = tall * lerp(hair.sides, 1, top) * smoothstep(above, -0.002, 0.02) * (0.8 + 0.4 * random()) * (1 + hair.messy * (random() - 0.5));
+      if (h < 0.002) continue;
+      // Směr: od kůže, skloněný nahoru a od čela dozadu, s trochou neklidu.
+      const dir = n.clone().multiplyScalar(1.2).addScaledVector(up, 0.45 + 0.3 * smoothstep(az, 0.3, 1.2)).addScaledVector(vec(0, 0, -1), 0.25 * smoothstep(q.z, 0, 0.08))
+        .add(vec(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(0.3 + hair.messy)).normalize();
+      const side = vec().crossVectors(dir, n).normalize();
+      if (side.lengthSq() < 0.5) side.set(Math.cos(phi), 0, -Math.sin(phi));
+      const width = (0.002 + random() * 0.0014) * s;
+      const tone = 0.78 + 0.34 * random();
+      const u = random();
+      const root = p.clone().addScaledVector(n, -0.0008 * s);
+      for (const across of [side, vec().crossVectors(dir, side).normalize()]) {
+        for (let j = 0; j <= 2; j++) {
+          const t = j / 2;
+          // Chomáček se ke špičce zužuje a trochu ohýbá nahoru.
+          const at = root.clone().addScaledVector(dir, h * t * s).addScaledVector(up, 0.15 * h * t * t * s);
+          const w = width * (1 - 0.85 * t);
+          const v = builder.count;
+          for (const sign of [-1, 1]) {
+            builder.vertex(at.clone().addScaledVector(across, w * sign), u + sign * 0.004, t * TIP,
+              this.hairColor, tone * (0.8 + 0.3 * t), 0, 0, 0, 5, 0, sign, 1);
+          }
+          if (j) builder.index.push(v - 2, v, v - 1, v - 1, v, v + 1);
+        }
+      }
+    }
   }
 
   // Krátké jemné vlasy vyrůstají přímo z povrchu hlavy. Zrno se mezi pózami nemění.
@@ -933,7 +1027,7 @@ export class Hair {
         const radii = points.map((_, k) => thick * (k === 5 ? 0.35 : 1 - 0.05 * k));
         this.chain(points, () => {
           this.tube(points, radii, 4, this.hairColor, { spine: () => 0, fuzz: 1, tone: 0.85 + 0.3 * random() });
-        }, thick);
+        }, thick, DREAD);
       }
     }
   }
@@ -1004,14 +1098,14 @@ export class Hair {
   }
 
   // Volně visící ohon nebo cop: co grow postaví, rozpohybuje řetízek podél dráhy path (viz moveChains).
-  chain(path, grow, radius = 0.017 * this.surface.scale) {
+  chain(path, grow, radius = 0.017 * this.surface.scale, kind = TAIL) {
     const from = this.builder.count;
     grow();
     // U dlouhých copů držet kontaktní body nejvýše 25 mm od sebe.
     let length = 0;
     for (let i = 1; i < path.length; i++) length += path[i].distanceTo(path[i - 1]);
     const links = Math.max(MIN_LINKS, Math.ceil(length / 0.025));
-    const index = this.addChain(resample(path, links), TAIL, radius);
+    const index = this.addChain(resample(path, links), kind, radius);
     this.bindings.push({ from, to: this.builder.count, chains: [index], moving: () => true });
   }
 
@@ -1019,7 +1113,7 @@ export class Hair {
   addChain(path, kind, radius) {
     const spine = kind.spine ? path.map(this.spineWeight()) : path.map(() => 0);
     // Průřez ohonu se směrem ke konečkům zužuje.
-    const gaps = path.map((_, i) => radius * (kind === TAIL ? 1 - 0.6 * smoothstep(i / (path.length - 1), 0.6, 1) : 1));
+    const gaps = path.map((_, i) => radius * (kind.tail ? 1 - 0.6 * smoothstep(i / (path.length - 1), 0.6, 1) : 1));
     const lengths = path.map((p, i) => i ? p.distanceTo(path[i - 1]) : 0);
     this.chains.push({ path, spine, kind, gaps, lengths, side: Math.sign(path.at(-1).z - this.surface.center.z), contact: new Uint8Array(path.length) });
     return this.chains.length - 1;
@@ -1235,7 +1329,7 @@ export class Hair {
     if (key === this.browPainted) return;
     this.browPainted = key;
     this.browPaint.value.dispose();
-    this.browPaint.value = drawBrow(brow, color);
+    this.browPaint.value = drawBrow(brow, color, this.browLine.value);
   }
 
   drawPaint({ hair, beard, color }) {
@@ -1258,12 +1352,14 @@ export class Hair {
       let alpha = 0;
       let light = 0.6 + 0.2 * grain;
       if (length && p[1] > -0.08) {
-        alpha = scalpMask(hair, ...p) * 0.95 * (1 - 0.7 * hair.thinning);
+        // Na bocích a vzadu (a u svázaných vlasů všude) kryje kůži skoro celou až k vlasové linii a slabě i kousek pod ní,
+        // jinak by kolem uší a na spáncích prosvítala jako vyholená. U čela zůstává okraj průsvitný.
+        const cover = hair.tie !== 'none' ? 1 : smoothstep(azimuth(p[0], p[2]), 0.8, 1.2);
+        alpha = scalpMask(hair, p[0], p[1] + 0.007 * cover, p[2]) * 0.95 * (1 - 0.7 * hair.thinning);
         const shaved = length < 0.02 || (hair.crown === 'mohawk' ? Math.abs(p[0]) > 0.02 : hair.sides <= 0.02 && p[1] < curve(TOP_LINE, azimuth(p[0], p[2])));
         // Pod vlasy je kůže pokrytá jako u vyholené hlavy: na kraji účesu prosvítá a vlasy z ní plynule vyrůstají.
-        // Svázané vlasy jsou přitažené ke kůži a kryjí ji celou až k vlasové linii, jinak by spánky vypadaly vyholené.
-        if (hair.tie !== 'none' && !shaved) alpha *= 0.85 + 0.15 * grain;
-        else alpha *= (shaved ? (length < 0.008 || length > 0.02 ? 0.5 : 0.85) : 0.6) * (0.7 + 0.5 * grain);
+        if (shaved) alpha *= (length < 0.008 || length > 0.02 ? 0.5 : 0.85) * (0.7 + 0.5 * grain);
+        else alpha *= lerp(0.6 * (0.7 + 0.5 * grain), 0.85 + 0.15 * grain, cover);
       }
       if (alpha < 0.05 && p[2] > 0.035 && p[1] < 0.02 && hasBeard(beard)) {
         const d = beardDistance(beard, areas, ...p);
@@ -1373,7 +1469,7 @@ export class Hair {
           const length = chain.lengths[i];
           const d = a.subVectors(pos[i], pos[i - 1]);
           // Cop ani dred se nesmí přeložit zpět na předchozí článek.
-          if (kind === TAIL) {
+          if (kind.tail) {
             axis.subVectors(pos[i - 1], pos[i - 2]).normalize();
             const along = d.dot(axis);
             const minAlong = 0.6 * Math.sqrt(Math.max(0, d.lengthSq() - along * along));
@@ -1399,7 +1495,7 @@ export class Hair {
       }
       chain.carried = carried;
     }
-    const strands = this.chains.filter((c) => c.kind === TAIL);
+    const strands = this.chains.filter((c) => c.kind.apart);
     if (strands.length > 1) separate(strands, this.field);
     for (const chain of this.chains) {
       const { carried, pos } = chain;

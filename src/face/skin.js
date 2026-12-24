@@ -78,7 +78,7 @@ export const skinWrinkles = `
     vec2 corner = vec2(lipShape.y, lipShape.x) * 1000.0;
     vec3 fold = skinSegment(f, vec2(20.0, -36.0), corner + vec2(6.0, -6.0));
     float taper = sqrt(max(0.0, sin(3.1416 * fold.z)));
-    float depth = (0.15 + 0.55 * age) * taper;
+    float depth = (0.15 * smoothstep(0.05, 0.3, age) + 0.55 * age) * taper; // mladé tváře rýhu nemají
     wrinkle -= depth * skinGroove(fold.x, 0.9 + 0.6 * age, pixel);
     wrinkle += depth * 0.45 * smoothstep(-0.5, 2.0, fold.x * fold.y) * patchAt(vec2(fold.x, 0.0), vec2(2.6, 0.0), vec2(2.4, 1.0));
     // Od koutků dolů k bradě.

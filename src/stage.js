@@ -4,7 +4,7 @@ import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
 import { loadConfig } from './character/studio.js';
 
-const SIDE = 12;
+const SIDE = 18;
 const WALK_LIMIT = SIDE / 2 - 0.6;
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;
 const SEPARATION = 0.8;
@@ -19,21 +19,22 @@ export function createStage(view, createCharacter) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#32383e');
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
-  camera.position.set(6, 11, 16);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.target.y = 0.5;
+  camera.position.set(0, 0.65, 1).setLength(SIDE * 1.6).add(controls.target);
   controls.maxPolarAngle = Math.PI * 0.46;
-  controls.minZoom = 0.7;
-  controls.maxZoom = 4;
+  controls.minDistance = 4;
+  controls.maxDistance = SIDE * 2.7;
   controls.update();
 
   const key = new THREE.DirectionalLight('#fff0db', 3);
   key.position.set(-5, 10, 7);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 32 });
+  const shadowExtent = SIDE * 0.75;
+  Object.assign(key.shadow.camera, { left: -shadowExtent, right: shadowExtent, top: shadowExtent, bottom: -shadowExtent, far: 32 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.008;
   scene.add(key, new THREE.HemisphereLight('#e5efff', '#7d6960', 2));
@@ -137,20 +138,26 @@ export function createStage(view, createCharacter) {
     if (loading) return;
     const fields = new FormData(form);
     const name = fields.get('name').trim();
+    const json = fields.get('json').trim();
     const file = fields.get('file');
     if (!name) {
       importStatus.textContent = 'Zadejte jméno postavy.';
       form.elements.namedItem('name').focus();
       return;
     }
+    if (!json && !file.name) {
+      importStatus.textContent = 'Vložte JSON postavy nebo vyberte soubor.';
+      form.elements.namedItem('json').focus();
+      return;
+    }
     loading = true;
     for (const field of form.elements) field.disabled = true;
     importStatus.textContent = 'Načítám postavu…';
     try {
-      const appearance = loadConfig(await file.text());
+      const appearance = loadConfig(json || await file.text());
       await importCharacter(name, appearance);
     } catch (error) {
-      importStatus.textContent = error.message;
+      importStatus.textContent = error instanceof SyntaxError ? 'JSON postavy má neplatnou syntaxi.' : error.message;
     } finally {
       loading = false;
       for (const field of form.elements) field.disabled = false;
@@ -231,9 +238,9 @@ export function createStage(view, createCharacter) {
     width = w;
     height = h;
     renderer.setSize(w, h, false);
-    const halfWidth = Math.max(8.5, 6.4 * w / h);
-    const halfHeight = halfWidth * h / w;
-    Object.assign(camera, { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight });
+    camera.aspect = w / h;
+    // Na úzkém plátně rozšiř záběr, aby výchozí pohled neodřízl boční hrany.
+    camera.zoom = Math.min(1, camera.aspect / 1.4);
     camera.updateProjectionMatrix();
   }).observe(canvas);
 

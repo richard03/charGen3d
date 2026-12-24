@@ -419,7 +419,7 @@ export class BodyShape {
         // Tváře a čelist, oči a čelo zůstávají.
         const low = clamp((joint.y + 0.075 - y) / 0.05, 0, 1);
         const wide = clamp((Math.abs(x) - 0.012) / 0.04, 0, 1);
-        nx += Math.sign(x) * cheeks * low * wide * head;
+        nx += Math.sign(x) * cheeks * low * wide * head * (1 - features.mouthGuard(Math.abs(x), y - eyeY));
       }
       out[i] = nx * size;
       out[i + 1] = ny * size;

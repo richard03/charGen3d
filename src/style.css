@@ -23,6 +23,14 @@ legend { padding: 0 0 5px; color: var(--dim); }
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
 .tabs > :nth-child(3n + 1) { border-left: 0; }
 .tabs > :nth-child(n + 4) { border-top: 1px solid var(--line); }
+.tabs:is(.cols2, .cols4) > * { border-left: 1px solid var(--line); border-top: 0; }
+.tabs.cols2 { grid-template-columns: repeat(2, 1fr); }
+.tabs.cols2 > :nth-child(2n + 1), .tabs.cols4 > :nth-child(4n + 1) { border-left: 0; }
+.tabs.cols2 > :nth-child(n + 3) { border-top: 1px solid var(--line); }
+.tabs.cols4 { grid-template-columns: repeat(4, 1fr); }
+.tabs.cols4 > :nth-child(n + 5) { border-top: 1px solid var(--line); }
+#detailTabRig { grid-column: 1 / -1; border-left: 0; }
+.tabs.top button { padding: 8px 4px; font-weight: 600; }
 .pane { display: grid; gap: 14px; }
 .pane.parts { gap: 0; }
 .pickset { display: grid; gap: 6px; }
@@ -110,8 +118,6 @@ textarea:focus-visible { outline: 0; border-color: var(--on); }
 .garment input[type=checkbox] { accent-color: var(--on); }
 .garment input[type=color] { width: 42px; height: 28px; padding: 1px; border: 1px solid var(--line); background: transparent; }
 .garment input:disabled { opacity: 0.35; }
-#detailTabRig { grid-column: 1 / -1; }
-#tabClothes { grid-column: span 2; }
 .garment select { width: 48%; }
 
 .sections {

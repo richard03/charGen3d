@@ -245,6 +245,13 @@ function findPhrases(character, verbal) {
     }
     return words;
   };
+  const shadow = color('shadow', 'oční stíny', colors.shadow ?? null, null);
+  const strength = colors.shadowStrength ?? DEFAULT_COLORS.shadowStrength;
+  if (shadow.length && strength !== DEFAULT_COLORS.shadowStrength) {
+    const degree = strength < 50 ? 'decentní' : strength > 80 ? 'výrazné' : '';
+    if (degree && shadow[0].text) shadow[0].text = degree + ' ' + shadow[0].text;
+    shadow[0].ops.push(...paintOps('shadowStrength', strength));
+  }
   const hairNoun = hasHair(groom.hair) ? 'vlasy' : hasBeard(groom.beard) ? 'vousy' : 'obočí';
   return [
     section('body'),
@@ -252,6 +259,7 @@ function findPhrases(character, verbal) {
     ['hair', 'beard', 'brow'].flatMap(section),
     [
       ...color('skin', 'kůže', colors.skin, DEFAULT_COLORS.skin), ...color('eyes', 'oči', colors.eyes, DEFAULT_COLORS.eyes),
+      ...shadow,
       ...color('hair', hairNoun, groom.color, DEFAULT_HAIR), ...color('lips', 'rty', colors.lips, DEFAULT_COLORS.lips),
     ],
   ];
@@ -330,7 +338,7 @@ export function readDescription(text, sex) {
   const read = (as) => {
     const { ops, ...report } = readOps(text, as);
     const character = applyOps(newCharacter(), ops);
-    return { ...report, character, clash: clashes(ops, character.shape) };
+    return { ...report, ops, character, clash: clashes(ops, character.shape) };
   };
   const said = sexIn(text);
   let report = read(said ?? sex);
@@ -339,7 +347,7 @@ export function readDescription(text, sex) {
   if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
   const { character } = report;
   return {
-    sex: found, unknown: report.unknown, unseen: [...report.unseen, ...clothes.unsupported], guessed: report.guessed, clash: report.clash,
+    sex: found, ops: report.ops, unknown: report.unknown, unseen: [...report.unseen, ...clothes.unsupported], guessed: report.guessed, clash: report.clash,
     character: { ...character, outfit: clothes.outfit(found), groom: groomFor(found, character.groom) }, dropped: groomNotes(found, character.groom),
   };
 }
@@ -350,7 +358,7 @@ const TAGS = new Map([
   ...Object.values(SECTIONS).flatMap(({ words }) => words.map((p) => [p.text, p])),
   ...COLOR_MENU.flatMap(({ part, noun, words }) => words.map((word) => [`${word} ${noun}`, { text: `${word} ${noun}`, color: part, ops: readOps(`${word} ${noun}`).ops }])),
 ]);
-export const tagColor = (text) => colorOf(TAGS.get(text).color, normalize(text).replace(/ \S+$/, ''));
+export const tagColor = (text) => colorOf(TAGS.get(text).color, normalize(text).replace(/ (?:ocni )?\S+$/, ''));
 // Kliknutí na tvar vousů ten předchozí nahradí, v textu se sčítají.
 const press = (tag, character) => applyOps(character, tag.ops.map((op) => (op.alone ? { ...op, groom: op.alone } : op)));
 // Pohlaví, kterému značka patří („culík“ ženě, „knír“ muži), nebo null.
@@ -361,6 +369,7 @@ export function difference(a, b) {
   const flat = ({ shape, groom, colors, outfit }) => ({
     'clothes.outfit': JSON.stringify(outfit),
     ...shape, 'color.skin': colors.skin, 'color.eyes': colors.eyes, 'color.lips': colors.lips ?? 0, 'color.hair': groom.color,
+    'color.shadow': colors.shadow ?? 0, 'color.shadowStrength': colors.shadow ? colors.shadowStrength ?? DEFAULT_COLORS.shadowStrength : 0,
     ...Object.fromEntries(['hair', 'beard', 'brow'].flatMap((part) => Object.entries(SECTIONS[part].view({ groom })).map(([k, v]) => [`${part}.${k}`, v]))),
   });
   const [x, y] = [flat(a), flat(b)];

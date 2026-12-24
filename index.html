@@ -23,47 +23,62 @@
   </div>
   <textarea id="description" rows="7" spellcheck="false" aria-label="Popis postavy" placeholder="Napište, čím je postava zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem, nebo: malá zrzavá dívka s culíky"></textarea>
   <p class="hint" id="descriptionReply" role="status" hidden></p>
-  <div class="seg" role="group" aria-label="Náhoda">
-    <button type="button" id="generate" title="Celá nová postava včetně oblečení">Náhodná postava</button>
-    <button type="button" id="embellish" title="Napsané zůstane, zbytek se doplní náhodně">Náhodná úprava</button>
+  <fieldset id="critiqueBox" hidden><legend>Kritika (debug)</legend>
+    <textarea id="critique" rows="3" spellcheck="false" aria-label="Kritika postavy" placeholder="Co neodpovídá popisu, třeba: chybí růžové rty, tmavé oči jsou moc světlé"></textarea>
+    <div class="seg"><button type="button" id="sendCritique">Uložit kritiku</button></div>
+    <p class="hint" id="critiqueStatus" role="status" hidden></p>
+  </fieldset>
+  <div class="seg tabs top cols2" role="tablist" aria-label="Postava, nebo oblečení">
+    <button type="button" role="tab" id="tabCharacter" aria-controls="paneCharacter" aria-selected="true">Postava</button>
+    <button type="button" role="tab" id="tabOutfit" aria-controls="paneOutfit" aria-selected="false">Oblečení</button>
   </div>
-  <div class="seg tabs" role="tablist" aria-label="Co popsat">
-    <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
-    <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
-    <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
-    <button type="button" role="tab" id="tabColor" aria-controls="paneColor" aria-selected="false">Barvy</button>
-    <button type="button" role="tab" id="tabClothes" aria-controls="paneClothes" aria-selected="false">Oblečení</button>
-  </div>
-  <div class="pane" id="paneClothes" role="tabpanel" aria-labelledby="tabClothes" hidden>
-    <div class="seg"><button type="button" id="generateClothes">Náhodné oblečení</button></div>
-  </div>
-  <div class="pane picks" id="paneShape" role="tabpanel" aria-labelledby="tabShape">
-    <div class="pick" role="group" aria-labelledby="sexLabel">
-      <span id="sexLabel">Pohlaví</span>
-      <div class="seg">
-        <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
-        <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
+  <div class="pane" id="paneCharacter" role="tabpanel" aria-labelledby="tabCharacter">
+    <div class="seg"><button type="button" data-random="character" title="Krátký náhodný popis a postava podle něj; oblečení zůstane">Náhodná postava</button></div>
+    <div class="seg tabs cols4" role="tablist" aria-label="Co popsat">
+      <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Tělo</button>
+      <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
+      <button type="button" role="tab" id="tabHair" aria-controls="paneHair" aria-selected="false">Vlasy</button>
+      <button type="button" role="tab" id="tabColor" aria-controls="paneColor" aria-selected="false">Barvy</button>
+    </div>
+    <div class="pane picks" id="paneShape" role="tabpanel" aria-labelledby="tabShape">
+      <div class="seg"><button type="button" data-random="Shape" title="Nové tělo; obličej, vlasy a barvy zůstanou">Náhodně generovat</button></div>
+      <div class="pick" role="group" aria-labelledby="sexLabel">
+        <span id="sexLabel">Pohlaví</span>
+        <div class="seg">
+          <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
+          <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
+        </div>
       </div>
     </div>
+    <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
+      <div class="seg"><button type="button" data-random="Face" title="Nový obličej; tělo, vlasy a barvy zůstanou">Náhodně generovat</button></div>
+      <label class="pick"><span>Výraz tváře</span>
+        <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
+      </label>
+    </div>
+    <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
+      <div class="seg"><button type="button" data-random="Hair" title="Nový účes a vousy; barva vlasů zůstane">Náhodně generovat</button></div>
+    </div>
+    <div class="pane picks" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden>
+      <div class="seg"><button type="button" data-random="Color" title="Nové barvy pleti, očí, rtů a vlasů">Náhodně generovat</button></div>
+    </div>
   </div>
-  <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
-    <div class="seg"><button type="button" id="generateFace">Náhodný obličej</button></div>
-    <label class="pick"><span>Výraz tváře</span>
-      <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
-    </label>
+  <div class="pane" id="paneOutfit" role="tabpanel" aria-labelledby="tabOutfit" hidden>
+    <div class="seg"><button type="button" data-random="outfit" title="Celý nový oděv">Náhodné oblečení</button></div>
+    <div class="seg tabs cols2" role="tablist" aria-label="Skupina oblečení">
+      <button type="button" role="tab" id="tabUnder" aria-controls="paneUnder" aria-selected="true">Spodní prádlo</button>
+      <button type="button" role="tab" id="tabOver" aria-controls="paneOver" aria-selected="false">Svrchní oblečení</button>
+      <button type="button" role="tab" id="tabArmor" aria-controls="paneArmor" aria-selected="false">Zbroj</button>
+      <button type="button" role="tab" id="tabDye" aria-controls="paneDye" aria-selected="false">Barvy</button>
+    </div>
+    <div class="pane picks" id="paneUnder" role="tabpanel" aria-labelledby="tabUnder" data-group="under"></div>
+    <div class="pane picks" id="paneOver" role="tabpanel" aria-labelledby="tabOver" data-group="over" hidden></div>
+    <div class="pane picks" id="paneArmor" role="tabpanel" aria-labelledby="tabArmor" data-group="armor" hidden></div>
+    <div class="pane picks" id="paneDye" role="tabpanel" aria-labelledby="tabDye" hidden>
+      <div class="seg"><button type="button" data-random="Dye" title="Nové barvy všeho, co má postava na sobě">Náhodně generovat</button></div>
+      <p class="hint" data-dye-empty>Postava nemá nic na sobě.</p>
+    </div>
   </div>
-  <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
-    <div class="seg"><button type="button" id="generateHair">Náhodné vlasy</button></div>
-  </div>
-  <div class="pane picks" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden>
-    <div class="seg"><button type="button" id="generateColor">Náhodné barvy</button></div>
-  </div>
-  <div class="seg">
-    <button type="button" id="loadPerson">Načíst TXT/JSON</button>
-    <button type="button" id="exportGlb">Export GLB</button>
-  </div>
-  <input type="file" id="personFile" accept=".txt,.json,text/plain,application/json" hidden>
-  <p class="hint" role="status" id="fileStatus" hidden></p>
 </form>
 
 <form id="detail" class="panel" aria-label="Podrobné nastavení" onsubmit="return false">
@@ -71,90 +86,123 @@
     <button type="button" data-side="words">Slova</button>
     <button type="button" data-side="detail">Detaily</button>
   </div>
-  <div class="seg tabs" role="tablist" aria-label="Co nastavit">
-    <button type="button" role="tab" id="detailTabModel" aria-controls="detailModel" aria-selected="true">Model</button>
-    <button type="button" role="tab" id="detailTabShape" aria-controls="detailShape" aria-selected="false">Postava</button>
-    <button type="button" role="tab" id="detailTabFace" aria-controls="detailFace" aria-selected="false">Obličej</button>
-    <button type="button" role="tab" id="detailTabHair" aria-controls="detailHair" aria-selected="false">Vlasy</button>
-    <button type="button" role="tab" id="detailTabColor" aria-controls="detailColor" aria-selected="false">Barvy</button>
-    <button type="button" role="tab" id="detailTabClothes" aria-controls="detailClothes" aria-selected="false">Oblečení</button>
-    <button type="button" role="tab" id="detailTabRig" aria-controls="detailRig" aria-selected="false">Kostra</button>
+  <div class="seg tabs top" role="tablist" aria-label="Postava, oblečení, nebo nastavení">
+    <button type="button" role="tab" id="detailTabCharacter" aria-controls="detailCharacter" aria-selected="true">Postava</button>
+    <button type="button" role="tab" id="detailTabOutfit" aria-controls="detailOutfit" aria-selected="false">Oblečení</button>
+    <button type="button" role="tab" id="detailTabSettings" aria-controls="detailSettings" aria-selected="false">Nastavení</button>
   </div>
-  <div class="pane" id="detailClothes" role="tabpanel" aria-labelledby="detailTabClothes" hidden></div>
-  <div class="pane" id="detailModel" role="tabpanel" aria-labelledby="detailTabModel">
-  <fieldset><legend>Postava</legend><div class="seg">
-    <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
-    <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
-  </div></fieldset>
-  <fieldset><legend>Cílový počet trojúhelníků těla</legend>
-    <div class="count">
-      <input type="range" id="trisRange" min="0" max="1" step="0.001" aria-label="Počet trojúhelníků těla, posuvník">
-      <input type="number" id="tris" step="any" aria-label="Počet trojúhelníků těla">
+  <div class="pane" id="detailCharacter" role="tabpanel" aria-labelledby="detailTabCharacter">
+    <div class="seg"><button type="button" data-random="character" title="Krátký náhodný popis a postava podle něj; oblečení zůstane">Náhodná postava</button></div>
+    <div class="seg tabs cols4" role="tablist" aria-label="Co nastavit">
+      <button type="button" role="tab" id="detailTabShape" aria-controls="detailShape" aria-selected="true">Tělo</button>
+      <button type="button" role="tab" id="detailTabFace" aria-controls="detailFace" aria-selected="false">Obličej</button>
+      <button type="button" role="tab" id="detailTabHair" aria-controls="detailHair" aria-selected="false">Vlasy</button>
+      <button type="button" role="tab" id="detailTabColor" aria-controls="detailColor" aria-selected="false">Barvy</button>
+      <button type="button" role="tab" id="detailTabRig" aria-controls="detailRig" aria-selected="false">Kostra</button>
     </div>
-    <div class="seg" role="group" aria-label="Původní úrovně modelu">
-      <button type="button" data-lod="0">Základ</button>
-      <button type="button" data-lod="1">1</button>
-      <button type="button" data-lod="2">2</button>
-      <button type="button" data-lod="3">Plný</button>
+    <div class="pane" id="detailShape" role="tabpanel" aria-labelledby="detailTabShape">
+      <div class="seg"><button type="button" data-random="Shape" title="Nové tělo; obličej, vlasy a barvy zůstanou">Náhodně generovat</button></div>
+      <fieldset><legend>Pohlaví</legend><div class="seg">
+        <label><input type="radio" name="sex" value="male" checked><span>Muž</span></label>
+        <label><input type="radio" name="sex" value="female"><span>Žena</span></label>
+      </div></fieldset>
+      <p class="hint" id="shapeSize"></p>
+      <div id="shapeParams"></div>
+      <div class="seg"><button type="button" id="shapeReset">Původní tvar</button></div>
     </div>
-    <p class="hint" id="triangleCounts"></p>
-  </fieldset>
-  <fieldset><legend>Povrch</legend><div class="seg">
-    <label><input type="radio" name="surface" value="clay" checked><span>Hlína</span></label>
-    <label><input type="radio" name="surface" value="normal"><span>Normály</span></label>
-    <label><input type="radio" name="surface" value="uv"><span>UV</span></label>
-  </div></fieldset>
-  <fieldset><legend>Pohled</legend><div class="seg">
-    <button type="button" data-view="front">Zepředu</button>
-    <button type="button" data-view="side">Z boku</button>
-    <button type="button" data-view="back">Zezadu</button>
-    <button type="button" data-view="head">Hlava</button>
-  </div></fieldset>
-  <fieldset><legend>Styl obrazu</legend><div class="seg">
-    <label title="Fyzikálně osvětlený model"><input type="radio" name="look" value="real"><span>Realistický</span></label>
-    <label title="Plošně kolorovaná postava obtažená černou fixkou"><input type="radio" name="look" value="toon" checked><span>Kreslený</span></label>
-  </div></fieldset>
-  <fieldset><legend>Podání barev</legend><div class="seg">
-    <label title="Kontrastní filmový vzhled (ACES)"><input type="radio" name="tone" value="ACESFilmic" checked><span>Filmové</span></label>
-    <label title="Barvy přesně podle zadání (Khronos PBR Neutral)"><input type="radio" name="tone" value="Neutral"><span>Věrné</span></label>
-    <label title="Měkký, méně sytý vzhled (AgX)"><input type="radio" name="tone" value="AgX"><span>Měkké</span></label>
-  </div></fieldset>
-  <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
-  <label class="row" id="wireRow">Síť polygonů<input type="checkbox" id="wire"></label>
-  <label class="row">Otáčet <input type="checkbox" id="spin"></label>
-  <fieldset><legend>Konfigurace postavy (JSON)</legend>
-    <textarea id="config" rows="12" readonly spellcheck="false" aria-label="Konfigurace postavy jako JSON"></textarea>
-    <div class="seg"><button type="button" id="copyConfig">Kopírovat</button></div>
-  </fieldset>
+    <div class="pane" id="detailFace" role="tabpanel" aria-labelledby="detailTabFace" hidden>
+      <div class="seg"><button type="button" data-random="Face" title="Nový obličej; tělo, vlasy a barvy zůstanou">Náhodně generovat</button></div>
+      <div id="faceParams" class="parts"></div>
+      <div class="seg"><button type="button" id="faceReset">Původní obličej</button></div>
+    </div>
+    <div class="pane" id="detailHair" role="tabpanel" aria-labelledby="detailTabHair" hidden>
+      <div class="seg"><button type="button" data-random="Hair" title="Nový účes a vousy; barva vlasů zůstane">Náhodně generovat</button></div>
+      <div id="hairParams" class="parts"></div>
+      <div class="seg"><button type="button" id="hairReset">Bez vlasů a vousů</button></div>
+    </div>
+    <div class="pane" id="detailColor" role="tabpanel" aria-labelledby="detailTabColor" hidden>
+      <div class="seg"><button type="button" data-random="Color" title="Nové barvy pleti, očí, rtů a vlasů">Náhodně generovat</button></div>
+      <div id="colorParams"></div>
+      <div class="seg"><button type="button" id="colorReset">Původní barvy</button></div>
+    </div>
+    <div class="pane" id="detailRig" role="tabpanel" aria-labelledby="detailTabRig" hidden>
+      <fieldset><legend>Póza</legend><div class="seg" id="poses"></div></fieldset>
+      <label class="field">Kloub <select id="joint"></select></label>
+      <div id="dofs"></div>
+      <label class="row">Zrcadlit na druhou stranu <input type="checkbox" id="mirror"></label>
+      <label class="row">Zobrazit kostru <input type="checkbox" id="bones" checked></label>
+      <div class="seg">
+        <button type="button" id="resetJoint">Vrátit kloub</button>
+        <button type="button" id="resetAll">Vrátit vše</button>
+      </div>
+      <p class="hint">Klouby můžete vybírat a táhnout i přímo na postavě.</p>
+    </div>
   </div>
-  <div class="pane" id="detailShape" role="tabpanel" aria-labelledby="detailTabShape" hidden>
-    <p class="hint" id="shapeSize"></p>
-    <div id="shapeParams"></div>
-    <div class="seg"><button type="button" id="shapeReset">Původní tvar</button></div>
+  <div class="pane" id="detailOutfit" role="tabpanel" aria-labelledby="detailTabOutfit" hidden>
+    <div class="seg"><button type="button" data-random="outfit" title="Celý nový oděv">Náhodné oblečení</button></div>
+    <div class="seg"><button type="button" data-dress="under">Výchozí prádlo</button><button type="button" data-dress="none">Svléknout</button></div>
+    <div class="seg tabs cols2" role="tablist" aria-label="Skupina oblečení">
+      <button type="button" role="tab" id="detailTabUnder" aria-controls="detailUnder" aria-selected="true">Spodní prádlo</button>
+      <button type="button" role="tab" id="detailTabOver" aria-controls="detailOver" aria-selected="false">Svrchní oblečení</button>
+      <button type="button" role="tab" id="detailTabArmor" aria-controls="detailArmor" aria-selected="false">Zbroj</button>
+      <button type="button" role="tab" id="detailTabDye" aria-controls="detailDye" aria-selected="false">Barvy</button>
+    </div>
+    <div class="pane" id="detailUnder" role="tabpanel" aria-labelledby="detailTabUnder" data-group="under"></div>
+    <div class="pane" id="detailOver" role="tabpanel" aria-labelledby="detailTabOver" data-group="over" hidden></div>
+    <div class="pane" id="detailArmor" role="tabpanel" aria-labelledby="detailTabArmor" data-group="armor" hidden></div>
+    <div class="pane" id="detailDye" role="tabpanel" aria-labelledby="detailTabDye" hidden>
+      <div class="seg"><button type="button" data-random="Dye" title="Nové barvy všeho, co má postava na sobě">Náhodně generovat</button></div>
+      <p class="hint" data-dye-empty>Postava nemá nic na sobě.</p>
+    </div>
   </div>
-  <div class="pane" id="detailFace" role="tabpanel" aria-labelledby="detailTabFace" hidden>
-    <div id="faceParams" class="parts"></div>
-    <div class="seg"><button type="button" id="faceReset">Původní obličej</button></div>
-  </div>
-  <div class="pane" id="detailHair" role="tabpanel" aria-labelledby="detailTabHair" hidden>
-    <div id="hairParams" class="parts"></div>
-    <div class="seg"><button type="button" id="hairReset">Bez vlasů a vousů</button></div>
-  </div>
-  <div class="pane" id="detailColor" role="tabpanel" aria-labelledby="detailTabColor" hidden>
-    <div id="colorParams"></div>
-    <div class="seg"><button type="button" id="colorReset">Původní barvy</button></div>
-  </div>
-  <div class="pane" id="detailRig" role="tabpanel" aria-labelledby="detailTabRig" hidden>
-    <fieldset><legend>Póza</legend><div class="seg" id="poses"></div></fieldset>
-    <label class="field">Kloub <select id="joint"></select></label>
-    <div id="dofs"></div>
-    <label class="row">Zrcadlit na druhou stranu <input type="checkbox" id="mirror"></label>
-    <label class="row">Zobrazit kostru <input type="checkbox" id="bones" checked></label>
+  <div class="pane" id="detailSettings" role="tabpanel" aria-labelledby="detailTabSettings" hidden>
+    <fieldset><legend>Cílový počet trojúhelníků těla</legend>
+      <div class="count">
+        <input type="range" id="trisRange" min="0" max="1" step="0.001" aria-label="Počet trojúhelníků těla, posuvník">
+        <input type="number" id="tris" step="any" aria-label="Počet trojúhelníků těla">
+      </div>
+      <div class="seg" role="group" aria-label="Původní úrovně modelu">
+        <button type="button" data-lod="0">Základ</button>
+        <button type="button" data-lod="1">1</button>
+        <button type="button" data-lod="2">2</button>
+        <button type="button" data-lod="3">Plný</button>
+      </div>
+      <p class="hint" id="triangleCounts"></p>
+    </fieldset>
+    <fieldset><legend>Povrch</legend><div class="seg">
+      <label><input type="radio" name="surface" value="clay" checked><span>Hlína</span></label>
+      <label><input type="radio" name="surface" value="normal"><span>Normály</span></label>
+      <label><input type="radio" name="surface" value="uv"><span>UV</span></label>
+    </div></fieldset>
+    <fieldset><legend>Pohled</legend><div class="seg">
+      <button type="button" data-view="front">Zepředu</button>
+      <button type="button" data-view="side">Z boku</button>
+      <button type="button" data-view="back">Zezadu</button>
+      <button type="button" data-view="head">Hlava</button>
+    </div></fieldset>
+    <fieldset><legend>Styl obrazu</legend><div class="seg">
+      <label title="Fyzikálně osvětlený model"><input type="radio" name="look" value="real"><span>Realistický</span></label>
+      <label title="Plošně kolorovaná postava obtažená černou fixkou"><input type="radio" name="look" value="toon" checked><span>Kreslený</span></label>
+    </div></fieldset>
+    <fieldset><legend>Podání barev</legend><div class="seg">
+      <label title="Kontrastní filmový vzhled (ACES)"><input type="radio" name="tone" value="ACESFilmic" checked><span>Filmové</span></label>
+      <label title="Barvy přesně podle zadání (Khronos PBR Neutral)"><input type="radio" name="tone" value="Neutral"><span>Věrné</span></label>
+      <label title="Měkký, méně sytý vzhled (AgX)"><input type="radio" name="tone" value="AgX"><span>Měkké</span></label>
+    </div></fieldset>
+    <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
+    <label class="row" id="wireRow">Síť polygonů<input type="checkbox" id="wire"></label>
+    <label class="row">Otáčet <input type="checkbox" id="spin"></label>
+    <fieldset><legend>Konfigurace postavy (JSON)</legend>
+      <textarea id="config" rows="12" readonly spellcheck="false" aria-label="Konfigurace postavy jako JSON"></textarea>
+      <div class="seg"><button type="button" id="copyConfig">Kopírovat</button></div>
+    </fieldset>
     <div class="seg">
-      <button type="button" id="resetJoint">Vrátit kloub</button>
-      <button type="button" id="resetAll">Vrátit vše</button>
+      <button type="button" id="loadPerson">Načíst TXT/JSON</button>
+      <button type="button" id="savePerson" title="Přesná konfigurace postavy; slovní popis ji určuje jen přibližně">Uložit JSON</button>
+      <button type="button" id="exportGlb">Export GLB</button>
     </div>
-    <p class="hint">Klouby můžete vybírat a táhnout i přímo na postavě.</p>
+    <input type="file" id="personFile" accept=".txt,.json,text/plain,application/json" hidden>
+    <p class="hint" role="status" id="fileStatus" hidden></p>
   </div>
 </form>
 
@@ -199,7 +247,7 @@
       <button type="button" id="addCharacter" class="stage-primary" disabled>Přidat postavu</button>
     </div>
     <p id="stageStatus" class="hint" role="status"></p>
-    <p id="stageEmpty" class="hint">Nahrajte JSON stažený z generátoru.</p>
+    <p id="stageEmpty" class="hint">Vložte JSON z generátoru nebo nahrajte soubor.</p>
     <ul id="stageCharacters" aria-label="Postavy na ploše" hidden></ul>
     <form id="stageCommand" autocomplete="off" hidden>
       <label id="stageRecipient" for="stageCommandText"></label>
@@ -221,7 +269,8 @@
     <form id="characterImport">
       <h2 id="characterDialogTitle">Přidat postavu</h2>
       <label class="field">Jméno <input name="name" type="text" required maxlength="60" autofocus></label>
-      <label class="field">Soubor JSON <input name="file" type="file" accept=".json,application/json" required></label>
+      <label class="field">Vložte JSON postavy <textarea name="json" rows="5" spellcheck="false" autocapitalize="off"></textarea></label>
+      <label class="field">Nebo vyberte soubor JSON <input name="file" type="file" accept=".json,application/json"></label>
       <p class="hint" id="importStatus" role="status"></p>
       <div class="stage-dialog-actions">
         <button type="button" id="cancelImport" class="stage-secondary">Zrušit</button>

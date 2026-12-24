@@ -1,6 +1,6 @@
 import { ageOf, yearsOf, appearance } from '../src/shape/age.js';
 import assert from 'node:assert/strict';
-import { generate, historyOf, loadConfig, loadText, saveConfig, saveText } from '../src/character/studio.js';
+import { generate, historyOf, individualize, loadConfig, loadText, randomDescription, saveConfig, saveText } from '../src/character/studio.js';
 import { HIDDEN, describe, difference, hasTag, ladder, readDescription, toggleTag } from '../src/character/describe.js';
 import { readOps } from '../src/character/read.js';
 import { inside, sampleIn } from '../src/regions.js';
@@ -38,6 +38,12 @@ const offset = (params, x, y) => {
   return result[0];
 };
 assert.ok(offset({ eyeSpacing: 1 }, 0.027, -0.071) > offset({ eyeSpacing: -1 }, 0.027, -0.071));
+// Koutek úst posouvá jen šířka úst; čelist, tváře ani stáří ústa nerozšíří.
+for (const params of [{ jawWidth: 1 }, { cheeks: 1 }, { age: 1 }]) {
+  assert.ok(Math.abs(offset(params, 0.0265, -0.071)) < 0.0005, `koutek se posunul: ${JSON.stringify(params)}`);
+}
+assert.ok(offset({ mouthWidth: 1 }, 0.0265, -0.071) > 0.005);
+assert.ok(offset({ mouthWidth: -1 }, 0.0265, -0.071) > -0.0055, 'malá ústa zůstanou v mezích anatomie');
 assert.ok(offset({ jawWidth: 1 }, 0.027, -0.071) > offset({ jawWidth: -1 }, 0.027, -0.071));
 assert.ok(offset({ cheekbones: 1, cheeks: 1 }, 0.056, -0.023) < offset({ cheekbones: 1 }, 0.056, -0.023));
 const tissue = Object.create(Flesh.prototype);
@@ -130,6 +136,18 @@ for (let years = 18; years <= 90; years++) {
 for (const [words, years] of [['šedesát let', 60], ['sedmdesát pět let', 75], ['devadesát let', 90]]) {
   assert.equal(yearsOf(readDescription(words, 'male').character.shape.age), years);
 }
+const makeup = readDescription('Žena. Výrazné oční stíny.');
+assert.deepEqual([makeup.unknown, makeup.unseen, makeup.clash], [[], [], []]);
+assert.deepEqual(makeup.character.shape, readDescription('Žena').character.shape);
+assert.equal(makeup.character.colors.shadowStrength, 95);
+assert.ok(makeup.character.colors.shadow);
+const painted = saveConfig('female', makeup.character);
+assert.deepEqual(loadConfig(painted).character.colors, makeup.character.colors);
+assert.deepEqual(loadText(saveText('female', makeup.character)).character.colors, makeup.character.colors);
+const plainConfig = JSON.parse(painted);
+delete plainConfig.colors.shadow;
+delete plainConfig.colors.shadowStrength;
+assert.equal(loadConfig(JSON.stringify(plainConfig)).character.colors.shadow, null);
 const older = readDescription('Žena. 75 let. Jemné vrásky. Androgynní obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
 assert.deepEqual(older.shape, { age: ageOf(75), creases: 0.23, character: 0, silver: 0, thinning: 0 });
 assert.deepEqual(loadText(saveText('female', older)).character.shape, older.shape);
@@ -288,6 +306,12 @@ assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
   assert.match(saveText('male', tee.character), /krátkými rukávy/);
   assert.match(saveText('male', tee.character), /široké kalhoty/i);
   assert.equal(read('Žena s polodlouhými vlasy.').character.groom.hair.length, 0.7);
+  // Tmavá kůže je mezi snědou a hnědou, velmi tmavá je tmavě hnědá.
+  const light = (hex) => [1, 3, 5].reduce((sum, i) => sum + parseInt(hex.slice(i, i + 2), 16), 0);
+  const skin = (text) => read(text).character.colors.skin;
+  assert.ok(light(skin('Muž. Snědá kůže.')) > light(skin('Muž. Tmavá kůže.')));
+  assert.ok(light(skin('Muž. Tmavá kůže.')) > light(skin('Muž. Hnědá kůže.')));
+  assert.equal(skin('Muž s velmi tmavou kůží.'), skin('Muž. Tmavě hnědá kůže.'));
   // Obličej svého pohlaví se nepopisuje, „neutrální“ jen vrátí výchozí, popis říká „androgynní“.
   assert.doesNotMatch(describe(read('Muž. Maskulinní obličej.').character, 'male'), /obličej/);
   assert.deepEqual(read('Muž. Neutrální obličej.').character.shape, {});
@@ -296,3 +320,39 @@ assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
   for (const sex of ['male', 'female']) for (let i = 0; i < 100; i++) assert.doesNotMatch(describe(generate(sex), sex), /neutrální/i);
 }
 console.log('Popis, historie a mimika v pořádku');
+
+// Náhodný popis: pohlaví a 1–4 další základní charakteristiky, 0–5 zvláštních rysů; vše srozumitelné.
+{
+  let seedValue = 1;
+  const random = () => ((seedValue = (seedValue * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = 0; i < 200; i++) {
+    const sex = i % 2 ? 'female' : 'male';
+    const text = randomDescription(sex, random);
+    const sentences = text.split('. ');
+    assert.ok(sentences.length >= 2 && sentences.length <= 10, text);
+    const { sex: found, unknown, unseen, dropped } = readDescription(text, sex === 'male' ? 'female' : 'male');
+    assert.equal(found, sex, text);
+    assert.deepEqual([unknown, unseen, dropped], [[], [], []], text);
+  }
+}
+// Co text neurčí, doplní seed: mírně, stále stejně se stejným seedem a nezávisle na dalších slovech.
+{
+  const make = (text, seed) => { const r = readDescription(text, 'female'); return individualize(r.character, r.sex, r.ops, seed); };
+  const plain = make('Žena.', 7);
+  assert.deepEqual(make('Žena.', 7), plain);
+  assert.notDeepEqual(make('Žena.', 8).shape, plain.shape);
+  const nose = make('Žena. Velký nos.', 7);
+  assert.equal(nose.shape.noseSize, readDescription('Žena. Velký nos.', 'female').character.shape.noseSize);
+  assert.equal(nose.shape.eyeSize, plain.shape.eyeSize); // přidané slovo jiné rysy nemění
+  assert.equal(nose.colors.eyes, plain.colors.eyes);
+  assert.equal(make('Žena. Zelené oči.', 7).colors.eyes, readDescription('Žena. Zelené oči.', 'female').character.colors.eyes);
+  assert.equal(make('Žena. Blond vlasy.', 7).groom.color, readDescription('Žena. Blond vlasy.', 'female').character.groom.color);
+  for (let seed = 0; seed < 50; seed++) {
+    const { shape } = make('Žena.', seed);
+    for (const [key, value] of Object.entries(shape)) if (key !== 'age') assert.ok(Math.abs(value) <= 0.15, key);
+    // Odchylky jsou pod prahem slov: popis postavy je stejný jako bez nich (jen věk se liší).
+    const bare = 'Žena. Holá hlava. Tělová kůže. Hnědé oči. Hnědé obočí.';
+    const varied = make(bare, seed);
+    assert.equal(describe({ ...varied, shape: { ...varied.shape, age: 0 } }, 'female'), describe(readDescription(bare, 'female').character, 'female'), String(seed));
+  }
+}

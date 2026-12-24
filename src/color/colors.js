@@ -1,7 +1,7 @@
 import { normalize } from '../grades.js';
 
 // Barvy postavy: kůže, vlasy (s vousy a obočím), oči a rty. Text čte character/read.js, bez závislosti na scéně.
-export const DEFAULT_COLORS = { skin: '#b98a70', eyes: '#5d3a1d', lips: null }; // stejné pro obě postavy
+export const DEFAULT_COLORS = { skin: '#b98a70', eyes: '#5d3a1d', lips: null, shadow: null, shadowStrength: 65 }; // stejné pro obě postavy
 export const DEFAULT_HAIR = '#4a3020';
 
 // Řádek: [kmeny slova, barva, odstíny pro „světle“ a „tmavě“]. Bez odstínů se barva jen zesvětlí nebo ztmaví.
@@ -10,7 +10,24 @@ const LIGHT = 'svetl(?:a|e|ou|y|ych|ym|yma|ymi|ejsi\\w*)|nejsvetlejsi\\w*|svetlo
 const DARK = 'tmav(?:a|e|ou|y|ych|ym|yma|ymi|si\\w*|ejsi\\w*)|nejtmavsi\\w*|temn\\w*|tmavouck\\w*';
 const GRAY = 'sediv\\w*|sed(?:y|a|e|ou|ej|ym|ych|yma|ymi)|sedav\\w*|popelav\\w*|popelov\\w*|ocelov\\w*|kourov\\w*|myson\\w*';
 const RED = 'cerven\\w*|rud(?:a|e|ou|y|ej|ych|ym|yma|ymi)|krvav\\w*|karminov\\w*|sarlatov\\w*|rubinov\\w*|ohniv\\w*';
+export const NATURAL_SHADOW = '#694237';
+// Nulová intenzita líčení vypne. Samotný posuvník zapne přirozený odstín.
+export function paintedColors(colors, part, value) {
+  if ((part === 'shadow' && !value) || (part === 'shadowStrength' && !value)) {
+    return { ...colors, shadow: null, shadowStrength: DEFAULT_COLORS.shadowStrength };
+  }
+  if (part === 'shadowStrength') return { ...colors, shadow: colors.shadow ?? NATURAL_SHADOW, shadowStrength: value };
+  return { ...colors, [part]: value ?? DEFAULT_COLORS[part] };
+}
+
 const TABLES = {
+  shadow: [
+    ['prirozen\\w*|hned\\w*|cokoladov\\w*', NATURAL_SHADOW], ['bronzov\\w*|meden\\w*', '#9d5736'],
+    ['ruzov\\w*|staroruzov\\w*', '#a05061'], ['svestkov\\w*|vinov\\w*', '#59283f'],
+    ['kourov\\w*|sed\\w*', '#38313c'], ['cern\\w*', '#181318'], ['fialov\\w*', '#643d81'],
+    ['modr\\w*', '#304878'], ['zelen\\w*', '#345340'], ['zlat\\w*', '#bd8439'],
+    [LIGHT, '#bb8869'], [DARK, '#332022'],
+  ],
   skin: [
     ['telov\\w*|prirozen\\w*', DEFAULT_COLORS.skin],
     ['porcelanov\\w*|alabastrov\\w*|mlecn\\w*|mramorov\\w*|slonovin\\w*|snehov\\w*|perletov\\w*|prusvitn\\w*|pruhledn\\w*', '#dcbcaa'],
@@ -20,7 +37,7 @@ const TABLES = {
     ['olivov\\w*|zazloutl\\w*|nazloutl\\w*|sezloutl\\w*|zlut\\w*', '#a17e56'],
     ['sned\\w*|karamelov\\w*|skoricov\\w*|pocern\\w*|mulatsk\\w*|indiansk\\w*|arabsk\\w*|cikansk\\w*|kakaov\\w*', '#85573a'],
     ['cokolad\\w*|hned\\w*|kav(?:y|ov\\w*)|mahagonov\\w*', '#5e3a27', { svetle: '#7a4f36', tmave: '#402519' }],
-    [DARK, '#472b1f'],
+    [DARK, '#6b4430'], // běžně tmavší hnědá; velmi tmavá je až tmavě hnědá
     ['cern\\w*|ebenov\\w*|uhlov\\w*', '#2b1a14'],
     [`${GRAY}|mrtvoln\\w*|kamenn\\w*`, '#85888a'],
     ['bil\\w*|snehobil\\w*|albinsk\\w*|albinotick\\w*', '#e3dad4'],
@@ -83,7 +100,7 @@ const IMPLIED = [
 ];
 export const impliedPart = (word) => IMPLIED.find(([part, re]) => re.test(word.replace(/^(svetle|tmave) /, '')) && colorOf(part, word))?.[0];
 // Podstatná jména, ke kterým se barva váže.
-export const COLOR_NOUNS = { skin: 'kuz(?:e|i|ich|emi)|plet(?:i|e)?|pokozk\\w*|teint\\w*|komplex\\w*' };
+export const COLOR_NOUNS = { shadow: 'stin(?:y|u|um|ech|ama|em)?', skin: 'kuz(?:e|i|ich|emi)|plet(?:i|e)?|pokozk\\w*|teint\\w*|komplex\\w*' };
 
 export function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
@@ -103,6 +120,7 @@ export const COLOR_MENU = [
   { part: 'skin', title: 'Kůže', noun: 'kůže', words: ['tělová', 'porcelánová', 'bledá', 'růžová', 'opálená', 'olivová', 'snědá', 'hnědá', 'tmavá', 'černá', 'šedá', 'zelená', 'modrá', 'červená'], more: ['bílá', 'fialová', 'zlatá'] },
   { part: 'hair', title: 'Vlasy, vousy a obočí', noun: 'vlasy', words: ['blond', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'kaštanové', 'rezavé', 'černé', 'prošedivělé', 'šedivé', 'stříbrné', 'bílé', 'červené', 'oranžové', 'růžové', 'fialové', 'modré', 'zelené'], more: [] },
   { part: 'eyes', title: 'Oči', noun: 'oči', words: ['modré', 'světle modré', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'zelené', 'šedé', 'oříškové', 'jantarové', 'černé', 'tyrkysové', 'fialové', 'červené'], more: ['bílé'] },
+  { part: 'shadow', title: 'Oční stíny', noun: 'oční stíny', words: ['žádné', 'hnědé', 'bronzové', 'růžové', 'švestkové', 'kouřové', 'černé', 'fialové', 'modré', 'zelené', 'zlaté'], more: ['světlé', 'tmavé'] },
   { part: 'lips', title: 'Rty', noun: 'rty', words: ['přirozené', 'světlé', 'tmavé', 'růžové', 'malinové', 'červené', 'vínové', 'korálové', 'broskvové', 'hnědé', 'bledé', 'fialové', 'černé'], more: ['modré', 'bílé'] },
 ];
 

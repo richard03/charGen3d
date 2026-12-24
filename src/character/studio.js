@@ -1,6 +1,6 @@
-import { clothesIn, loadOutfit, outfitWords, randomOutfit } from '../clothes/outfit.js';
+import { loadOutfit, outfitWords } from '../clothes/outfit.js';
 import { describe, ladder, newCharacter, readDescription } from './describe.js';
-import { GROOM_MENU, groomFor, groomNotes } from '../hair/styles.js';
+import { GROOM_MENU, emptyGroom, groomFor, groomNotes } from '../hair/styles.js';
 import { ageOf, AUTOMATIC } from '../shape/age.js';
 import { PARAMS } from '../shape/shape.js';
 import { FACE, FACE_PARAMS } from '../face/face.js';
@@ -8,8 +8,10 @@ import { SHAPE_MENU } from '../shape/adjectives.js';
 import { applyOps, readOps } from './read.js';
 import { sexIn } from './sex.js';
 
-// Každý výběr používá stejná česká slova jako editor. Postava vzniká jen z textu,
-// takže stejný popis dá vždy stejnou postavu.
+const ranges = new Map([...PARAMS, ...FACE_PARAMS].map(([key,,,min = -1]) => [key, min]));
+
+// Každý výběr používá stejná česká slova jako editor. Slovní popis postavu jednoznačně neurčuje: určí, co jmenuje,
+// a o zbytku rozhodne náhoda (viz individualize). Jednoznačný je až JSON (saveConfig).
 const meanings = new Map();
 // Parametry, které slovo nastaví, a nejsilnější z nich.
 function meaning(text) {
@@ -130,30 +132,128 @@ export function generate(sex, random = Math.random) {
   return readDescription(traits.filter(Boolean).join('. '), sex).character;
 }
 
-// Celá náhodná postava i s oblečením.
-export function generateAll(sex, random = Math.random) {
-  return { ...generate(sex, random), outfit: randomOutfit(sex, random) };
+// --- Náhodný popis ---
+// Náhodná postava vzniká z krátkého popisu: pohlaví a 1–4 další základní charakteristiky (stavba, věk, kůže,
+// vlasy) a 0–5 zvláštních rysů (oči, rty, nos, vousy, pihy…). Co popis nezmíní, doplní individualize.
+const AGES = { male: ['mladík', 'mladý muž', 'starší muž', 'stařec', '20 let', '45 let', '60 let'], female: ['dívka', 'mladá žena', 'starší žena', 'stařena', '20 let', '45 let', '60 let'] };
+export function randomDescription(sex, random = Math.random) {
+  const choose = (list) => list[Math.floor(random() * list.length)];
+  const male = sex === 'male';
+  const at = male ? 0 : 1;
+  const weighted = (table) => {
+    const entries = Object.entries(table).filter(([, w]) => w[at] > 0);
+    let left = random() * entries.reduce((sum, [, w]) => sum + w[at], 0);
+    return (entries.find(([, w]) => (left -= w[at]) < 0) ?? entries.at(-1))[0];
+  };
+  const cut = weighted(CUTS);
+  const bald = cut === 'holá hlava';
+  // Základní charakteristiky: pohlaví vždy, k němu 1–4 z ostatních.
+  const basics = {
+    build: () => `${degreed(`${weighted(Object.fromEntries(BUILDS.map((w) => [w, BUILD_LEAN[w] ?? [1, 1]])))} postava`, random)}`,
+    age: () => choose(AGES[sex]),
+    skin: () => `${choose(NATURAL.skin)} kůže`,
+    hairColor: () => `${choose(NATURAL.hair)} ${bald ? 'obočí' : 'vlasy'}`,
+    cut: () => cut,
+  };
+  const chosen = shuffled(Object.keys(basics), random).slice(0, 1 + Math.floor(random() * 4));
+  // Zvláštní rysy: 0–5, každý jiný parametr.
+  const taken = new Set();
+  const specifics = [];
+  const take = (text) => {
+    const { keys } = meaning(text);
+    if (keys.some((k) => taken.has(k))) return;
+    keys.forEach((k) => taken.add(k));
+    specifics.push(text);
+  };
+  const extras = [
+    () => `${choose(NATURAL.eyes)} oči`,
+    () => `${choose(NATURAL.lips)} rty`,
+    () => choose(['pihy', 'jemné pihy', 'výrazné pihy']),
+    () => `${weighted(BROW_TRAITS)} obočí`,
+    () => weighted(BROWS),
+    ...(male ? [() => weighted(BEARDS)] : []),
+    ...(!bald ? [() => `${choose(['vlnité', 'kudrnaté', 'rovné', 'rozcuchané', 'husté', 'řídké'])} vlasy`] : []),
+    ...FEATURES.map((group) => () => {
+      const pool = group.filter((text) => random() < lean(text, at));
+      return pool.length ? degreed(choose(pool), random) : null;
+    }),
+  ];
+  const count = Math.floor(random() * 6);
+  for (const make of shuffled(extras, random)) {
+    if (specifics.length >= count) break;
+    const text = make();
+    if (text) take(text);
+  }
+  const words = [...chosen.map((key) => basics[key]()), ...specifics];
+  const sentence = (text) => text[0].toUpperCase() + text.slice(1);
+  // „Stařec“ už pohlaví říká sám, „Muž. Stařec.“ by bylo dvakrát.
+  const who = words.findIndex((word) => AGES[sex].includes(word) && sexIn(word));
+  const first = who >= 0 ? words.splice(who, 1)[0] : male ? 'Muž' : 'Žena';
+  return [first, ...words].map(sentence).join('. ') + '.';
 }
 
-// Co text říká, zůstane; ostatní doplní náhoda. Napsané se použije na náhodnou postavu,
-// takže má vždy přednost. Oblečení se losuje, jen když o něm text mlčí.
-export function embellish(text, sex, random = Math.random) {
-  const clothes = clothesIn(text);
-  const kept = readDescription(text, sex);
-  const { ops } = readOps(clothes.text, kept.sex);
-  const character = applyOps(generate(kept.sex, random), ops);
-  const dressed = clothes.text !== text.normalize('NFC');
-  return {
-    sex: kept.sex,
-    character: { ...character, groom: groomFor(kept.sex, character.groom), outfit: dressed ? kept.character.outfit : randomOutfit(kept.sex, random) },
+// --- Co popis neurčí ---
+// Stejný popis dává pokaždé trochu jinou postavu: parametry, o kterých text mlčí, se mírně odchýlí od výchozích
+// hodnot, barva vlasů a očí je některá přirozená, pleť se mírně liší a věk leží mezi 24 a 42 lety. Odchylky jsou
+// tak malé, aby je popis nemusel jmenovat a postava odpovídala tomu, co si člověk pod textem představí.
+// Rozhoduje seed: dokud se nezmění, úprava textu změní jen to, co text nově řekne. Každý parametr má vlastní
+// náhodu ze seedu, takže nezávisí na tom, které jiné parametry text určil.
+const VARIED = [...ranges.keys()].filter((key) => ranges.get(key) === -1 && !AUTOMATIC.includes(key) && key !== 'age');
+const SPREAD = 0.15; // největší odchylka parametru
+const NARROW = { noseHump: 0.08, foreheadSlope: 0.1 }; // u nich už malá hodnota má vlastní slovo („rovný nos“)
+const MILD_SKIN = ['bledá', 'tělová', 'tělová', 'tělová', 'růžová'];
+// Běžné účesy, když text střih nejmenuje (holá hlava, číro nebo dredy by si pod „muž“ nikdo nepředstavil).
+const COMMON_CUTS = {
+  male: ['sestřih', 'sestřih', 'sestřih', 'ježek', 'podhol', 'patka'],
+  female: ['dlouhé vlasy', 'dlouhé vlasy', 'rozpuštěné vlasy', 'vlasy s ofinou', 'mikádo', 'culík', 'cop', 'drdol', 'pixie'],
+};
+const STYLE = ['length', 'tie', 'crown', 'dreads', 'sides', 'fringe'];
+const restyles = (op) => op.groom && [emptyGroom(), applyOps(newCharacter(), readOps('dlouhé vlasy').ops).groom]
+  .some((groom) => STYLE.some((key) => op.groom(groom).hair[key] !== groom.hair[key]));
+function seeded(seed, key) {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 0x85ebca6b) >>> 0;
+  return () => {
+    h = (h + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(h ^ (h >>> 15), h | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+export const newSeed = () => Math.floor(Math.random() * 2 ** 31);
+// ops: operace přečtené z textu (readDescription), podle nich se pozná, co text určil.
+export function individualize(character, sex, ops, seed) {
+  const touched = new Set(ops.flatMap((op) => [...Object.keys(op.set ?? {}), ...Object.keys(op.like ?? {}), ...Object.keys(op.is ?? {}), ...(op.unset ?? [])]));
+  const shape = { ...character.shape };
+  for (const key of VARIED) {
+    if (touched.has(key) || key in shape) continue;
+    const random = seeded(seed, key);
+    shape[key] = Math.round((random() - random()) * (NARROW[key] ?? SPREAD) * 100) / 100;
+  }
+  if (!touched.has('age') && !('age' in shape)) shape.age = ageOf(24 + Math.floor(seeded(seed, 'age')() * 19));
+  // Barvy: co text nepojmenuje, vybere se z přirozených odstínů.
+  const painted = new Set(ops.map((op) => op.paint?.part).filter(Boolean));
+  const recolors = (op) => op.groom && ['#010203', '#fefdfc'].some((color) => op.groom({ ...emptyGroom(), color }).color !== color);
+  const extra = [];
+  const pick = (key, list) => list[Math.floor(seeded(seed, key)() * list.length)];
+  if (!painted.has('eyes')) extra.push(`${pick('eyes', NATURAL.eyes)} oči`);
+  if (!painted.has('skin')) extra.push(`${pick('skin', MILD_SKIN)} kůže`);
+  // Střih: když ho text neurčí, nejdřív náhodný běžný a na něj, co text o vlasech říká (barva, vlny…).
+  let { groom } = character;
+  if (!ops.some(restyles)) {
+    const cut = applyOps({ ...character, groom: emptyGroom() }, readOps(pick('cut', COMMON_CUTS[sex]), sex).ops.filter((op) => op.groom));
+    groom = applyOps(cut, ops.filter((op) => op.groom)).groom;
+  }
+  // Barva vlasů jen jako barva: slovo „vlasy“ by holé hlavě vrátilo vlasy.
+  if (!ops.some(recolors)) groom = { ...groom, color: applyOps(newCharacter(), readOps(`${pick('hair', NATURAL.hair)} vlasy`).ops).groom.color };
+  const colored = applyOps({ ...character, shape, groom }, extra.flatMap((text) => readOps(text, sex).ops).filter((op) => op.paint));
+  return { ...colored, groom: groomFor(sex, colored.groom) };
 }
 
 export function saveText(sex, person) {
   return [describe(person, sex), outfitWords(person.outfit, sex)].filter(Boolean).join(' ');
 }
 
-const ranges = new Map([...PARAMS, ...FACE_PARAMS].map(([key,,,min = -1]) => [key, min]));
 const allowed = {
   comb: ['side', 'forward', 'back', 'up'], part: ['none', 'left', 'right', 'center'],
   tie: ['none', 'ponytail', 'low', 'twintails', 'bun', 'braid', 'braids'],
@@ -190,7 +290,11 @@ export function loadConfig(text) {
   }
   const hex = (v) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v);
   for (const key of Object.keys(person.colors)) {
-    if (!hex(colors?.[key]) && !(key === 'lips' && colors?.lips === null)) invalid();
+    // Dříve uložené postavy nemají oční stíny.
+    if ((key === 'shadow' || key === 'shadowStrength') && colors?.[key] === undefined) continue;
+    if (key === 'shadowStrength') {
+      if (!Number.isInteger(colors[key]) || colors[key] < 1 || colors[key] > 100) invalid();
+    } else if (!hex(colors?.[key]) && !(person.colors[key] === null && colors?.[key] === null)) invalid();
     person.colors[key] = colors[key];
   }
   if (!hex(groom?.color)) invalid();

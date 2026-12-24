@@ -12,7 +12,7 @@ export const FACE_TOPICS = {
     ['uzk|uzouck|stihl|tenk', 'uzsi|tensi|tenci', { headWidth: -0.8 }],
     ['hranat|ctvercov|ctverhrann|krabicovit', '', { jawWidth: 0.9, chinWidth: 0.7, cheeks: -0.1 }],
     ['ovaln|vejcit|elipsovit|soumern|symetrick|pravideln|souladn', '', { faceLength: 0.25, jawWidth: -0.3, chinWidth: -0.2 }],
-    ['srdcit|srdcov|srdickov|trojuhelnikov|trojuhelnickov', '', { jawWidth: -0.8, chinWidth: -0.6, cheekbones: 0.5, headWidth: 0.2 }],
+    ['srdcit|srdcov|srdickov|trojuhelnikov|trojuhelnickov', '', { jawWidth: -0.6, chinWidth: -0.6, cheekbones: 0.5, headWidth: 0.2, cheeks: 0.2 }],
     ['lisc', '', { jawWidth: -0.8, chinWidth: -0.6, cheekbones: 0.5, headWidth: 0.2 }, { whole: true }],
     ['huben|vyhubl|propadl|strhan|vpadl|vyzabl|vychrtl|kostnat|pohubl|prepadl|vychudl', '', { cheeks: -0.9, cheekbones: 0.5, jawWidth: -0.2 }],
     ['baculat|boubelat|buclat|pln|tlust|opuchl|oteklych?|otekl|nafoukl|macat|kypr|mekk', 'tlustsi', { cheeks: 0.9, jawWidth: 0.3, neckWidth: 0.2 }],
@@ -42,7 +42,7 @@ export const FACE_TOPICS = {
     ['jemn|nevyrazn|mal|slab|ploch|tenk|drobn', 'mensi|plossi|tensi|tenci', { brow: -0.9 }],
   ]],
   eyes: ['oci|ocim|ocich|ocima|oko|oka|okem|ock(?:a|ama|o)|vick\\w*|kukadl\\w*|duhovk\\w*|bulv\\w*|pohled\\w*|zrak\\w*', [
-    ['velk|obrovsk|velik|velikansk|ohromn|detsk', 'vetsi', { eyeSize: 0.8, eyeOpen: 0.25 }],
+    ['velk|obrovsk|velik|velikansk|ohromn|detsk', 'vetsi', { eyeSize: 0.8 }], // velké, ne vytřeštěné
     ['mal|drobn|malick|malink', 'mensi', { eyeSize: -0.8 }],
     ['prasec|koralkov|mysi', '', { eyeSize: -0.8 }, { whole: true }],
     ['kulat|okrouhl', '', { eyeOpen: 0.9, eyeSize: 0.2 }],
@@ -50,8 +50,8 @@ export const FACE_TOPICS = {
     ['vykulen|otevren|vytrestenen|vytresten|vyvalen|vydesen|vyjeven|udiven|prekvapen|rozsiren|poulen', '', { eyeOpen: 1, eyeDepth: 0.4 }],
     ['privren|prizmouren|prihmouren|uzk|ospal|unaven|zuzen|poloprivren|zavren|zasnen|lin|mdl|sterbinov|skviritkov', 'uzsi|linejsi', { eyeOpen: -0.8 }],
     ['mandlov|mandlovit|mandl|orientaln', '', { eyeTilt: 0.5, eyeOpen: -0.4, eyeSize: 0.2 }, { whole: true }],
-    ['sikm|zesikmen|asijsk', '', { eyeTilt: 0.9, eyeOpen: -0.25 }],
-    ['kocic|lisc', '', { eyeTilt: 0.9, eyeOpen: -0.25 }, { whole: true }],
+    ['sikm|zesikmen|asijsk', '', { eyeTilt: 0.9, eyeOpen: -0.6 }], // šikmé oči jsou i nízké
+    ['kocic|lisc', '', { eyeTilt: 0.9, eyeOpen: -0.45 }, { whole: true }],
     ['smutn|svesen|povisl|povadl|melancholick|uplakan', '', { eyeTilt: -0.9 }],
     ['psi|stenec', '', { eyeTilt: -0.9 }, { whole: true }],
     ['zapadl|hlubok|vpadl|propadl|hloubkov|zapusten', 'hlubsi', { eyeDepth: -0.9 }],
@@ -123,7 +123,8 @@ export const FACE_TOPICS = {
   mouth: ['usta|ustech|usty|ustum|ust|pus(?:a|u|e|ou|y|inka|inku|inkou)|hub(?:a|u|e|ou|y|icka)|tlam\\w*|papul\\w*', [
     ['velk|sirok|obrovsk|prostoreck', 'vetsi|sirsi', { mouthWidth: 0.9 }],
     ['zabi', '', { mouthWidth: 0.9 }, { whole: true }],
-    ['mal|uzk|drobn|malink|malick', 'mensi|uzsi', { mouthWidth: -0.9 }],
+    // Malá ústa mívají i užší rty; plné rty, pokud je popis zmíní, platí dál.
+    ['mal|uzk|drobn|malink|malick', 'mensi|uzsi', { mouthWidth: -0.9 }, { like: { lips: -0.4 }, is: { mouthWidth: [-1, -0.3] } }],
     ['pln|smysln|naspulen|kypr|masit', '', { lips: 0.9 }],
     ['tenk|sevren', 'tensi|tenci', { lips: -0.9 }],
     // Zapadlá ústa bezzubého starce, vystouplá ústa s předsunutými rty.
@@ -157,7 +158,7 @@ export const FACE_TOPICS = {
     ['spicat|uzk|ostr|zaspicatel', 'uzsi', { chinWidth: -1, chinLength: 0.25 }],
     ['sirok|hranat', 'sirsi', { chinWidth: 0.9 }],
     ['kulat|obl|zaoblen|okrouhl', '', { chinWidth: 0.3, chinForward: -0.1 }],
-    ['vystoupl|vystrcen|predsunut|vysunut|vystupujic|predkus', '', { chinForward: 1 }],
+    ['vystoupl|vystrcen|predsunut|vysunut|vystupujic|predkus', '', { chinForward: 1 }, { like: { chinLength: 0.3 }, is: { chinForward: [0.3, 1] } }],
     ['ustupujic|zapadl|ustoupl|zasunut|uskocen', '', { chinForward: -1 }],
   ]],
   ears: ['us(?:i|ima|im|ich)|uch(?:o|a|em|u)|boltc\\w*|boltec|usisk\\w*|ousk\\w*|slech\\w*', [
