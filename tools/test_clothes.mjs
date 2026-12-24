@@ -7,7 +7,7 @@ import { BodyShape } from '../src/shape/shape.js';
 import { prepareCorrectives } from '../src/shape/correct.js';
 import { Flesh } from '../src/shape/flesh.js';
 import { Wardrobe } from '../src/clothes/linen.js';
-import { bodyPart, cuttingMap, fieldOf } from '../src/clothes/shell.js';
+import { bodyPart, cuttingMap, fieldOf, landmarks, seamRadii } from '../src/clothes/shell.js';
 import { tuckAt } from '../src/clothes/tuck.js';
 import { GARMENTS, WEARABLE, underwear, piece, randomOutfit } from '../src/clothes/outfit.js';
 import { readDescription, toggleTag } from '../src/character/describe.js';
@@ -160,6 +160,60 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   }
   wardrobe.update([piece('braies', undefined, { length: 'knee' }), piece('trousers', undefined, { length: 'above' })]);
   assert.ok(wardrobe.parts.get('braies')?.geometry.index.count, 'Spodky vykukují pod krátkými kalhotami');
+  if (sex === 'female') {
+    const params = {
+      age: 0.17, height: -0.6, fat: -0.05, muscle: 0.1, belly: 0.09, chest: -0.02,
+      shoulders: -0.02, hips: 0.08, arms: -0.09, asymmetry: -0.05,
+    };
+    shape.apply(params);
+    update(shape.params);
+    body.shapeUsed = params;
+    rig.apply(new Map());
+
+    const { centerZ } = landmarks(shape, true);
+    const bare = { index: shape.skin.index, attributes: { position: shape.skin.position } };
+    const closeTo = (mesh, surface, row, maxGap) => {
+      const segments = 48;
+      const p = mesh.geometry.attributes.position;
+      const y = p.getY(row);
+      const [frontRadius, backRadius] = seamRadii(bare, y, centerZ, 2);
+      const origin = row ? centerZ + (frontRadius - backRadius) / 2 : centerZ;
+      const radii = seamRadii(surface, y, origin, segments);
+      for (let i = 0; i < segments; i++) {
+        const angle = i * 2 * Math.PI / segments;
+        const radius = p.getX(row + i) * Math.sin(angle) + (p.getZ(row + i) - origin) * Math.cos(angle);
+        const gap = radius - radii[i];
+        assert.ok(radii[i] > 0 && gap > 0 && gap < maxGap, `Odsazení v pase: ${gap}`);
+      }
+    };
+    const belt = piece('belt');
+    wardrobe.update([belt]);
+    const fittedBelt = wardrobe.parts.get('belt');
+    closeTo(fittedBelt, bare, 3 * 48, 0.014);
+    scene.updateMatrixWorld(true);
+    skin.skeleton.update();
+    assert.equal(crossings(fittedBelt, skin), 0, 'Opasek neprochází kůží');
+
+    const outfit = [...underwear(sex), piece('shirt', undefined, { sleeves: 'none', material: 'wool', length: 'crop' }),
+      piece('skirt', undefined, { length: 'floor' }), piece('shoes'), belt];
+    wardrobe.update(outfit);
+    const skirt = wardrobe.parts.get('skirt:tube');
+    assert.ok(!wardrobe.parts.has('braies'), 'Dlouhá sukně zakrývá celý lem spodků');
+    closeTo(skirt, bare, 0, 0.024);
+    const overSkirt = wardrobe.parts.get('belt');
+    closeTo(overSkirt, skirt.geometry, 3 * 48, 0.014);
+    scene.updateMatrixWorld(true);
+    assert.equal(crossings(overSkirt, skirt), 0, 'Opasek neprochází pasem sukně');
+
+    const longUnderwear = piece('braies', undefined, { length: 'knee' });
+    wardrobe.update([longUnderwear]);
+    const fullHeight = wardrobe.parts.get('braies').pattern.high;
+    wardrobe.update([longUnderwear, piece('skirt', undefined, { length: 'mini' })]);
+    const visible = wardrobe.parts.get('braies');
+    assert.ok(visible.geometry.index.count > 0 && visible.pattern.high < fullHeight, 'Pod krátkou sukní zbývá jen spodní část spodků');
+    wardrobe.update([longUnderwear]);
+    assert.equal(wardrobe.parts.get('braies').pattern.high, fullHeight, 'Po svlečení sukně se vrátí celý střih spodků');
+  }
   // Těžký kabát měkké spodní vrstvy splácne: přes košili a prádlo stojí jen o málo dál než na holém těle.
   const coatAt = (outfit) => {
     wardrobe.update(outfit);
@@ -197,8 +251,41 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
         for (let f = 0; f < 10; f++) wardrobe.animate(1 / 60);
         assert.ok(cloth.geometry.attributes.position.array.every(Number.isFinite));
         assert.equal(crossings(skin, cloth), 0, [garment.item, sex, lod, JSON.stringify(params), name].join(' '));
+        if (garment.item === 'cape' && name === 'klid') {
+          const clasp = wardrobe.parts.get('cape:clasp').geometry.attributes.position;
+          const p = cloth.geometry.attributes.position;
+          const width = p.count / (cloth.cloth.rows + 1);
+          const hem = p.count - width;
+          const back = (width - 1) / 2;
+          assert.ok(clasp.getZ(0) > landmarks(shape, true).neckZ, 'Spona je vpředu');
+          for (const tip of [0, width - 1]) {
+            assert.ok(Math.abs(p.getY(tip) - clasp.getY(0)) < 0.01 * shape.metrics.size,
+              'Oba cípy horního lemu končí uprostřed spony');
+          }
+          assert.ok(p.getX(hem) > 0 && p.getX(p.count - 1) < 0 && p.getZ(hem) > 0, 'Plášť se rozevírá vpředu');
+          const waist = Math.round(cloth.cloth.rows / 2) * width;
+          assert.ok(Math.abs(p.getZ(hem + back) - p.getZ(waist + back)) < 0.12 * shape.metrics.size,
+            'Zadní lem splývá pod pasem');
+        }
       }
     }
+  }
+  // Přidání měšce k už oblečenému plášti musí změnit i jeho obrys.
+  shape.apply({});
+  update(shape.params);
+  body.shapeUsed = {};
+  rig.apply(new Map());
+  const layers = [piece('braies'), piece('trousers', undefined, {fit:'tight', length:'calf'}),
+    piece('shirt', undefined, {sleeves:'short', length:'hip'}), piece('vest', undefined, {closure:'closed'})];
+  const cape = piece('cape', undefined, {length:'calf'});
+  wardrobe.update([...layers, cape]);
+  wardrobe.update([...layers, piece('belt', undefined, {pouch:'yes'}), cape]);
+  const pouchBelt = wardrobe.parts.get('belt'), cloak = wardrobe.parts.get('cape:tube');
+  for (const [name, pose] of Object.entries(poses)) {
+    rig.apply(new Map(Object.entries(pose)));
+    wardrobe.animate(1 / 60);
+    assert.equal(crossings(pouchBelt, cloak) + crossings(cloak, pouchBelt), 0,
+      `Opasek s měšcem pod pláštěm ${sex} LOD${lod} ${name}`);
   }
   // Spodní vrstva se po rozepnutí odhalí bez přestavby svého střihu.
   shape.apply({});

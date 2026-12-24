@@ -139,8 +139,7 @@ export const SHELLS = {
   vest: outer, gambeson: outer, mail: { ...outer, field: (v,L) => top(v,L,0.036,'elbow',L.hip-0.09) },
   coat: { ...outer, tube: (L,o) => o.length === 'hip' ? null : {
     top: L.waist + 0.015, bottom: legEnd(L,o.length), flare:0.065, gap:0.011 } },
-  cape: { gap:0.008, smooth:0.82, field:(v,L) => top(v,L,0.032,'none',L.neck-0.125),
-    widen: (v,L) => 0.008+0.022*smoothstep(L.neckZ-v.z,0,0.12), tube: (L,o) => ({top:L.neck-0.045, bottom:legEnd(L,o.length), flare:0.12, gap:0.024}) },
+  cape: { tube: (L, o) => ({ top: L.neck, bottom: legEnd(L, o.length) }) },
   hose: { gap: 0.0012, smooth: 0.15, last: true, field: (v, L) => by(v, { trunk: L.waist - v.y, leg: L.waist - v.y }) },
   trousers: { gap: 0.003, smooth: 0.5,
     field: (v, L, o) => by(v, { trunk: L.waist - v.y, leg: Math.min(L.waist - v.y, v.y - legEnd(L, o.length)) }),
@@ -632,7 +631,11 @@ function shapeLast(nodes, ankle) {
 // a směrem dolů se jen rozšiřuje. Horní okraj se drží pánve, spodek se dělí mezi stehna.
 // Řez hotovým živůtkem. První prstenec šosů se schová těsně pod jeho povrch.
 export function seamRadii(geometry, y, z, count) {
-  const { position } = geometry.attributes, ids = geometry.index.array;
+  return sectionRadii(geometry.attributes.position, geometry.index, y, z, count);
+}
+
+function sectionRadii(position, index, y, z, count, outer = false, include) {
+  const ids = index.array;
   const ray = new THREE.Ray(new THREE.Vector3(0, y, z));
   const result = new Float32Array(count);
   const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), hit = a.clone();
@@ -641,19 +644,37 @@ export function seamRadii(geometry, y, z, count) {
     b.fromBufferAttribute(position, ids[i + 1]);
     c.fromBufferAttribute(position, ids[i + 2]);
     if (y < Math.min(a.y, b.y, c.y) || y > Math.max(a.y, b.y, c.y)) continue;
+    if (include && !(include(ids[i]) && include(ids[i + 1]) && include(ids[i + 2]))) continue;
     for (let j = 0; j < count; j++) {
       const t = j * 2 * Math.PI / count;
       ray.direction.set(Math.sin(t), 0, Math.cos(t));
       if (ray.intersectTriangle(a, b, c, false, hit)) {
         const d = ray.origin.distanceTo(hit);
-        if (!result[j] || d < result[j]) result[j] = d;
+        if (!result[j] || (outer ? d > result[j] : d < result[j])) result[j] = d;
       }
     }
   }
   return result;
 }
 
-export function skirtTube(shape, spec, under, options = {}, binding = null, bodice = null) {
+export function waistRadii(shape, y, z, count, layers) {
+  const { share } = cuttingMap(shape);
+  const { position, index } = shape.skin;
+  const outsideArm = i => share[4 * i + LIMB_ARM] < 0.5;
+  const profile = sectionRadii(position, index, y, z, count, true, outsideArm);
+  for (const mesh of layers) {
+    const { attributes, userData } = mesh.geometry;
+    // Šosy se za pohybu deformují a slupky se mohou splácnout. Střih měříme v klidovém tvaru.
+    const position = mesh.cloth ? attributes.restPosition
+      : userData.loose ? new THREE.BufferAttribute(userData.loose, 3) : attributes.position;
+    const outsideSleeve = userData.part && (i => userData.part[i] !== 'arm');
+    const layer = sectionRadii(position, mesh.fullIndex, y, z, count, true, outsideSleeve);
+    for (let i = 0; i < count; i++) profile[i] = Math.max(profile[i], layer[i]);
+  }
+  return profile;
+}
+
+export function skirtTube(shape, spec, under, options = {}, binding = null, bodice = null, layers = []) {
   const { mesh, position: posAttr } = shape.skin;
   const pos = posAttr.array;
   const map = cuttingMap(shape);
@@ -661,10 +682,9 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
   const { top, bottom, flare, gap } = spec(L, options);
   const scale = shape.metrics.size;
   const M = options.segments ?? 48, N = Math.max(12, Math.round((top - bottom) / (0.02 * 48 / M)) + 1); // prstenec po 2 cm
-  const cape = options.item === 'cape';
-  const open = cape || options.closure === 'open';
+  const open = options.closure === 'open';
   const cz = L.centerZ;
-  const seam = !cape && bodice && seamRadii(bodice, top, cz, M);
+  const seam = bodice && seamRadii(bodice, top, cz, M);
   const heights = Array.from({ length: N }, (_, k) => lerp(top, bottom, k / (N - 1)));
   const radius = heights.map(() => new Float32Array(M));
   const step = (top - bottom) / (N - 1);
@@ -716,14 +736,19 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     return best;
   };
   const data = Object.fromEntries(Object.keys(SIZES).map((k) => [k, []]));
+  // Boky a břicho se v hlubokém dřepu rozšiřují. U plnějších tvarů ponecháme vůli původního střihu.
+  const fullness = Math.max(shape.params.fat, shape.params.belly, shape.params.hips);
+  const waistFit = options.item === 'skirt' ? 0.67 * (1 - smoothstep(fullness, 0.25, 0.85)) : 0;
   const outer = heights.map(() => new Float32Array(M));
   for (let k = 0; k < N; k++) {
     const down = k / (N - 1);
+    const waistBlend = smoothstep(top - heights[k], 0, 0.065 * scale);
+    const waist = waistFit && waistBlend < 1 && waistRadii(shape, heights[k], cz, M, layers);
     const bodyFront = 1 - smoothstep(down, 0.1, 0.65);
     // Vzadu jde sukně s hýžděmi až pod rozkrok (v dřepu se hýždě roztáhnou dozadu).
     const bodyBack = Math.max(bodyFront, 1 - smoothstep(L.crotch - heights[k], 0.04, 0.2));
     for (let m = 0; m <= M; m++) {
-      const slit = cape ? lerp(1.34,2.18,smoothstep(down,0.0,0.16)) : open ? 0.32+0.19*down : 0;
+      const slit = open ? 0.32+0.19*down : 0;
       const angle = slit + (m / M) * (2 * Math.PI - 2*slit);
       const bin = Math.round(angle * M / (2*Math.PI)) % M;
       const body = lerp(bodyFront, bodyBack, smoothstep(-Math.cos(angle), 0, 0.6)) * (seam ? 1 : smoothstep(top - heights[k], 0, 0.07 * scale));
@@ -733,17 +758,12 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
       const fold = Math.sin(angle * 9 + down * 1.4) + 0.35 * Math.cos(angle * 5 - down * 3);
       let r = radius[k][bin] + scale * (gap * smoothstep(down, 0, 0.25) + flare * down ** 1.6
         + down * (0.004 + flare * 0.04) * fold);
+      if (waist?.[bin]) {
+        const fitted = waist[bin] + 0.012 * scale;
+        r = lerp(r, Math.min(r, fitted), (1 - waistBlend) * waistFit);
+      }
       if (seam?.[bin]) r = lerp(seam[bin] - 0.001 * scale, r, smoothstep(top - heights[k], 0, 0.060 * scale));
       const p = [Math.sin(angle) * r, heights[k] + 0.0025 * scale * fold * down ** 3, cz + Math.cos(angle) * r];
-      if (cape) {
-        const spread = smoothstep(top-heights[k],0,0.2*scale);
-        const u = 1 - 2*m/M;
-        const shoulder = Math.abs(shape.byName.get('upperarm_l').next.x);
-        p[0] = u * (shoulder * lerp(0.94,1.22,spread) + down*0.095*scale);
-        p[1] -= scale*(1-spread)*0.024*u*u;
-        p[2] = cz - Math.max(r,0.118*scale) + (u*u*0.025 + 0.009 * Math.cos(u*19))*scale;
-        p[2] = lerp(cz - (0.105-0.013*u*u)*scale,p[2],spread);
-      }
       outer[k][bin] = r;
       const left = smoothstep(Math.sin(angle) * L.side, -0.45, 0.45);
       const weights = new Map([[pelvis, (1 - leg) * (1 - body)]]);
@@ -754,19 +774,13 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
       add(calfR, leg * (1 - left) * (1 - body) * shin);
       const source = body > 0 ? nearest(...p) : -1;
       if (source >= 0) for (let j = 0; j < 4; j++) add(skinIndex.getComponent(source, j), skinWeight.getComponent(source, j) * body);
-      if (cape) {
-        weights.clear();
-        const upper = 1-smoothstep(top-heights[k],0.06,0.39);
-        add(bone('spine_03'),upper);
-        add(pelvis,1-upper);
-      }
       const top4 = [...weights].filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
       const sum = top4.reduce((t, [, w]) => t + w, 0);
       while (top4.length < 4) top4.push([0, 0]);
       data.position.push(...p);
       data.restPosition.push(...p);
       data.uv.push(angle * r, Math.min(heights[k] - bottom, top - heights[k]));
-      if (!cape && binding && source >= 0 && body > 0.999) {
+      if (binding && source >= 0 && body > 0.999) {
         // Plně s tělem: i korekce kloubů (hýždě v dřepu) stejné jako kůže pod sukní.
         const bind = binding(mesh.geometry.attributes, source, source, 0);
         data.skinIndex.push(...bind.ids);
@@ -802,7 +816,7 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     }
     thickness[i] = Math.max(0, (r - Math.hypot(x, z)) / scale) + 0.005;
   }
-  return { geometry: finish(data, triangles), thickness, grid: { M, N, open, cape, full: options.item === 'skirt' } };
+  return { geometry: finish(data, triangles), thickness, grid: { M, N, open, full: options.item === 'skirt' } };
 }
 
 export { SIZES };

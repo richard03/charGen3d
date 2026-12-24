@@ -15,14 +15,13 @@ const fabrics = {
 // XPBD v prostoru scény. První prstenec sleduje přímo kostru, další mají
 // postupně větší volnost. Levý a pravý kraj UV mapy sdílejí jeden bod.
 export class Cloth {
-  constructor(mesh, { M: segments, N, open, cape, full }, shape, material) {
+  constructor(mesh, { M: segments, N, open, full }, shape, material) {
     this.mesh = mesh;
-    // Šosy a plášť mají jeden uzel na dva sloupce. Sukně potřebuje u stehen všechny.
+    // Šosy mají jeden uzel na dva sloupce. Sukně potřebuje u stehen všechny.
     // Mezi nimi se přenáší posun, drobné záhyby zůstanou v klidovém tvaru.
     const M = segments + (open ? 1 : 0);
     this.full = full;
     this.open = open;
-    this.cape = cape;
     this.segments = segments;
     this.M = M;
     this.scale = shape.metrics.size;
@@ -38,7 +37,7 @@ export class Cloth {
         const w = attr.skinWeight.getComponent(index, j);
         if (w) bones.push([attr.skinIndex.getComponent(index, j), w]);
       }
-      const angle = cape ? Math.PI : Math.atan2(rest.x,rest.z - centerZ);
+      const angle = Math.atan2(rest.x,rest.z - centerZ);
       return { panel:this, index, rest, bones, base: v(), outward: new Vector3(Math.sin(angle), 0, Math.cos(angle)), dir: v(), target: v(), prev: v(), p: v(), inverse: new Matrix4(),
         mass: smoothstep(row, 0, N * 0.3), down: row / (N - 1) };
     });
@@ -57,7 +56,7 @@ export class Cloth {
     }
     for (let i = 0; i < this.points.length; i++) this.points[i].support = this.support[i % M];
     this.hipRadius = 0;
-    for (const a of this.points) if (!cape && a.down < 0.28) this.hipRadius = Math.max(this.hipRadius, Math.abs(a.rest.x) / this.scale);
+    for (const a of this.points) if (a.down < 0.28) this.hipRadius = Math.max(this.hipRadius, Math.abs(a.rest.x) / this.scale);
     // Každý uzel nese čtvrtinu sousedních polí. Váhy normalizujeme
     // střední plochou kvůli měřítku a odlišným rozlišením panelů.
     const stride = full ? 1 : 2;
@@ -156,26 +155,6 @@ export class Cloth {
         a.p.lerp(a.target, 1 - Math.exp(-h * (35 - 26 * a.mass)));
       }
     }
-    // Zadní panel musí vést za lýtkem i při rychlém přechodu do běhu.
-    // Vezmeme zadní tečny kapslí v jednotlivých výškách nad podlahou.
-    if (this.cape) {
-      const back = points[0].dir;
-      for (let j = 0; j < points.length; j += M) {
-        const y = points[j].target.y;
-        let limit = -Infinity;
-        for (const c of capsules) {
-          // Zadní obálka se otevírá už nad zvednutou patou. Příliš
-          // ostrý lom u kotníku by při běhu prošel napříč chodidlem.
-          for (const t of [0,1]) {
-            const dy = y - (c.a.y+c.axis.y*t);
-            const reach = (t ? c.r2 : c.r1) + 0.085 * scale;
-            const rear = c.a.dot(back)+c.axis.dot(back)*t;
-            limit = Math.max(limit, rear+reach-Math.max(0,dy-reach)*0.84);
-          }
-        }
-        for (let k=j; k<j+M; k++) points[k].limit = limit;
-      }
-    }
     this.ready = true;
     this.lastStep = h;
     const alpha = this.fabric.stretch / (h * h);
@@ -217,10 +196,6 @@ export class Cloth {
         const local = delta.subVectors(a.p, origin);
         const overlap = a.support + scale * (0.003 + bend * 0.029) - local.dot(a.dir);
         if (overlap > 0) a.p.addScaledVector(a.dir, overlap * bend * smoothstep(local.dot(up) - this.hipY, -0.155 * scale, -0.055 * scale));
-        if (this.cape) {
-          const depth = Math.max(a.limit, a.target.dot(a.dir) - 0.012 * scale);
-          a.p.addScaledVector(a.dir, Math.max(0,depth-a.p.dot(a.dir)));
-        }
         a.p.y = Math.max(0.006 * scale, a.p.y);
       }
     }

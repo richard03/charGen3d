@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cuttingMap, landmarks, seamRadii } from './shell.js';
+import { cuttingMap, landmarks, waistRadii } from './shell.js';
 
 const { smoothstep, lerp } = THREE.MathUtils;
 const tau = 2 * Math.PI;
@@ -32,7 +32,7 @@ export function compressHair(p, fit) {
   p.set(p.x * f, Math.min(p.y, y + h * 0.62), z + (p.z - z) * f);
 }
 
-// Každá řada má jedinou kost. Samostatné prstence tvoří obruby,
+// Samostatné prstence tvoří obruby,
 // pásky a přesahy plátů, barevné detaily přežijí i export do GLB.
 class Rings {
   constructor(shape) {
@@ -40,7 +40,7 @@ class Rings {
     this.bones = shape.skin.mesh.skeleton.bones;
     this.pos = []; this.uv = []; this.ids = []; this.weights = []; this.color = []; this.idx = [];
   }
-  add(name, rows, point, segments = 40) {
+  add(name, rows, point, segments = 40, source) {
     const bone = this.bones.findIndex(b => b.name === name);
     if (bone < 0) throw Error('Chybí kost ' + name);
     for (let j = 0; j < rows.length; j++) for (let i = 0; i < segments; i++) {
@@ -48,8 +48,9 @@ class Rings {
       const n = this.pos.length / 3;
       this.pos.push(x,y,z);
       this.uv.push(i / segments, j / (rows.length - 1));
-      this.ids.push(bone,0,0,0);
-      this.weights.push(1,0,0,0);
+      const skin = source?.(x, y, z);
+      this.ids.push(...(skin?.ids ?? [bone,0,0,0]));
+      this.weights.push(...(skin?.weights ?? [1,0,0,0]));
       this.color.push(tint,tint,tint);
       if (j) {
         const next = i === segments - 1 ? n + 1 - segments : n + 1;
@@ -162,44 +163,65 @@ export function articulate(mesh) {
   position.needsUpdate = normal.needsUpdate = true;
 }
 
-function belt(rings, shape, under, g, parts) {
-  const {waist} = landmarks(shape,true), scale = shape.metrics.size;
-  const p = shape.skin.position, {share} = cuttingMap(shape);
-  let half = 0, front = -Infinity, back = Infinity;
-  for (let i=0;i<p.count;i++) {
-    if (share[4*i]<0.5 || Math.abs(p.getY(i)-waist)>0.038*scale) continue;
-    const d = (under[i]+0.009)*scale;
-    half = Math.max(half,Math.abs(p.getX(i))+d);
-    front = Math.max(front,p.getZ(i)+d);
-    back = Math.min(back,p.getZ(i)-d);
+function belt(rings, shape, g, layers) {
+  const { waist, centerZ: pelvisZ } = landmarks(shape, true);
+  const scale = shape.metrics.size;
+  const onSkirt = layers.some(mesh => mesh.cloth?.full);
+  const center = waist - (onSkirt ? 0.022 * scale : 0);
+  const [frontRadius, backRadius] = waistRadii(shape, center, pelvisZ, 2, []);
+  // Střed pánve je blízko zad. Střed průřezu rozloží vzorky rovnoměrně i po bocích.
+  const centerZ = frontRadius && backRadius ? pelvisZ + (frontRadius - backRadius) / 2 : pelvisZ;
+  const segments = 48;
+  const { position, mesh } = shape.skin;
+  const { skinIndex, skinWeight } = mesh.geometry.attributes;
+  const { share } = cuttingMap(shape);
+  const torso = [];
+  for (let i = 0; i < position.count; i++) {
+    if (share[4*i] > 0.5 && Math.abs(position.getY(i) - center) < 0.065 * scale) torso.push(i);
   }
-  const curve = x=>Math.sign(x)*Math.abs(x)**0.82;
-  // Přesný obvod v pase včetně rozepnuté přednice a vyčnívajícího lemu.
-  const cz = landmarks(shape,true).centerZ;
-  const radius = new Float32Array(40);
-  for (const [key,mesh] of parts) {
-    if (!mesh.envelope && !mesh.cloth || key.startsWith('cape')) continue;
-    const profile = seamRadii(mesh.geometry,waist,cz,40);
-    for(let i=0;i<40;i++) radius[i]=Math.max(radius[i],profile[i]);
-  }
-  for(let i=0;i<40;i++) {
-    const a = i*tau/40;
-    const estimate = Math.hypot(half*curve(Math.sin(a)),(front+back)/2-cz+curve(Math.cos(a))*(front-back)/2);
-    radius[i] = (radius[i] && radius[i]<estimate*1.25 ? radius[i] : estimate)+0.006*scale;
-  }
-  for(let i=0;i<40;i++) radius[i]=Math.max(radius[i],(radius[(i+39)%40]+radius[(i+1)%40])/2);
-  front = cz+radius[0];
-  rings.add('spine_01',[-1,-0.83,0.83,1],(h,a)=>{
-    const r = radius[Math.round(a*40/tau)];
-    return [r*Math.sin(a),waist+scale*h*0.025,cz+r*Math.cos(a),Math.abs(h)===1?0.35:1];
+  const bindAt = (x, y, z) => {
+    let best = -1, distance = Infinity;
+    for (const i of torso) {
+      const d = (x-position.getX(i))**2 + (y-position.getY(i))**2 + (z-position.getZ(i))**2;
+      if (d < distance) [best, distance] = [i, d];
+    }
+    if (best < 0) return null;
+    return {
+      ids: [0,1,2,3].map(i => skinIndex.getComponent(best, i)),
+      weights: [0,1,2,3].map(i => skinWeight.getComponent(best, i)),
+    };
+  };
+  // Každá řada má vlastní průřez a váhy okolní kůže, aby pásek držel v pase i při pohybu.
+  const rows = [-1,-0.84,-0.5,0,0.5,0.84,1].map(level => {
+    const y = center + level * 0.018 * scale;
+    return { level, y, radius: waistRadii(shape, y, centerZ, segments, layers) };
   });
-  // Přezka a volitelný měšec.
+  const ease = 0.007 * scale;
+  rings.add('spine_01', rows, ({ level, y, radius }, a) => {
+    const r = radius[Math.round(a * segments / tau)] + ease;
+    return [r * Math.sin(a), y, centerZ + r * Math.cos(a), Math.abs(level) === 1 ? 0.35 : 1];
+  }, segments, bindAt);
+  const { radius } = rows[3];
+  const front = centerZ + radius[0] + ease;
+  const buckle = bindAt(0, center, front);
+  const curve = x => Math.sign(x) * Math.abs(x) ** 0.82;
   rings.add('spine_01',[-1,-0.7,0.7,1],(h,a)=>[
-    0.044*scale*curve(Math.sin(a)),waist+scale*h*0.031,front+scale*(0.007+0.011*Math.cos(a)),
-    Math.abs(h)===1||Math.abs(Math.sin(a))>0.86?3:0.45],16);
-  if(g.pouch==='yes') rings.add('spine_01',[[-0.14,0.05],[-0.13,0.8],[-0.095,1],[-0.05,0.91],[-0.03,0.6],[0,0.43]],
-    ([h,r],a)=>[0.78*half+scale*r*0.061*Math.sin(a),waist+h*scale,
-      (front*0.85+back*0.15)+scale*(0.033+0.052*r*Math.cos(a)),h===-0.03?0.32:1],20);
+    0.044*scale*curve(Math.sin(a)),center+scale*h*0.023,front+scale*(0.012+0.009*Math.cos(a)),
+    Math.abs(h)===1||Math.abs(Math.sin(a))>0.86?3:0.45],16,() => buckle);
+  if(g.pouch==='yes') {
+    const angle = Math.PI / 3, at = radius[segments / 6];
+    const x = at*Math.sin(angle), z = centerZ + at*Math.cos(angle);
+    const pouch = bindAt(x, center, z);
+    // Širší strana měšce leží podél opasku, objem se soustředí u dna.
+    const nx = Math.sin(angle), nz = Math.cos(angle);
+    rings.add('spine_01',[[-0.14,0.05],[-0.13,0.8],[-0.095,1],[-0.05,0.91],[-0.03,0.6],[0,0.43]],
+      ([h,r],a) => {
+        const along = 0.061 * r * Math.sin(a);
+        const depth = ease / scale + r * (0.032 + 0.032 * Math.cos(a));
+        return [x + scale*(nx*depth + nz*along), center + h*scale,
+          z + scale*(nz*depth - nx*along), h === -0.03 ? 0.32 : 1];
+      },20,() => pouch);
+  }
 }
 
 function collar(rings, shape) {
@@ -213,10 +235,10 @@ function collar(rings, shape) {
   },64);
 }
 
-export function rigidGear(shape, g, under, parts) {
+export function rigidGear(shape, g, under, layers) {
   const rings = new Rings(shape);
   if (g.item === 'armor') plate(rings,shape,under,g);
-  else if (g.item === 'belt') belt(rings,shape,under,g,parts);
+  else if (g.item === 'belt') belt(rings,shape,g,layers);
   else if (g.item === 'collar') collar(rings,shape);
   else crown(rings,shape,g);
   const geometry = rings.finish();
