@@ -182,6 +182,42 @@ const SHAPES = {
 };
 
 const DT = 1 / 60;
+
+{
+  const settle = (brain) => {
+    for (let i = 0; i < 1800 && (brain.busy || brain.move); i++) brain.update(DT);
+    assert.ok(!brain.busy && !brain.move, 'Chůze k cíli skončila');
+  };
+  const brain = new Brain({ x: 1, z: -2 });
+  brain.setRig(loadRig('female'));
+  brain.walkTo(-1.3, -3.1);
+  settle(brain);
+  assert.ok(Math.hypot(brain.body.x + 1.3, brain.body.z + 3.1) < 0.02, 'Postava došla k prvnímu cíli');
+
+  brain.walkTo(-1.3, 3.1);
+  for (let i = 0; i < 150; i++) brain.update(DT);
+  brain.walkTo(0.7, -2.4);
+  settle(brain);
+  assert.ok(Math.hypot(brain.body.x - 0.7, brain.body.z + 2.4) < 0.02, 'Nové kliknutí přesměrovalo chůzi');
+
+  const blocked = new Brain({ isBlocked: (_, z) => z > 1 });
+  blocked.setRig(loadRig('male'));
+  blocked.walkTo(0, 3);
+  settle(blocked);
+  assert.ok(blocked.body.z > 0.3 && blocked.body.z <= 1, 'Postava zastavila před překážkou');
+
+  const brisk = new Brain();
+  brisk.setRig(loadRig('male'));
+  brisk.walkTo(0, -4);
+  let time = 0, turned = null;
+  for (; time < 10 && (brisk.busy || brisk.move); time += DT) {
+    brisk.update(DT);
+    if (!brisk.move && Math.abs(brisk.body.yaw - Math.PI) < 1e-6) turned ??= time + DT;
+  }
+  assert.ok(turned !== null && turned < 1.25, 'Postava se rychle otočila o 180°');
+  assert.ok(time - turned < 2.9 && Math.hypot(brisk.body.x, brisk.body.z + 4) < 0.02, 'Svižná chůze skončila v cíli');
+}
+
 const COMMANDS = ['', 'dřep', '2 dřepy', 'vyskoč', 'box', 'krok', 'krok dozadu', 'krok vlevo', '2 kroky vpravo', 'jdi', 'jdi dozadu', 'otoč se',
   'otoč se doleva', 'mávni', 'pokloň se', 'předklon', 'úklon vlevo', 'kývni', 'zavrť hlavou', 'pokrč rameny', 'rozhlédni se',
   'protáhni se', 'vzpaž', 'rozpaž', 'předpaž', 'na špičky', '5 kroků, vrať se'];

@@ -270,10 +270,13 @@ export function saveConfig(sex, { shape, ...rest }) {
 }
 
 export function loadConfig(text) {
-  const invalid = () => { throw new Error('Neplatná konfigurace postavy.'); };
-  let { sex, shape, groom, colors, outfit, version } = JSON.parse(text);
-  if (!['male', 'female'].includes(sex) || !shape || typeof shape !== 'object' || Array.isArray(shape)) invalid();
-  if (version != null && version !== 2) invalid();
+  const invalid = (where) => { throw new Error(`Neplatná konfigurace postavy${where ? `: ${where}` : ''}.`); };
+  const data = JSON.parse(text);
+  if (!data || typeof data !== 'object') invalid();
+  let { sex, shape, groom, colors, outfit, version } = data;
+  if (!['male', 'female'].includes(sex)) invalid('sex');
+  if (!shape || typeof shape !== 'object' || Array.isArray(shape)) invalid('shape');
+  if (version != null && version !== 2) invalid('version');
   const person = newCharacter(sex);
   person.outfit = loadOutfit(outfit, sex);
   if (version == null && Number.isFinite(shape.age) && shape.age > 0 && shape.age <= 1) {
@@ -285,7 +288,7 @@ export function loadConfig(text) {
     shape = Number.isFinite(wrinkles) && wrinkles > 0 ? { ...rest, age: ageOf(35 + 55 * Math.min(1, wrinkles)) } : rest;
   }
   for (const [key, value] of Object.entries(shape)) {
-    if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key) || value > 1) invalid();
+    if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key) || value > 1) invalid(`shape.${key}`);
     person.shape[key] = value;
   }
   const hex = (v) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v);
@@ -293,22 +296,22 @@ export function loadConfig(text) {
     // Dříve uložené postavy nemají oční stíny.
     if ((key === 'shadow' || key === 'shadowStrength') && colors?.[key] === undefined) continue;
     if (key === 'shadowStrength') {
-      if (!Number.isInteger(colors[key]) || colors[key] < 1 || colors[key] > 100) invalid();
-    } else if (!hex(colors?.[key]) && !(person.colors[key] === null && colors?.[key] === null)) invalid();
+      if (!Number.isInteger(colors?.[key]) || colors[key] < 1 || colors[key] > 100) invalid(`colors.${key}`);
+    } else if (!hex(colors?.[key]) && !(person.colors[key] === null && colors?.[key] === null)) invalid(`colors.${key}`);
     person.colors[key] = colors[key];
   }
-  if (!hex(groom?.color)) invalid();
+  if (!hex(groom?.color)) invalid('groom.color');
   person.groom.color = groom.color;
   for (const part of ['hair', 'beard', 'brow']) {
     for (const [key, base] of Object.entries(person.groom[part])) {
       const value = groom[part]?.[key];
-      if (typeof value !== typeof base) invalid();
-      if (typeof base === 'number' && !(value >= 0 && value <= 1)) invalid();
-      if (typeof base === 'string' && !allowed[key]?.includes(value)) invalid();
+      if (typeof value !== typeof base) invalid(`groom.${part}.${key}`);
+      if (typeof base === 'number' && !(value >= 0 && value <= 1)) invalid(`groom.${part}.${key}`);
+      if (typeof base === 'string' && !allowed[key]?.includes(value)) invalid(`groom.${part}.${key}`);
       person.groom[part][key] = value;
     }
   }
-  if (groomNotes(sex, person.groom).length) invalid();
+  if (groomNotes(sex, person.groom).length) invalid('groom');
   return { sex, character: person };
 }
 

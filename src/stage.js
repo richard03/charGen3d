@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
-import { loadConfig } from './character/studio.js';
+import { SIDE, WALK_LIMIT, compareScenes, loadScene, sameLook, saveScene } from './scene.js';
 
-const SIDE = 18;
-const WALK_LIMIT = SIDE / 2 - 0.6;
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;
 const SEPARATION = 0.8;
 
-export function createStage(view, createCharacter) {
+// createCharacter postaví model podle vzhledu { sex, character }, newLook vrátí vzhled nové postavy.
+// onSelect dostane vybranou postavu nebo null, onAdd postavu právě přidanou dialogem.
+export function createStage(view, { createCharacter, newLook, onSelect, onAdd }) {
   const $ = (selector) => view.querySelector(selector);
   const canvas = $('#stageCanvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -79,6 +79,7 @@ export function createStage(view, createCharacter) {
     $('#stageRecipient').textContent = person ? `Příkaz pro postavu ${person.name}` : '';
     commandText.value = '';
     reply.textContent = '';
+    onSelect(person);
   }
 
   function spawnPoint() {
@@ -90,7 +91,7 @@ export function createStage(view, createCharacter) {
     return null;
   }
 
-  function addCharacter(name, body, point) {
+  const makeBrain = (point) => {
     const brain = new Brain({
       ...point,
       isBlocked(x, z, fromX, fromZ) {
@@ -101,24 +102,158 @@ export function createStage(view, createCharacter) {
           ));
       },
     });
-    brain.setRig(body.rig);
-    scene.add(body.root);
-    brain.update(1 / 60);
+    return brain;
+  };
 
+  // point: { x, z, yaw }
+  function addCharacter(name, look, point) {
     const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
     const label = Object.assign(document.createElement('span'), { className: 'stage-label', textContent: name });
-    const person = { name, body, brain, button, label };
-    button.addEventListener('click', () => select(person));
     const item = document.createElement('li');
+    const person = { name, look: null, body: null, brain: makeBrain(point), button, label, item, build: 0 };
+    button.addEventListener('click', () => select(person));
     item.append(button);
     list.append(item);
     labels.append(label);
     characters.push(person);
-    list.hidden = false;
-    $('#stageEmpty').hidden = true;
-    select(person);
+    showEmpty();
+    setLook(person, look);
+    return person;
   }
 
+  function showEmpty() {
+    list.hidden = !characters.length;
+    $('#stageEmpty').hidden = characters.length > 0;
+  }
+
+  function removeCharacter(person) {
+    characters.splice(characters.indexOf(person), 1);
+    person.build++; // rozdělané načítání modelu už neplatí
+    person.item.remove();
+    person.label.remove();
+    discard(person.body);
+    showEmpty();
+    if (selected === person) select(null);
+  }
+
+  // Postava se postaví na nové místo a zapomene rozdělané příkazy.
+  function place(person, point) {
+    person.brain = makeBrain(point);
+    if (person.body) {
+      person.brain.setRig(person.body.rig);
+      person.brain.update(1 / 60);
+    }
+  }
+
+  // Textury se neuvolňují, protože je modely sdílejí.
+  function discard(body) {
+    if (!body) return;
+    body.root.removeFromParent();
+    body.root.traverse((o) => {
+      o.geometry?.dispose();
+      for (const material of [o.material ?? []].flat()) material.dispose();
+    });
+  }
+
+  // Změněná postava dostane nový model; do jeho načtení je vidět ten starý.
+  async function setLook(person, look) {
+    if (person.look && person.body && sameLook(person.look, look)) return;
+    person.look = look;
+    const build = ++person.build;
+    try {
+      const body = await createCharacter(look);
+      if (build !== person.build) { discard(body); return; }
+      discard(person.body);
+      person.body = body;
+      person.brain.setRig(body.rig);
+      scene.add(body.root);
+      person.brain.update(1 / 60);
+      $('#stageStatus').textContent = '';
+    } catch (error) {
+      console.error(error);
+      if (build === person.build) $('#stageStatus').textContent = `Model postavy ${person.name} se nepodařilo načíst.`;
+    }
+  }
+
+  // --- scéna v JSON ---
+  // Pole ukazuje aktuální stav včetně chůze. Dokud do něj uživatel píše nebo je v něm chyba, nepřepisuje se.
+  const field = $('#sceneConfig');
+  const fieldStatus = $('#sceneConfigStatus');
+  let shown = '';
+  let sceneSynced = 0;
+  let sceneTimer = 0;
+  const sceneText = () => saveScene(characters.map(({ name, look, brain }) => ({ name, look, ...brain.body })));
+  function tellScene(error) {
+    field.setAttribute('aria-invalid', !!error);
+    fieldStatus.textContent = error;
+    fieldStatus.hidden = !error;
+  }
+  function syncScene() {
+    clearTimeout(sceneTimer);
+    const text = sceneText();
+    if (field.value !== text) {
+      const { scrollTop, scrollLeft } = field;
+      field.value = text;
+      Object.assign(field, { scrollTop, scrollLeft });
+    }
+    shown = text;
+    tellScene('');
+  }
+  function followScene(now) {
+    sceneSynced = now;
+    if (document.activeElement !== field && field.value === shown) syncScene();
+  }
+  // Vrátí true, když je text platná scéna.
+  function applyScene() {
+    clearTimeout(sceneTimer);
+    if (field.value === shown) {
+      tellScene('');
+      return true;
+    }
+    try {
+      const before = [...characters];
+      const changes = compareScenes(loadScene(shown), loadScene(field.value));
+      const stays = new Set(changes.map(({ from }) => before[from]));
+      for (const person of before) if (!stays.has(person)) removeCharacter(person);
+      const next = changes.map(({ entry, from, moved, changed }) => {
+        const { name, look, x, z, yaw } = entry;
+        const person = before[from];
+        const spot = x !== null ? { x, z } : person ? { x: person.brain.body.x, z: person.brain.body.z } : spawnPoint() ?? { x: 0, z: 0 };
+        if (!person) return addCharacter(name, look, { ...spot, yaw });
+        person.name = person.button.textContent = person.label.textContent = name;
+        if (moved) place(person, { ...spot, yaw });
+        if (changed) setLook(person, look);
+        return person;
+      });
+      // Pořadí postav odpovídá pořadí v JSON.
+      characters.splice(0, Infinity, ...next);
+      list.append(...next.map(({ item }) => item));
+      if (selected) select(selected); // jméno se mohlo změnit
+      shown = field.value;
+      tellScene('');
+      return true;
+    } catch (error) {
+      tellScene(error instanceof SyntaxError ? 'JSON má neplatnou syntaxi, scéna se zatím nezměnila.' : error.message);
+      return false;
+    }
+  }
+  field.addEventListener('input', () => {
+    clearTimeout(sceneTimer);
+    sceneTimer = setTimeout(applyScene, 500);
+  });
+  field.addEventListener('blur', () => { if (applyScene()) syncScene(); });
+  $('#copyScene').addEventListener('click', async ({ currentTarget: button }) => {
+    try {
+      await navigator.clipboard.writeText(field.value);
+      button.textContent = 'Zkopírováno';
+    } catch {
+      field.select();
+      button.textContent = 'Označeno, zkopírujte Ctrl+C';
+    }
+    setTimeout(() => { button.textContent = 'Kopírovat'; }, 1500);
+  });
+
+  // --- přidání postavy ---
   const dialog = $('#characterDialog');
   const form = $('#characterImport');
   const importStatus = $('#importStatus');
@@ -129,56 +264,23 @@ export function createStage(view, createCharacter) {
     dialog.showModal();
   });
   $('#cancelImport').addEventListener('click', () => dialog.close());
-  let loading = false;
-  dialog.addEventListener('cancel', (event) => {
-    if (loading) event.preventDefault();
-  });
-  form.addEventListener('submit', async (event) => {
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (loading) return;
-    const fields = new FormData(form);
-    const name = fields.get('name').trim();
-    const json = fields.get('json').trim();
-    const file = fields.get('file');
-    if (!name) {
-      importStatus.textContent = 'Zadejte jméno postavy.';
-      form.elements.namedItem('name').focus();
+    const input = form.elements.namedItem('name');
+    const name = input.value.trim();
+    const problem = !name ? 'Zadejte jméno postavy.' : characters.some((c) => c.name === name) ? 'Postava s tímto jménem už na scéně je.' : '';
+    const point = problem ? null : spawnPoint();
+    if (!point) {
+      importStatus.textContent = problem || 'Na scéně se nepodařilo najít volné místo. Posuňte některou postavu a zkuste to znovu.';
+      input.focus();
       return;
     }
-    if (!json && !file.name) {
-      importStatus.textContent = 'Vložte JSON postavy nebo vyberte soubor.';
-      form.elements.namedItem('json').focus();
-      return;
-    }
-    loading = true;
-    for (const field of form.elements) field.disabled = true;
-    importStatus.textContent = 'Načítám postavu…';
-    try {
-      const appearance = loadConfig(json || await file.text());
-      await importCharacter(name, appearance);
-    } catch (error) {
-      importStatus.textContent = error instanceof SyntaxError ? 'JSON postavy má neplatnou syntaxi.' : error.message;
-    } finally {
-      loading = false;
-      for (const field of form.elements) field.disabled = false;
-    }
+    const person = addCharacter(name, newLook(), { ...point, yaw: 0 });
+    syncScene();
+    select(person);
+    dialog.close();
+    onAdd(person);
   });
-
-  async function importCharacter(name, appearance) {
-    try {
-      const body = await createCharacter(appearance);
-      const point = spawnPoint();
-      if (!point) {
-        importStatus.textContent = 'Na ploše se nepodařilo najít volné místo. Posuňte některou postavu a zkuste to znovu.';
-        return;
-      }
-      addCharacter(name, body, point);
-      dialog.close();
-    } catch (error) {
-      console.error(error);
-      importStatus.textContent = 'Model postavy se nepodařilo načíst. Zkuste to znovu.';
-    }
-  }
 
   function send(text) {
     if (!selected || !text.trim()) return false;
@@ -203,15 +305,18 @@ export function createStage(view, createCharacter) {
 
   const raycaster = new THREE.Raycaster();
   let press = null;
+  const dragged = (event, start) => Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 5;
   canvas.addEventListener('pointerdown', (event) => {
     press = event.isPrimary && event.button === 0 ? event : null;
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (press?.pointerId === event.pointerId && dragged(event, press)) press = null;
   });
   canvas.addEventListener('pointercancel', () => { press = null; });
   canvas.addEventListener('pointerup', (event) => {
     const start = press;
     press = null;
-    if (!start || event.pointerId !== start.pointerId
-      || Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 5) return;
+    if (!start || event.pointerId !== start.pointerId || dragged(event, start)) return;
     const bounds = canvas.getBoundingClientRect();
     raycaster.setFromCamera({
       x: (event.clientX - bounds.left) / bounds.width * 2 - 1,
@@ -220,6 +325,7 @@ export function createStage(view, createCharacter) {
     let closest = Infinity;
     let hit = null;
     for (const person of characters) {
+      if (!person.body) continue;
       const meshes = [...person.body.skins, ...person.body.wardrobe.parts.values()];
       if (person.body.hair.mesh) meshes.push(person.body.hair.mesh);
       for (const mesh of meshes) mesh.computeBoundingSphere();
@@ -229,7 +335,16 @@ export function createStage(view, createCharacter) {
         hit = person;
       }
     }
-    select(hit);
+    if (hit) {
+      select(hit);
+      return;
+    }
+    const [ground] = raycaster.intersectObject(floor, false);
+    if (selected && ground) {
+      const limit = WALK_LIMIT - 1e-6;
+      const { x, z } = ground.point;
+      selected.brain.walkTo(THREE.MathUtils.clamp(x, -limit, limit), THREE.MathUtils.clamp(z, -limit, limit));
+    } else select(null);
   });
 
   new ResizeObserver(([entry]) => {
@@ -251,6 +366,7 @@ export function createStage(view, createCharacter) {
     if (view.hidden || !width) return;
     const dt = timer.getDelta();
     for (const { brain, body } of characters) {
+      if (!body) continue; // model se ještě načítá
       brain.update(dt);
       body.life.update(dt, brain, false, 0);
       body.hair.update(dt);
@@ -258,14 +374,26 @@ export function createStage(view, createCharacter) {
       body.wardrobe.animate(dt);
     }
     if (selected) ring.position.set(selected.brain.body.x, 0.012, selected.brain.body.z);
+    if (now - sceneSynced > 500) followScene(now);
     controls.update();
     renderer.render(scene, camera);
     for (const { label, brain, body } of characters) {
-      marker.set(brain.body.x, body.shape.metrics.height + 0.19, brain.body.z).project(camera);
+      marker.set(brain.body.x, (body?.shape.metrics.height ?? 1.75) + 0.19, brain.body.z).project(camera);
       label.hidden = Math.abs(marker.x) > 1 || Math.abs(marker.y) > 1 || Math.abs(marker.z) > 1;
       label.style.left = `${(marker.x + 1) * width / 2}px`;
       label.style.top = `${(1 - marker.y) * height / 2}px`;
     }
   });
   addButton.disabled = false;
+  syncScene();
+
+  return {
+    get selected() { return selected; },
+    // Vzhled upravený na záložce Postava.
+    update(person, look) {
+      if (!characters.includes(person)) return;
+      setLook(person, look);
+      syncScene();
+    },
+  };
 }

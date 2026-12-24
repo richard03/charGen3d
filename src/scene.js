@@ -1,0 +1,74 @@
+import { loadConfig, saveConfig } from './character/studio.js';
+
+// Popis scény v JSON. Zatím obsahuje jen postavy, každou s místem na podlaze (metry od středu), natočením
+// (stupně, 0 = čelem k výchozímu pohledu) a úplnou konfigurací vzhledu ve stejném tvaru jako na záložce Postava.
+export const SIDE = 18;
+export const WALK_LIMIT = SIDE / 2 - 0.6;
+export const NAME_LENGTH = 60;
+
+const rounded = (v, scale) => Math.round(v * scale) / scale || 0; // || 0 odstraní zápornou nulu
+const degrees = (yaw) => {
+  const angle = rounded(yaw * 180 / Math.PI, 1) % 360;
+  return angle > 180 ? angle - 360 : angle <= -180 ? angle + 360 : angle;
+};
+
+// people: [{ name, x, z, yaw, look: { sex, character } }], yaw v radiánech
+export function saveScene(people) {
+  return JSON.stringify({
+    version: 1,
+    characters: people.map(({ name, x, z, yaw, look }) => ({
+      name,
+      position: { x: rounded(x, 100), z: rounded(z, 100) },
+      rotation: degrees(yaw),
+      config: JSON.parse(saveConfig(look.sex, look.character)),
+    })),
+  }, null, 2);
+}
+
+// Postavě bez pozice zůstane x a z null: místo jí najde scéna.
+export function loadScene(text) {
+  const invalid = (where) => { throw new Error(`Neplatná scéna: ${where}.`); };
+  const data = JSON.parse(text);
+  if (!data || typeof data !== 'object' || !Array.isArray(data.characters)) invalid('chybí seznam characters');
+  if (data.version != null && data.version !== 1) invalid('version');
+  const names = new Set();
+  return data.characters.map((entry, i) => {
+    const at = `characters[${i}]`;
+    if (!entry || typeof entry !== 'object') invalid(at);
+    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+    if (!name || name.length > NAME_LENGTH) invalid(`${at}.name`);
+    if (names.has(name)) invalid(`jméno „${name}“ je ve scéně dvakrát`);
+    names.add(name);
+    const { position = null, rotation = 0 } = entry;
+    if (position !== null) for (const key of ['x', 'z']) {
+      if (!Number.isFinite(position[key]) || Math.abs(position[key]) > WALK_LIMIT) invalid(`${at}.position.${key}`);
+    }
+    if (!Number.isFinite(rotation)) invalid(`${at}.rotation`);
+    if (!entry.config) invalid(`${at}.config`);
+    let look;
+    try {
+      look = loadConfig(JSON.stringify(entry.config));
+    } catch (error) { throw new Error(`${name}: ${error.message}`); }
+    return { name, x: position?.x ?? null, z: position?.z ?? null, yaw: rotation * Math.PI / 180, look };
+  });
+}
+
+export const sameLook = (a, b) => saveConfig(a.sex, a.character) === saveConfig(b.sex, b.character);
+
+// Porovná upravenou scénu s tou, která byla v poli: [{ entry, from, moved, changed }], from je index původní postavy,
+// nebo -1 u nové. Postava se pozná podle jména, přejmenovaná podle pořadí. Pozice se tak vrací jen u té,
+// které ji někdo opravdu přepsal; ostatní mezitím mohly popojít.
+export function compareScenes(before, after) {
+  const kept = new Set(after.map((e) => e.name));
+  return after.map((entry, i) => {
+    let from = before.findIndex((e) => e.name === entry.name);
+    if (from < 0 && before[i] && !kept.has(before[i].name)) from = i;
+    const old = before[from];
+    return {
+      entry,
+      from,
+      moved: !old || (entry.x !== null && (old.x !== entry.x || old.z !== entry.z)) || old.yaw !== entry.yaw,
+      changed: !old || !sameLook(old.look, entry.look),
+    };
+  });
+}

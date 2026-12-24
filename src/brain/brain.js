@@ -10,6 +10,7 @@ const SIDES = ['l', 'r'];
 const IDLE_STANCE = { width: 0.105, toe: 11 };
 const WALK_STANCE = { width: 0.065, toe: 7 };
 const PREP = 0.2; // příprava na první krok (s)
+const CLICK_SPEED = { walk: 1.7, turn: 2.8 };
 const HEEL_SPEED = 60; // nejrychlejší návrat automaticky zvednuté paty (°/s)
 const COM_AHEAD = 0.045; // těžiště stojícího člověka je kousek před kotníky
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
@@ -53,15 +54,15 @@ const speedOf = (channel) => (channel === 'root.drop' || channel === 'root.heel'
 // Každý snímek z nich složí pózu (úhly kloubů) a polohu těla a předá je kostře.
 export class Brain {
   // isBlocked(x, z, odkudX, odkudZ) → stojí v cestě něco jiného?
-  constructor({ x = 0, z = 0, isBlocked = () => false } = {}) {
+  constructor({ x = 0, z = 0, yaw = 0, isBlocked = () => false } = {}) {
     this.build = { size: 1, stance: 0, arms: 0 };
     this.stride = 1;
-    this.home = { x, z, yaw: 0 };
+    this.home = { x, z, yaw };
     this.isBlocked = isBlocked;
     this.queue = [];
     this.gesture = null;
     this.move = null;
-    this.body = { x, z, yaw: 0 };
+    this.body = { x, z, yaw };
     this.feet = Object.fromEntries(SIDES.map((f) => [f, { ...this.footAt(this.body, f, IDLE_STANCE), y: 0, pitch: 0, auto: 0 }]));
     this.stance = IDLE_STANCE;
     this.springs = new Map();
@@ -111,6 +112,11 @@ export class Brain {
     }
   }
 
+  walkTo(x, z) {
+    this.stop();
+    this.queue.push({ type: 'destination', x, z });
+  }
+
   stop() {
     this.queue = [];
     if (this.gesture?.def.finish) this.gesture.left = 1;
@@ -135,25 +141,34 @@ export class Brain {
     }
     this.queue.shift();
     if (def) this.gesture = { def, t: 0, left: next.count, tracks: this.compile(def.keys(next)) };
-    else if (next.type === 'walk') this.startMove(this.walkSteps(next), { task: true, endless: !next.count });
+    else if (next.type === 'walk') this.startMove(this.walkSteps(next), { task: true, endless: !next.count, speed: next.speed });
     else if (next.type === 'sidestep') this.startMove(this.sideSteps(next), { task: true });
-    else if (next.type === 'turn') this.startMove(this.turnSteps(next.angle), { task: true });
-    else if (next.type === 'home') this.queue.unshift(...this.wayHome());
+    else if (next.type === 'turn') this.startMove(this.turnSteps(next), { task: true, speed: next.speed });
+    else if (next.type === 'destination') {
+      // Trasu počítáme až po dokončení kroků z předchozího příkazu.
+      const tasks = this.wayTo({ ...next, arrive: true }, this.center());
+      this.queue.unshift(...tasks.filter(t => t.type !== 'turn' || Math.abs(t.angle) > 0.1));
+    } else if (next.type === 'home') this.queue.unshift(...this.wayHome());
+  }
+
+  wayTo({ x, z, arrive = false }, from) {
+    const dx = x - from.x;
+    const dz = z - from.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 0.12) return [];
+    const turn = Math.atan2(dx, dz) - from.yaw;
+    const angle = radToDeg(Math.atan2(Math.sin(turn), Math.cos(turn)));
+    const count = Math.ceil(dist / (0.58 * this.stride));
+    return [
+      { type: 'turn', angle, speed: arrive ? CLICK_SPEED.turn : 1 },
+      { type: 'walk', dir: 1, count, length: dist / count, arrive, speed: arrive ? CLICK_SPEED.walk : 1 },
+    ];
   }
 
   wayHome() {
-    const dx = this.home.x - this.body.x;
-    const dz = this.home.z - this.body.z;
-    const dist = Math.hypot(dx, dz);
-    const wrap = (a) => radToDeg(Math.atan2(Math.sin(a), Math.cos(a)));
-    const tasks = [];
-    let { yaw } = this.body;
-    if (dist > 0.12) {
-      const count = Math.ceil(dist / (0.58 * this.stride));
-      tasks.push({ type: 'turn', angle: wrap(Math.atan2(dx, dz) - yaw) }, { type: 'walk', dir: 1, count, length: dist / count });
-      yaw = Math.atan2(dx, dz);
-    }
-    tasks.push({ type: 'turn', angle: wrap(this.home.yaw - yaw) });
+    const tasks = this.wayTo(this.home, this.body);
+    const turn = this.home.yaw - this.body.yaw - degToRad(tasks[0]?.angle ?? 0);
+    tasks.push({ type: 'turn', angle: radToDeg(Math.atan2(Math.sin(turn), Math.cos(turn))) });
     return tasks.filter((t) => t.type !== 'turn' || Math.abs(t.angle) > 3);
   }
 
@@ -171,7 +186,7 @@ export class Brain {
 
   // Generátory vydávají jednotlivé došlapy. Čtou se o krok napřed, aby tělo znalo směr dalšího pohybu.
   // push/strike/pre = náklon chodidla ve ° při odrazu, při došlapu a před odrazem, gain = míra přenesení váhy.
-  *walkSteps({ dir, count, length }) {
+  *walkSteps({ dir, count, length, arrive }) {
     const c = this.center();
     const single = count === 1;
     const step = length ?? (dir < 0 ? 0.45 : single ? 0.62 : 0.74) * LEG * this.stride;
@@ -188,7 +203,7 @@ export class Brain {
       if (this.isBlocked(x, z, at.x, at.z)) break;
       Object.assign(at, { x, z });
       this.move.count = ++made;
-      yield { f, ...this.footAt(at, f, WALK_STANCE), ...gait };
+      yield { f, ...this.footAt(at, f, arrive && made === count ? IDLE_STANCE : WALK_STANCE), ...gait };
       f = other(f);
     }
     if (made) yield { f, ...this.footAt(at, f, IDLE_STANCE), ...gait, strike: 0, time: time * 1.1 };
@@ -207,14 +222,17 @@ export class Brain {
     }
   }
 
-  *turnSteps(angle) {
+  *turnSteps({ angle, speed = 1 }) {
     const c = this.center();
-    const parts = Math.max(1, Math.ceil(Math.abs(angle) / 50));
+    const quick = speed > 1;
+    const parts = Math.max(1, Math.ceil(Math.abs(angle) / (quick ? 75 : 50)));
+    // Rychlejší přešlápnutí potřebuje menší odraz paty.
+    const push = quick ? 4 : 16;
     const lead = angle > 0 ? 'l' : 'r';
     for (let i = 0; i < parts && !this.move.stop; i++) {
       c.yaw += degToRad(angle / parts);
       for (const f of [lead, other(lead)]) {
-        yield { f, ...this.footAt(c, f, IDLE_STANCE), time: 0.46, push: 16, strike: 0, gain: 0.6, look: Math.sign(angle) * 30 };
+        yield { f, ...this.footAt(c, f, IDLE_STANCE), time: 0.46, push, strike: 0, gain: 0.6, look: Math.sign(angle) * 30 };
       }
     }
   }
@@ -227,11 +245,11 @@ export class Brain {
   // Menší postava dělá kratší, ale rychlejší kroky.
   nextStep(steps) {
     const step = steps.next().value;
-    return step && { ...step, time: step.time * Math.sqrt(this.build.size) };
+    return step && { ...step, time: step.time * Math.sqrt(this.build.size) / this.move.speed };
   }
 
-  startMove(steps, opts = {}) {
-    this.move = { steps, count: 0, ...opts, from: this.center(), slope: { x: 0, z: 0, yaw: 0 }, t: 0, prep: PREP };
+  startMove(steps, { speed = 1, ...opts } = {}) {
+    this.move = { steps, speed, count: 0, ...opts, from: this.center(), slope: { x: 0, z: 0, yaw: 0 }, t: 0, prep: PREP };
     this.move.cur = this.nextStep(steps);
     if (!this.move.cur) { this.move = null; return; } // cesta je hned zablokovaná
     this.move.next = this.nextStep(steps);
@@ -258,7 +276,7 @@ export class Brain {
     if (!m) return;
     if (m.prep > 0) {
       // Nejdřív se přenese váha a odlehčená pata se začne zvedat.
-      m.prep -= dt;
+      m.prep -= dt * m.speed;
       this.feet[m.cur.f].pitch = lerp(m.start.pitch, m.cur.push * 0.45, smooth(1 - m.prep / PREP));
       if (m.prep <= 0) m.start.pitch = this.feet[m.cur.f].pitch;
       return;

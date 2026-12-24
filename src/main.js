@@ -569,17 +569,59 @@ function syncRows() {
   syncConfig();
 }
 
-function syncConfig() {
-  const text = saveConfig(sex, character());
-  if ($('#config').value !== text) $('#config').value = text;
+// Pole s JSON jde upravovat. Rozepsaný (i neplatný) text v něm zůstane, dokud se postava nezmění jinak.
+const config = $('#config');
+let configShown = null; // konfigurace postavy, ke které patří text v poli
+let configTimer = 0;
+let configApplying = false; // během použití textu se pole nepřepisuje
+function tellConfig(error) {
+  config.setAttribute('aria-invalid', !!error);
+  $('#configStatus').textContent = error;
+  $('#configStatus').hidden = !error;
 }
+function syncConfig() {
+  if (configApplying) return;
+  const text = saveConfig(sex, character());
+  if (text === configShown) return;
+  clearTimeout(configTimer);
+  config.value = configShown = text;
+  tellConfig('');
+}
+// Vrátí true, když je text platná konfigurace. Stejnou postavu (jiné mezery) znovu nenastavuje, aby nepřepsala popis.
+function applyConfig() {
+  clearTimeout(configTimer);
+  if (config.value === configShown) {
+    tellConfig('');
+    return true;
+  }
+  const canonical = (saved) => saveConfig(saved.sex, saved.character);
+  try {
+    const saved = loadConfig(config.value);
+    if (canonical(saved) !== canonical(loadConfig(configShown))) {
+      configApplying = true;
+      replacePerson(saved.sex, saved.character);
+      configShown = saveConfig(sex, character());
+    }
+    tellConfig('');
+    return true;
+  } catch (error) {
+    tellConfig(error instanceof SyntaxError ? 'JSON má neplatnou syntaxi, postava se zatím nezměnila.' : error.message);
+    return false;
+  } finally { configApplying = false; }
+}
+config.addEventListener('input', () => {
+  clearTimeout(configTimer);
+  configTimer = setTimeout(applyConfig, 500);
+});
+// Po opuštění pole se platný text srovná do úplné podoby.
+config.addEventListener('blur', () => { if (applyConfig()) config.value = configShown; });
 $('#copyConfig').addEventListener('click', async () => {
   const button = $('#copyConfig');
   try {
-    await navigator.clipboard.writeText($('#config').value);
+    await navigator.clipboard.writeText(config.value);
     button.textContent = 'Zkopírováno';
   } catch {
-    $('#config').select(); // bez přístupu ke schránce aspoň označí text ke zkopírování
+    config.select(); // bez přístupu ke schránce aspoň označí text ke zkopírování
     button.textContent = 'Označeno, zkopírujte Ctrl+C';
   }
   setTimeout(() => { button.textContent = 'Kopírovat'; }, 1500);
@@ -626,7 +668,6 @@ for (const input of document.querySelectorAll('input[name=look]')) {
   input.addEventListener('change', syncRenderStyle);
 }
 syncRenderStyle();
-$('#spin').addEventListener('change', (e) => { controls.autoRotate = e.target.checked; });
 addEventListener('resize', resize);
 
 const posing = createPosing({ scene, camera, canvas });
@@ -959,12 +1000,13 @@ const wearOutfit = (outfit) => {
   commit();
   report('');
 };
-// Každá skupina oblečení (kromě barev) jde vylosovat znovu, nebo svléknout; ostatní skupiny zůstanou.
+// Každá skupina oblečení (kromě barev) jde vylosovat znovu (jen v levém panelu), nebo svléknout; ostatní skupiny zůstanou.
 for (const pane of document.querySelectorAll('[data-group]')) {
+  const left = !!pane.closest('#words');
   const group = pane.dataset.group;
   const actions = Object.assign(document.createElement('div'), { className: 'seg' });
   const button = (label, title, onclick) => actions.append(Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick }));
-  button('Náhodně generovat', 'Nové kusy této skupiny; ostatní oblečení zůstane', () => wearOutfit(dressGroup(outfits[sex], group, randomGroup(sex, group, Math.random, outfits[sex]))));
+  if (left) button('Náhodně generovat', 'Nové kusy této skupiny; ostatní oblečení zůstane', () => wearOutfit(dressGroup(outfits[sex], group, randomGroup(sex, group, Math.random, outfits[sex]))));
   button('Odstranit', 'Svléknout tuto skupinu', () => wearOutfit(dressGroup(outfits[sex], group, [])));
   pane.prepend(actions);
 }
@@ -1111,7 +1153,7 @@ function keepText(text) {
   description.value = read = text;
   written = compose();
 }
-const remember = historyOf(snapshot(), restore);
+let remember = historyOf(snapshot(), restore);
 const commit = () => remember(snapshot());
 for (const panel of [words, detail]) {
   panel.addEventListener('change', (e) => { if (!e.target.closest('#critiqueBox')) commit(); });
@@ -1123,7 +1165,7 @@ description.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) commit();
 });
 document.addEventListener('keydown', (e) => {
-  if (!(e.metaKey || e.ctrlKey) || e.target.matches('textarea,input,select')) return;
+  if (generator.hidden || !(e.metaKey || e.ctrlKey) || e.target.matches('textarea,input,select')) return;
   if (e.key.toLowerCase() !== 'z') return;
   e.preventDefault();
   if (e.shiftKey) remember.forward();
@@ -1195,7 +1237,6 @@ RANDOM.Color = () => randomPart((fresh) => ({
 }));
 RANDOM.outfit = () => wearOutfit(randomOutfit(sex));
 RANDOM.Dye = () => wearOutfit(recolorOutfit(outfits[sex]));
-// Tlačítka „Náhodně…“ jsou v obou panelech.
 for (const button of document.querySelectorAll('[data-random]')) button.onclick = RANDOM[button.dataset.random];
 $('#loadPerson').onclick = () => $('#personFile').click();
 $('#savePerson').onclick = () => download(saveConfig(sex, character()), 'postava.json', 'application/json');
@@ -1231,6 +1272,7 @@ $('#exportGlb').onclick = async () => {
   finally { button.disabled = false; }
 };
 
+// Model postavy pro scénu.
 async function createStageCharacter({ sex, character: { shape, groom, colors, outfit } }) {
   // Každé načtení má vlastní kostru i geometrii, i když jde o stejný soubor.
   const model = await loadBody(sex, 0, { wire: false, onCount: () => {} });
@@ -1247,32 +1289,90 @@ async function createStageCharacter({ sex, character: { shape, groom, colors, ou
   return model;
 }
 
+// --- záložky Scéna a Postava ---
+// Na záložce Postava se upravuje vybraná postava ze scény. Její rozdělaný stav (napsaný popis, historie kroků)
+// si aplikace pamatuje, dokud postavu nezmění JSON scény.
 const generator = $('#generator');
 const stageView = $('#stageView');
-let openStage;
-for (const button of document.querySelectorAll('[data-section]')) {
-  button.addEventListener('click', async () => {
-    const onStage = button.dataset.section === 'stage';
-    generator.hidden = onStage;
-    stageView.hidden = !onStage;
-    for (const tab of document.querySelectorAll('[data-section]')) {
-      tab.setAttribute('aria-pressed', tab === button);
-    }
-    if (!onStage) return;
-    const status = $('#stageStatus');
-    if (!openStage) {
-      status.textContent = 'Načítám plochu…';
-      openStage = import('./stage.js').then(({ createStage }) => createStage(stageView, createStageCharacter));
-      try {
-        await openStage;
-        status.textContent = '';
-      } catch (error) {
-        console.error(error);
-        openStage = null;
-        status.textContent = '3D plochu se nepodařilo otevřít.';
-      }
-    }
-  });
+const sectionTabs = [...document.querySelectorAll('[data-section]')];
+const sessions = new WeakMap(); // postava → { look, state, remember }
+let stage3d = null;
+let edited = null;
+
+const newLook = () => ({ sex: 'male', character: { shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS }, outfit: underwear('male') } });
+
+function editPerson(person) {
+  edited = person;
+  configShown = null; // rozepsaný JSON patřil předchozí postavě
+  const session = sessions.get(person);
+  if (session?.look === person.look) {
+    restore(structuredClone(session.state));
+    remember = session.remember;
+  } else {
+    const { sex: who, character: { shape, groom, colors: painted, outfit } } = structuredClone(person.look);
+    const both = (make) => ({ male: make('male'), female: make('female') });
+    restore({
+      sex: who,
+      shapes: { ...both(() => ({})), [who]: shape },
+      grooms: { ...both(emptyGroom), [who]: groomFor(who, groom) },
+      colors: { ...both(() => ({ ...DEFAULT_COLORS })), [who]: painted },
+      outfits: { ...both(underwear), [who]: outfit },
+      arrived: null,
+      seed: newSeed(),
+      textDressed: false,
+      text: null,
+    });
+    remember = historyOf(snapshot(), restore);
+  }
+  report('');
+  setView('front');
+}
+function finishEditing() {
+  if (!edited) return;
+  applyDescription(); // text napsaný těsně před přepnutím
+  applyConfig();
+  commit();
+  const state = structuredClone(snapshot());
+  const look = { sex, character: structuredClone(character()) };
+  stage3d.update(edited, look);
+  sessions.set(edited, { look: edited.look, state, remember });
+  edited = null;
+}
+function showSection(name) {
+  const onStage = name === 'stage';
+  if (onStage !== generator.hidden) {
+    if (onStage) finishEditing();
+    else if (!stage3d?.selected) return;
+    else editPerson(stage3d.selected);
+  }
+  generator.hidden = onStage;
+  stageView.hidden = !onStage;
+  $('#editedName').textContent = edited?.name ?? '';
+  $('#editedName').hidden = !edited;
+  for (const tab of sectionTabs) tab.setAttribute('aria-pressed', tab.dataset.section === name);
+}
+for (const tab of sectionTabs) tab.addEventListener('click', () => showSection(tab.dataset.section));
+
+async function openStage() {
+  const status = $('#stageStatus');
+  status.textContent = 'Načítám scénu…';
+  try {
+    const { createStage } = await import('./stage.js');
+    stage3d = createStage(stageView, {
+      createCharacter: createStageCharacter,
+      newLook,
+      onSelect(person) {
+        const tab = sectionTabs.find((t) => t.dataset.section === 'generator');
+        tab.disabled = !person;
+        tab.title = person ? `Upravit postavu ${person.name}` : 'Nejdřív na scéně vyberte nebo přidejte postavu';
+      },
+      onAdd: () => showSection('generator'),
+    });
+    status.textContent = '';
+  } catch (error) {
+    console.error(error);
+    status.textContent = '3D scénu se nepodařilo otevřít.';
+  }
 }
 
 const reply = $('#reply');
@@ -1310,6 +1410,7 @@ setLight();
 setView('front');
 setTris(tris);
 refresh();
+openStage();
 // Debug mód (?debug): kritika postavy se uloží i s popisem, konfigurací a snímkem do feedback/ (jen při npm run dev).
 if (new URLSearchParams(location.search).has('debug')) {
   const box = $('#critiqueBox');

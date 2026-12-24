@@ -6,6 +6,12 @@ Lokální editor 3D postav v Three.js. Vzhled určuje český popis a posuvníky
 
 V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte přes `npm test`. Produkční verzi vytvoří `npm run build` a místní náhled spustí `npm run preview`.
 
+## Scéna
+
+Aplikace se otevře na záložce **Scéna**. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
+
+Pole **Scéna (JSON)** popisuje celou scénu a jde upravovat. V seznamu `characters` má každá postava jedinečné jméno `name`, místo `position` (`x` a `z` v metrech od středu), natočení `rotation` ve stupních a úplný vzhled `config` ve stejném tvaru jako JSON postavy. Smazáním položky postava ze scény zmizí. Scéna se mezi spuštěními neukládá, zkopírujte si ji z tohoto pole.
+
 ## Vzhled postavy
 
 Zadejte celý popis a potvrďte ho klávesou Enter. Shift+Enter vloží nový řádek. Vynechané vlastnosti se vracejí na výchozí hodnoty. Pro přenos mezi postavami uveďte i pohlaví.
