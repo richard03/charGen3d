@@ -1,8 +1,8 @@
 // Číselné hodnoty postavy: posuvníky, interní nastavení a čtení starších popisů s čísly.
 import { FACE } from '../face/face.js';
 import { normalize } from '../grades.js';
-import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardSize, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';
-import { PARAMS } from '../shape/shape.js';
+import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardLengthOf, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';
+import { PARAMS, COLOR_PARAMS, HAIR_PARAMS } from '../shape/shape.js';
 
 const limit = (v, min = -1) => Math.min(1, Math.max(min, v));
 
@@ -18,7 +18,7 @@ export const GROOM_ROWS = {
     ['Rozcuchání', 'rozcuchanost vlasů', ...inside('hair', 'messy')],
   ],
   beard: [
-    ['Délka', 'délka vousů', (g) => beardSize(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) })],
+    ['Délka', 'délka vousů', (g) => beardLengthOf(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) })],
     ['Hustota', 'hustota vousů', ...inside('beard', 'density')],
   ],
   brow: [
@@ -38,7 +38,7 @@ const LABELS = {
   eyeShape: 'tvar očí', eyeOpen: 'otevření očí', eyeTilt: 'sklon očí', eyeSpacing: 'rozestup očí', eyeDepth: 'hloubka očí', noseTip: 'sklon špičky nosu', noseBulb: 'bambulatost nosu',
   mouthCorners: 'zvednutí koutků', cheeks: 'plnost tváří', cheekbones: 'výraznost lícních kostí', brow: 'výraznost nadočnicových oblouků', earOut: 'odstávání uší', earPoint: 'špičatost uší',
 };
-const shapeNumber = ([key, label, , min], order) => ({ label: LABELS[key] ?? label.toLowerCase(), order, signed: true, get: (c) => c.shape[key] ?? 0, op: (v) => ({ rank: 3, set: { [key]: limit(v, min) } }) });
+const shapeNumber = ([key, label, , min, max = 1], order) => ({ key, label: LABELS[key] ?? label.toLowerCase(), order, signed: true, get: (c) => c.shape[key] ?? 0, op: (v) => ({ rank: 3, set: { [key]: Math.min(max, limit(v, min)) } }) });
 const groomNumber = (label, get, set) => ({ label, get: (c) => get(c.groom), op: (v) => ({ rank: 3, groom: (g) => set(g, limit(v, 0)) }) });
 const groomNumbers = (part) => [
   ...GROOM_ROWS[part].map(([, label, get, set]) => groomNumber(label, get, set)),
@@ -46,7 +46,10 @@ const groomNumbers = (part) => [
 ];
 // Podle částí popisu: { label, order, signed, get(postava), op(hodnota) }
 export const NUMBERS = {
-  body: PARAMS.map((p) => shapeNumber(p)), face: FACE.flatMap(({ params }, order) => params.map((p) => shapeNumber(p, order))),
+  body: PARAMS.map((p) => shapeNumber(p)), face: [
+    ...FACE.flatMap(({ params }, order) => params.map((p) => shapeNumber(p, order))),
+    ...[...COLOR_PARAMS, ...HAIR_PARAMS].map((p) => shapeNumber(p, 0)),
+  ],
   hair: groomNumbers('hair'), beard: groomNumbers('beard'), brow: groomNumbers('brow'),
 };
 const LABELED = new Map(Object.values(NUMBERS).flat().map((n) => [normalize(n.label), n]));

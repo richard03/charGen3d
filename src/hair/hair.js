@@ -68,12 +68,12 @@ const jawArea = (line, ax, u, az) => Math.min(curve(line, az) - u, u - curve(JAW
 const soulPatch = (ax, u) => Math.min(0.009 - ax, -0.0855 - u, u + 0.105);
 const BEARD_AREAS = {
   full: (b, ax, u, az) => Math.min(jawArea(b.mustache ? FULL_LINE : CHEEK, ax, u, az), mouthGap(ax, u), b.mustache ? 1 : Math.max(ax - 0.038, -0.088 - u)),
-  circle: (b, ax, u) => Math.min(oval(ax, u, -0.0875, 0.043, 0.0405), -0.0475 - u, mouthGap(ax, u)),
+  circle: (b, ax, u) => Math.min(oval(ax, u, -0.083, 0.043, 0.036), -0.0475 - u, mouthGap(ax, u)),
   goatee: (b, ax, u) => Math.max(Math.min(oval(ax, u, -0.113, 0.034, 0.027), -0.089 - u), b.soul ? soulPatch(ax, u) : -1),
   chops: (b, ax, u, az) => Math.min(jawArea(CHEEK, ax, u, az), ax - 0.034),
   burns: (b, ax, u, az) => Math.min((az - 1) * 0.08, (1.44 - az) * 0.08, u + 0.046, 0.008 - u),
   soul: (b, ax, u) => soulPatch(ax, u),
-  mustache: (b, ax, u) => Math.min(0.031 - ax, -0.049 - ax * 0.12 - u, u + 0.07 + ax * 0.15),
+  mustache: (b, ax, u) => (b.tip === 'none' ? Math.min(0.027 - ax, -0.051 - ax * 0.38 - u, u + 0.065 + ax * 0.2) : Math.min(0.031 - ax, -0.049 - ax * 0.32 - u, u + 0.07 + ax * 0.15)),
 };
 // Které části vousů tvoří společný kus.
 function beardAreas(b) {
@@ -466,6 +466,7 @@ export class Hair {
     this.skinMaterial = base.clone();
     this.skinMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.motion = life.motion;
+      shader.uniforms.mood = life.mood;
       shader.uniforms.skinDetail = this.detail;
       shader.uniforms.skinFlush = this.flush;
       shader.uniforms.hairPaint = this.paint;
@@ -480,7 +481,7 @@ export class Hair {
       shader.uniforms.lipColor = this.lips.color;
       shader.uniforms.lipShape = this.lips.shape;
       shader.uniforms.headCenter = { value: center0 };
-      shader.vertexShader = `uniform vec3 lidCenters[2]; uniform vec2 lidScale;\nattribute vec3 restPosition;\nattribute float blood;\nuniform vec4 motion, eyeAt, lipShape; uniform vec3 headCenter;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${shader.vertexShader}`
+      shader.vertexShader = `uniform vec3 lidCenters[2]; uniform vec2 lidScale;\nattribute vec3 restPosition;\nattribute float blood;\nuniform vec4 mood, motion, eyeAt, lipShape; uniform vec3 headCenter;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${shader.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
       tuckShader(shader);
@@ -1194,7 +1195,7 @@ export class Hair {
     for (const k of ['mustache', 'chin', 'jaw', 'burns', 'soul']) if (beard[k] <= 0.1) grown[k] = 0; // strniště je jen na kůži
     const areas = beardAreas(grown);
     for (const area of areas) if (area !== 'mustache') this.growArea(grown, area);
-    if (grown.mustache && (areas.includes('mustache') || grown.tip === 'curled')) this.mustache(grown);
+    if (grown.mustache && (areas.includes('mustache') || grown.tip !== 'none')) this.mustache(grown);
   }
 
   // Jeden souvislý kus vousů. Povrch kopíruje obličej, na okrajích se zanoří pod kůži a od brady dolů visí.
@@ -1202,8 +1203,10 @@ export class Hair {
     const { surface } = this;
     const s = surface.scale;
     const random = randomizer(23);
+    const circle = area === 'circle';
+    const rounded = area === 'full' && !beard.braid;
     const small = area === 'soul' || area === 'burns';
-    const centre = area === 'goatee' || area === 'circle' || area === 'soul';
+    const centre = area === 'goatee' || circle || area === 'soul';
     const front = [0.05, 0.11, 0.17, 0.23, 0.29, 0.35, 0.42];
     const back = [0.52, 0.66, 0.82, 0.98, 1.12, 1.26, 1.38, 1.46];
     const half = centre ? [...front, 0.5] : area === 'full' ? [...front, ...back]
@@ -1211,13 +1214,15 @@ export class Hair {
     const mirrored = half.map((v) => -v).reverse();
     const strips = centre || area === 'full' ? [[...mirrored, ...half]] : [mirrored, half];
     const density = lerp(0.7, 1.15, beard.density);
-    const chinLength = beardLength(beard.braid ? Math.min(beard.chin, 0.5) : beard.chin);
+    // Kruhová bradka i při větší délce zůstává blízko brady.
+    const lengthOf = circle ? (size) => size * 0.058 : beardLength;
+    const chinLength = lengthOf(beard.braid ? Math.min(beard.chin, 0.5) : beard.chin);
     const lengthAt = (az, u) => {
       if (small) return beardLength(beard[area]);
       const jaw = beardLength(beard.jaw);
       if (area === 'chops') return jaw;
       const low = centre ? chinLength : lerp(chinLength, jaw, smoothstep(az, 0.4, 1));
-      return lerp(low, beardLength(beard.mustache || beard.chin), smoothstep(u, -0.085, -0.066) * (1 - smoothstep(az, 0.3, 0.5)));
+      return lerp(low, lengthOf(beard.mustache || beard.chin), smoothstep(u, -0.085, -0.066) * (1 - smoothstep(az, 0.3, 0.5)));
     };
     const jagged = half.map(() => random() - 0.5);
 
@@ -1251,12 +1256,30 @@ export class Hair {
       });
       if (small) return column;
 
-      // Od brady dolů: vousy visí, zužují se a končí roztřepenou špičkou.
+      // U plnovousu se spodní okraj řídí čelistí. Vzdálenost od rtů by ho uprostřed vykrojila.
       const base = point(brimRow);
       const hold = clamp(base.d / 0.012, 0, 1);
-      const drop = Math.max(0, base.length - 0.012) * lerp(1, 0.12, smoothstep(az, 0.25, 1.2)) * hold * (1 + jag * 0.12);
+      if (circle) {
+        // Jediný oblouk od brady zpět do kůže, po stranách se plynule zkracuje.
+        const width = Math.max(0, 1 - (az / 0.46) ** 2);
+        const depth = (0.014 + Math.max(0, chinLength - 0.015) * 0.72) * width * smoothstep(base.d, 0, 0.004);
+        const skin = this.spot(phi, this.rowAt(phi, bottom));
+        const end = skin.p.addScaledVector(skin.n, -0.004 * s);
+        for (let i = 1; i <= 8; i++) {
+          const k = i / 8;
+          const arc = Math.sin(Math.PI * k);
+          const p = base.p.clone().lerp(end, smoothstep(k, 0, 1));
+          p.y -= arc * depth * s;
+          p.z += arc * 0.003 * s * hold;
+          column.push({ p, tone: tone * (1.05 - 0.55 * k ** 3), v: 0.45 + (TIP - 0.45) * arc, hide: i === 8 || base.d < -0.001 });
+        }
+        return column;
+      }
+      const drop = rounded
+        ? Math.max(0, base.length - 0.015) * 0.72 * (1 - smoothstep(az, 0.23, 1.4)) * smoothstep(base.d, 0, 0.004)
+        : Math.max(0, base.length - 0.012) * lerp(1, 0.12, smoothstep(az, 0.25, 1.2)) * hold * (1 + jag * 0.12);
       const low = this.rowAt(phi, lerp(-0.117, bottom + 0.002, smoothstep(az, 0.35, 1.1)));
-      const slim = beard.braid ? 0.4 : base.length > 0.08 ? 0.5 : 0.78;
+      const slim = rounded ? 0.94 : beard.braid ? 0.4 : base.length > 0.08 ? 0.5 : 0.78;
       const hang = (k) => {
         const { p, d } = point(lerp(brimRow, low, k));
         if (drop > 0) {
@@ -1270,17 +1293,17 @@ export class Hair {
       const sway = (k) => clamp((drop - 0.04) * 2.5, 0, 0.4) * k;
       for (const k of [0.25, 0.5, 0.75, 1]) column.push({ ...hang(k), tone: tone * lerp(1.05, 1.12, k), v: lerp(0.45, TIP, k), sway: sway(k) });
       const last = column.at(-1);
-      const fringe = last.p.clone();
-      fringe.y -= hold * Math.min(0.016, base.length * 0.35) * s;
       const skin = this.spot(phi, this.rowAt(phi, bottom));
+      // Spodek se oble uzavře pod vousy i v místě, kde začíná cop.
+      const under = last.p.clone().lerp(skin.p, 0.35);
+      under.y = last.p.y + 0.002 * s;
       column.push(
-        { p: fringe, tone: tone * 1.1, v: 1, sway: last.sway, hide: last.hide },
-        { p: last.p.clone().lerp(skin.p, 0.45), tone: 0.5, v: TIP * 0.9, sway: last.sway * 0.5, hide: last.hide },
-        { p: skin.p.addScaledVector(skin.n, -0.002 * s), tone: 0.4, v: 0.3, hide: true },
+        { p: under, tone, v: TIP * 0.95, sway: last.sway, hide: last.hide },
+        { p: skin.p.addScaledVector(skin.n, -0.002 * s), tone: 0.5, v: 0.3, hide: true },
       );
       return column;
     };
-    for (const phis of strips) this.builder.sheet(phis.map(columnAt), this.hairColor, this.spineWeight(0.6), (c) => phis[c] * TILE, beard.curl > 0.6 ? 1 : 0, 1);
+    for (const phis of strips) this.builder.sheet(phis.map(columnAt), this.hairColor, this.spineWeight(0.6), (c) => phis[c] * TILE, beard.curl > 0.6 ? 1 : 0, circle ? 0 : 1);
 
     if (beard.braid && !small && beard.chin) {
       const { p } = this.spot(0, this.rowAt(0, -0.114));
@@ -1297,11 +1320,14 @@ export class Hair {
     const s = surface.scale;
     const size = beard.mustache;
     const curled = beard.tip === 'curled';
-    const reach = curled ? lerp(0.85, 1.25, size) : lerp(0.8, 1.2, size);
+    const walrus = beard.tip === 'drooping';
+    const reach = curled ? lerp(0.85, 1.25, size) : walrus ? lerp(0.9, 1.2, size) : lerp(0.72, 1.1, size);
     // [do strany, výška, půlka výšky průřezu, vystouplost]
     const shape = curled
       ? [[0, -0.056, 0.0035, 0.005], [0.01, -0.058, 0.0065, 0.009], [0.022, -0.064, 0.006, 0.01], [0.036, -0.071, 0.0045, 0.009], [0.05, -0.07, 0.003, 0.009], [0.059, -0.061, 0.0022, 0.009], [0.06, -0.05, 0.0014, 0.009], [0.055, -0.045, 0.0006, 0.009]]
-      : [[0, -0.056, 0.005, 0.006], [0.01, -0.058, 0.0075, 0.0095], [0.02, -0.062, 0.008, 0.0095], [0.03, -0.069, 0.0065, 0.008], [0.038, -0.078 - size * 0.014, 0.0035, 0.006], [0.042, -0.086 - size * 0.03, 0.0008, 0.004]];
+      : walrus // překrývá horní ret, konce visí podél úst
+        ? [[0, -0.058, 0.0085, 0.01], [0.01, -0.0605, 0.0105, 0.0135], [0.021, -0.066, 0.011, 0.0135], [0.032, -0.075, 0.0105, 0.012], [0.039, -0.087 - size * 0.014, 0.0075, 0.0095], [0.042, -0.099 - size * 0.03, 0.001, 0.005]]
+        : [[0, -0.056, 0.0035, 0.0045], [0.01, -0.0575, 0.0052, 0.0065], [0.02, -0.0605, 0.0054, 0.0065], [0.029, -0.0655, 0.0042, 0.0055], [0.036, -0.071 - size * 0.012, 0.0024, 0.004], [0.04, -0.075 - size * 0.024, 0.0006, 0.003]];
     const bulk = lerp(0.8, 1.35, size) * lerp(0.75, 1.1, beard.density);
     const stations = [...shape.slice(1).reverse().map(([x, ...rest]) => [-x, ...rest]), ...shape];
     const sections = stations.map(([x, u, half, out], i) => {
@@ -1349,7 +1375,8 @@ export class Hair {
     const c = new THREE.Color(color).lerp(new THREE.Color('#cac6bf'), this.hairAge.value.x ** 1.6);
     const p = [0, 0, 0];
     const areas = beardAreas(beard);
-    const bushy = Math.max(beard.mustache, beard.chin, beard.jaw, beard.burns, beard.soul);
+    // Knír nad strništěm nesmí ztmavit celé tváře.
+    const bushy = Math.max(beard.chin, beard.jaw, beard.burns, beard.soul) || beard.mustache;
     if (!empty) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       surface.sampleAt(surface.rest, 3, (x / W) * COLS, (y / (H - 1)) * (ROWS - 1), p);
       const grain = speckle(p);

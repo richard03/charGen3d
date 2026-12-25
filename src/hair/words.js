@@ -2,7 +2,7 @@
 // Každé slovo znamená konkrétní hodnotu: „delší“ je půl cesty mezi obyčejnou délkou a „dlouhým“.
 // Nové slovo = nový kmen v některé z tabulek. Pravidla se zkouší shora dolů, delší spojení proto patří výš.
 import { wordTable } from '../grades.js';
-import { BEARD, BROWS, HAIR, NO_BEARD, NO_HAIR, emptyGroom, hasBeard, hasHair, resizeBeard } from './styles.js';
+import { BEARD, BROWS, HAIR, NO_BEARD, NO_HAIR, beardSizes, emptyGroom, hasBeard, hasHair, resizeBeard } from './styles.js';
 
 export const GROOM_NOUNS = {
   eyebrow: 'oboc\\w*',
@@ -206,7 +206,10 @@ function adjustBrow(brow, key, value) {
 }
 
 function adjustBeard(beard, key, value) {
-  if (key === 'length') return resizeBeard(beard, Math.max(0.04, value));
+  if (key === 'length') {
+    const [short, long] = beardSizes(beard);
+    return resizeBeard(beard, value === 0.28 ? short : value === 0.8 ? long : Math.max(0.04, value));
+  }
   if (key === 'curl') return { ...beard, curl: value };
   if (key === 'messy') return { ...beard, curl: value * 0.5 };
   if (key === 'volume' || key === 'thick') return { ...beard, density: value };

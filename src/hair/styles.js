@@ -51,7 +51,7 @@ export const BEARD = {
   full: { mustache: 0.35, chin: 0.42, jaw: 0.34, burns: 0.2, soul: 0.3, join: true },
   long: { mustache: 0.45, chin: 0.8, jaw: 0.55, burns: 0.25, soul: 0.5, join: true },
   mustache: { mustache: 0.35, tip: 'none' },
-  walrus: { mustache: 0.6, tip: 'none' },
+  walrus: { mustache: 0.6, tip: 'drooping' },
   handlebar: { mustache: 0.4, tip: 'curled' },
   goatee: { chin: 0.4, soul: 0.25 },
   circle: { mustache: 0.28, chin: 0.32, soul: 0.25, join: true },
@@ -109,14 +109,73 @@ export function carryGroom(to, groom, kept) {
 export const groomNotes = (sex, groom) => foreign(sex, groom).map((o) => o.note);
 // Pohlaví, které účes nebo vousy prozrazují, jinak null.
 export const groomSex = (groom) => ONLY.find((o) => o.has(groom))?.sex ?? null;
-export const beardSize = (beard) => Math.max(...BEARD_PARTS.map((k) => beard[k]));
 
-// Prodlouží nebo zkrátí všechny narostlé části vousů ve stejném poměru.
+// Vousy bez kníru. Knír je samostatná vlastnost, délku vousů proto určuje, jen když nic jiného neroste.
+const chinSize = ({ chin, jaw, burns, soul }) => Math.max(chin, jaw, burns, soul);
+export const beardLengthOf = (beard) => chinSize(beard) || beard.mustache;
+
+// Prodlouží nebo zkrátí všechny narostlé části vousů ve stejném poměru. Ke strništi se knír nezkracuje.
 export function resizeBeard(beard, size) {
-  const now = beardSize(beard);
+  const now = beardLengthOf(beard);
   if (!now) return beard;
-  return { ...beard, ...Object.fromEntries(BEARD_PARTS.map((k) => [k, Math.min(1, (beard[k] * size) / now)])) };
+  const apart = chinSize(beard) && chinSize(beard) <= 0.1 && beard.mustache > 0.1;
+  return { ...beard, ...Object.fromEntries(BEARD_PARTS.map((k) => [k, k === 'mustache' && apart ? beard[k] : beard[k] === now ? size : Math.min(1, (beard[k] * size) / now)])) };
 }
+
+export const MUSTACHE_LABELS = { mustache: 'knír', walrus: 'mroží knír', handlebar: 'řídítka' };
+export const BEARD_LABELS = {
+  none: 'bez vousů', stubble: 'dvoudenní strniště', full: 'plnovous', goatee: 'kozí bradka', circle: 'kruhová bradka',
+  chops: 'licousy', burns: 'kotlety', soul: 'vousy pod rtem', braided: 'vousy do copu',
+};
+
+// Druh kníru, nebo none. Strniště pod nosem knír není.
+export function mustacheStyle(beard) {
+  if (beard.mustache <= 0.1) return 'none';
+  return { curled: 'handlebar', drooping: 'walrus' }[beard.tip] ?? 'mustache';
+}
+// Druh vousů bez ohledu na knír: určuje ho místo růstu a spojení vousů.
+export function beardStyle(beard) {
+  if (beard.jaw && beard.chin) {
+    if (beard.braid) return 'braided';
+    return beard.join || chinSize(beard) > 0.1 ? 'full' : 'stubble';
+  }
+  if (beard.chin) return beard.join && beard.mustache ? 'circle' : 'goatee';
+  if (beard.jaw) return 'chops';
+  if (beard.burns) return 'burns';
+  if (beard.soul) return 'soul';
+  return 'none';
+}
+// Výchozí tvar vousů s daným knírem. Vousy, ke kterým knír patří (join), mají svůj obyčejný; mroží knír a řídítka ho smějí jen zvětšit.
+export function composeBeard(style, mustache) {
+  const beard = { ...NO_BEARD, ...BEARD[style] };
+  if (mustache === 'none' || (beard.join && mustache === 'mustache')) return beard;
+  const { mustache: size, tip } = BEARD[mustache];
+  return { ...beard, mustache: Math.max(beard.mustache, size), tip };
+}
+// Vymění vousy a knír nechá. Obyčejný knír, který je součástí plnovousu, ale odejde s ním.
+export function changeBeard(beard, style) {
+  const mustache = mustacheStyle(beard);
+  return composeBeard(style, beard.join && mustache === 'mustache' ? 'none' : mustache);
+}
+// Vymění knír a vousy nechá. Bez kníru se z kruhové bradky stane kozí.
+export function changeMustache(beard, mustache) {
+  if (mustache === 'none') {
+    const chin = beardStyle(beard) === 'circle' && beard.chin === BEARD.circle.chin ? BEARD.goatee.chin : beard.chin;
+    return { ...beard, chin, mustache: 0, tip: 'none', join: beard.join && beard.jaw > 0 };
+  }
+  const style = beardStyle(beard);
+  const { mustache: size, tip } = composeBeard(style, mustache);
+  return { ...beard, mustache: size, tip };
+}
+
+const BEARD_SIZES = {
+  full: [0.28, 0.55], stubble: [0.04, 0.1], walrus: [0.46, 0.9], burns: [0.15, 0.45], braided: [0.5, 0.95],
+};
+// Krátká a dlouhá podoba těchto vousů. Samotný knír má svoje míry.
+export const beardSizes = (beard) => {
+  const style = beardStyle(beard);
+  return BEARD_SIZES[style === 'none' ? mustacheStyle(beard) : style] ?? [0.28, 0.8];
+};
 
 // Nabídka v panelu. Podstatné jméno určuje tvar, přídavné jméno míru některé vlastnosti.
 // more = další tvary, které umí použít popis postavy.
@@ -127,9 +186,9 @@ export const GROOM_MENU = [
     details: ['pěšinka vlevo', 'pěšinka uprostřed', 'pěšinka vpravo', 'ofina'],
     more: ['bez ofiny', 'patka dozadu', 'nízký culík', 'vlasy po pas', 'ulízané vlasy', 'dlouhá ofina', 'krátká ofina', 'vlasy dozadu', 'vlasy dopředu', 'vlasy nahoru', 'krátké po stranách', 'sestříhané po stranách', 'po stranách dohola'], moreTraits: ['jemné'] },
   { key: 'beard', title: 'Vousy', noun: 'vousy',
-    shapes: ['bez vousů', 'dvoudenní strniště', 'plnovous', 'knír', 'mroží knír', 'řídítka', 'kozí bradka', 'kruhová bradka', 'licousy', 'kotlety', 'vousy do copu'],
+    shapes: [...Object.values(BEARD_LABELS), ...Object.values(MUSTACHE_LABELS)],
     traits: ['krátké', 'dlouhé', 'husté', 'řídké', 'rovné', 'vlnité', 'kudrnaté'],
-    more: ['vousy', 'vousy pod rtem', 'vousy po pas', 'krakonošovy vousy'], moreTraits: ['rozcuchané'] },
+    more: ['vousy', 'bez kníru', 'vousy po pas', 'krakonošovy vousy'], moreTraits: ['rozcuchané'] },
   { key: 'brow', title: 'Obočí', noun: 'obočí',
     shapes: ['přirozené obočí', 'rovné obočí', 'obloukové obočí', 'zalomené obočí', 'srostlé obočí', 'bez obočí'],
     traits: ['husté', 'řídké', 'tlusté', 'tenké', 'dlouhé', 'krátké', 'klenuté'], more: [], moreTraits: [] },

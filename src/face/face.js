@@ -2,19 +2,16 @@ import * as THREE from 'three';
 import { oldness, youth } from '../shape/age.js';
 
 const { clamp, lerp, smoothstep: step } = THREE.MathUtils;
+export const EAR_POINT_SCALE = 0.4;
 
-// Rysy obličeje po částech: [klíč, popisek, nápověda]. Každý parametr je v rozsahu −1 až 1, 0 = původní model.
+// Rysy obličeje po částech: [klíč, popisek, nápověda, minimum, maximum]. Každý parametr je v rozsahu −1 až 1, 0 = původní model.
 // words jsou slova nabízená v panelu, more další tvary, které umí použít popis postavy.
 export const FACE = [
   { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
     more: ['krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
     ['character', 'Charakter rysů', 'Femininní – maskulinní'],
     ['creases', 'Hloubka vrásek', 'Hladká pleť – hluboké', 0],
-    ['silver', 'Šedivění', 'Bez šedin – bílé', 0],
-    ['thinning', 'Řídnutí vlasů', 'Žádné – silné', 0],
     ['asymmetry', 'Asymetrie tváře', 'Levá – pravá'],
-    ['freckles', 'Hustota pih', 'Bez pih – výrazné', 0],
-    ['flush', 'Ruměnec', 'Bez ruměnce – rudé tváře', 0],
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
   ] },
@@ -62,10 +59,10 @@ export const FACE = [
     ['chinForward', 'Vystouplost brady', 'Ustupující – vystouplá'],
     ['chinWidth', 'Šířka brady', 'Špičatá – hranatá'],
   ] },
-  { title: 'Uši', words: ['velké uši', 'malé uši', 'odstávající uši', 'přilehlé uši', 'špičaté uši'], params: [
+  { title: 'Uši', words: ['velké uši', 'malé uši', 'odstávající uši', 'přilehlé uši', 'špičaté uši'], more: ['kulaté uši'], params: [
     ['earSize', 'Velikost uší', 'Malé – velké'],
     ['earOut', 'Odstávání', 'Přilehlé – odstávající'],
-    ['earPoint', 'Špičatost', 'Kulaté – špičaté', 0],
+    ['earPoint', 'Špičatost', 'Kulaté – mírně špičaté'],
   ] },
   { title: 'Krk', words: ['dlouhý krk', 'krátký krk', 'silný krk', 'tenký krk', 'labutí krk', 'býčí krk'], params: [
     ['neckLength', 'Délka krku', 'Krátký – dlouhý'],
@@ -359,7 +356,8 @@ export class FaceShape {
       const flare = p.earOut * (p.earOut > 0 ? 0.6 : 0.3) * ear * Math.max(0, back);
       dx += flare;
       dz += Math.max(0, p.earOut) * 0.2 * ear * Math.max(0, back);
-      const peak = p.earPoint * ear * step(u, -0.018, 0.004);
+      // Nula zachová původní boltec. Zaoblení zkrátí vršek méně, než jej špička prodlouží.
+      const peak = p.earPoint * (p.earPoint < 0 ? 0.18 : EAR_POINT_SCALE) * ear * step(u, -0.018, 0.004);
       dy += peak * 0.022;
       dz += peak * ((0.028 - z) * 0.55 - 0.008);
       dx += peak * 0.004;

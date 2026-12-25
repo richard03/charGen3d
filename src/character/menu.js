@@ -1,6 +1,6 @@
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { FACE } from '../face/face.js';
-import { GROOM_MENU } from '../hair/styles.js';
+import { BEARD_LABELS, GROOM_MENU, MUSTACHE_LABELS, NO_BEARD, beardLengthOf, beardSizes, beardStyle, changeBeard, changeMustache, composeBeard, hasBeard, mustacheStyle, resizeBeard } from '../hair/styles.js';
 import { ageOf } from '../shape/age.js';
 import { COLOR_MENU, paintedColors, DEFAULT_HAIR } from '../color/colors.js';
 import { AGE_WORDS, ALL_AGE_WORDS, hasTag, ladder, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
@@ -27,8 +27,6 @@ const FACE_ROWS = {
   'Tvar hlavy': [
     ['Charakter rysů', 'automaticky', ['výrazně femininní obličej', 'femininní obličej', 'androgynní obličej', 'maskulinní obličej', 'výrazně maskulinní obličej']],
     ['Vrásky', 'podle věku', ['hladká pleť', 'jemné vrásky', 'vrásky', 'hluboké vrásky']],
-    ['Šedivění', 'podle věku', ['bez šedin', 'první šediny', 'šediny', 'úplné zešedivění']],
-    ['Řídnutí', 'podle věku', ['bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů']],
     ['Obličej', 'průměrný', ['kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej']],
   ],
   Čelo: [
@@ -59,7 +57,6 @@ const FACE_ROWS = {
   Líce: [
     ['Lícní kosti', 'průměrné', ['výrazné lícní kosti', 'jemné lícní kosti']],
     ['Tváře', 'průměrné', ['plné tváře', 'propadlé tváře']],
-    ['Barva tváří', 'bez ruměnce', ['růžové tváře', 'rudé tváře']],
   ],
   'Čelist a brada': [
     ['Čelist', 'průměrná', ['široká čelist', 'úzká čelist']],
@@ -67,7 +64,7 @@ const FACE_ROWS = {
   ],
   Uši: [
     ['Velikost', 'průměrná', ['velké uši', 'malé uši']],
-    ['Tvar', 'obyčejné', ['odstávající uši', 'přilehlé uši', 'špičaté uši']],
+    ['Tvar', 'obyčejné', ['odstávající uši', 'přilehlé uši', 'kulaté uši', 'špičaté uši']],
   ],
   Krk: [
     ['Délka', 'průměrná', ['dlouhý krk', 'krátký krk']],
@@ -80,16 +77,18 @@ const GROOM_ROWS = {
     ['Účes', 'výchozí', 'shapes', null],
     ['Délka', 'výchozí', 'traits', ['krátké', 'polodlouhé', 'dlouhé']],
     ['Hustota', 'průměrná', 'traits', ['husté', 'řídké']],
+    ['Řídnutí', 'podle věku', 'shapes', ['bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů']],
     ['Vlnitost', 'výchozí', 'traits', ['rovné', 'vlnité', 'kudrnaté']],
     ['Úprava', 'výchozí', 'traits', ['učesané', 'rozcuchané']],
     ['Pěšinka', 'výchozí', 'details', ['pěšinka vlevo', 'pěšinka uprostřed', 'pěšinka vpravo']],
     ['Ofina', 'podle účesu', 'details', ['ofina']],
   ],
   beard: [
-    ['Vousy', 'výchozí', 'shapes', null],
-    ['Délka', 'výchozí', 'traits', ['krátké', 'dlouhé']],
-    ['Hustota', 'průměrná', 'traits', ['husté', 'řídké']],
-    ['Vlnitost', 'výchozí', 'traits', ['rovné', 'vlnité', 'kudrnaté']],
+    ['Knír', 'bez kníru', 'shapes', Object.values(MUSTACHE_LABELS), 'mustache'],
+    ['Vousy', 'bez vousů', 'shapes', Object.entries(BEARD_LABELS).filter(([style]) => style !== 'none').map(([, label]) => label), 'style'],
+    ['Délka', 'výchozí', 'traits', ['krátké', 'dlouhé'], 'length'],
+    ['Hustota', 'průměrná', 'traits', ['husté', 'řídké'], 'density'],
+    ['Vlnitost', 'výchozí', 'traits', ['rovné', 'vlnité', 'kudrnaté'], 'curl'],
   ],
   brow: [
     ['Tvar', 'výchozí', 'shapes', null],
@@ -111,27 +110,28 @@ export const PICK_MENU = {
     })))],
   }],
   // Tvar hlavy je hned pod výrazem tváře, bez vlastního nadpisu.
-  face: [...FACE.map(({ title }) => ({
+  face: FACE.map(({ title }) => ({
     title: title === 'Tvar hlavy' ? '' : title, rows: FACE_ROWS[title].map(([label, none, list]) => ({
       label, none, options: list.map((word) => ({ label: shortLabel(word), tag: word })),
     })),
-  })), {
-    title: 'Pleť', rows: [
-      { label: 'Pihy', none: 'bez pih', options: [['jemné', 'jemné pihy'], ['pihy', 'pihy'], ['výrazné', 'výrazné pihy']].map(([label, tag]) => ({ label, tag })) },
-    ],
-  }],
+  })),
   hair: GROOM_MENU.map((part) => ({
-    title: part.title, key: part.key, rows: GROOM_ROWS[part.key].map(([label, none, kind, list]) => ({
-      label, none, options: (list ?? part[kind]).map((word) => ({
+    title: part.title, key: part.key, rows: GROOM_ROWS[part.key].map(([label, none, kind, list, beard]) => ({
+      label, none, beard, options: (list ?? part[kind]).map((word) => ({
         label: kind === 'shapes' ? word : shortLabel(word),
         tag: kind === 'traits' ? `${word} ${part.noun}` : word,
       })),
     })),
   })),
   color: [{
-    title: '', rows: COLOR_MENU.map(({ part, title, noun, words }) => ({
-      label: title, none: 'výchozí', color: part, options: words.map((word) => ({ label: word, tag: `${word} ${noun}` })),
-    })),
+    title: '', rows: [
+      ...COLOR_MENU.map(({ part, title, noun, words }) => ({
+        label: title, none: 'výchozí', color: part, options: words.map((word) => ({ label: word, tag: `${word} ${noun}` })),
+      })),
+      { label: 'Šedivění', none: 'podle věku', options: ['bez šedin', 'první šediny', 'šediny', 'úplné zešedivění'].map((tag) => ({ label: tag, tag })) },
+      { label: 'Ruměnec', none: 'bez ruměnce', options: ['růžové tváře', 'rudé tváře'].map((tag) => ({ label: shortLabel(tag), tag })) },
+      { label: 'Pihy', none: 'bez pih', options: [['jemné', 'jemné pihy'], ['pihy', 'pihy'], ['výrazné', 'výrazné pihy']].map(([label, tag]) => ({ label, tag })) },
+    ],
   }],
 };
 
@@ -156,6 +156,10 @@ const FACE_TAGS = new Set(FACE.flatMap(({ words, more = [] }) => [...words, ...m
 // Odstupňované tvary volby („nepatrně plnější“, „lehce srdčitý“), bez základního.
 const variants = (tag) => (FACE_TAGS.has(tag) || BODY_TAGS.has(tag) ? ladder(tag).filter((s) => s.factor !== 1).map((s) => s.text) : []);
 export function picked(character, row) {
+  const { beard } = character.groom;
+  if (row.beard === 'mustache') return MUSTACHE_LABELS[mustacheStyle(beard)] ?? '';
+  if (row.beard === 'style') return beardStyle(beard) === 'none' ? '' : BEARD_LABELS[beardStyle(beard)];
+  if (row.beard === 'length') return row.options[beardSizes(beard).indexOf(beardLengthOf(beard))]?.tag ?? '';
   const said = saidTest(character);
   // Bez vlasů popis jmenuje barvu u vousů nebo obočí („černé obočí“); výběr ji ukáže stejně.
   if (row.color === 'hair') {
@@ -195,6 +199,27 @@ export function pick(character, row, tag) {
   if (row.also) { // věk
     const { age, ...shape } = character.shape;
     return { ...character, shape: tag ? { ...shape, age: ageOf(parseInt(tag, 10)) } : shape };
+  }
+  // Samotné „dlouhé vousy“ v popisu už nemusí obsahovat slovo „plnovous“.
+  // Obnovení délky proto musí vycházet z typu vousů přímo na postavě.
+  if (row.beard === 'style' || row.beard === 'mustache') {
+    const [labels, change] = row.beard === 'style' ? [BEARD_LABELS, changeBeard] : [MUSTACHE_LABELS, changeMustache];
+    const style = Object.keys(labels).find((key) => labels[key] === tag) ?? 'none';
+    return { ...character, groom: { ...character.groom, beard: change(character.groom.beard, style) } };
+  }
+  if (row.beard === 'length') {
+    const { groom } = character;
+    if (!hasBeard(groom.beard)) return character;
+    if (tag) return { ...character, groom: { ...groom, beard: resizeBeard(groom.beard, beardSizes(groom.beard)[row.options.findIndex((o) => o.tag === tag)]) } };
+    const { mustache, chin, jaw, burns, soul } = composeBeard(beardStyle(groom.beard), mustacheStyle(groom.beard));
+    // Oholený knír zůstane oholený i u plnovousu, ke kterému jinak patří.
+    return { ...character, groom: { ...groom, beard: { ...groom.beard, mustache: groom.beard.mustache && mustache, chin, jaw, burns, soul } } };
+  }
+  if (row.beard === 'density' || row.beard === 'curl') {
+    if (tag) return toggleTag(character, tag);
+    const { groom } = character;
+    const beard = { ...groom.beard, [row.beard]: NO_BEARD[row.beard] };
+    return { ...character, groom: { ...groom, beard } };
   }
   let next = before ? toggleTag(character, before) : character;
   if (tag && !hasTag(next, tag)) next = toggleTag(next, tag);

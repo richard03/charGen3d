@@ -1,4 +1,5 @@
 import { underwear } from '../clothes/outfit.js';
+import { DEFAULT_BEHAVIOR } from '../brain/behavior.js';
 // Čtení volného českého popisu bez umělé inteligence: slovníky a pravidla, která přídavné jméno přiřadí k podstatnému.
 // Výsledkem jsou operace { rank, set | groom | paint }. Použijí se podle pořadí rank: nejdřív celkový dojem („elf“, „starý“),
 // pak tvary, míry a nakonec přesná čísla. Na pořadí vět v textu proto téměř nezáleží.
@@ -14,7 +15,7 @@ import { takeNumbers } from './numbers.js';
 import { inside } from '../regions.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';
 
-export const newCharacter = (sex) => ({ outfit: underwear(sex), shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS } });
+export const newCharacter = (sex) => ({ outfit: underwear(sex), shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS }, behavior: { ...DEFAULT_BEHAVIOR } });
 
 // Slovo s oblastí (like, is): pevné hodnoty set platí vždy, typické hodnoty like jen u parametrů, které jsou
 // zatím výchozí, a co by slovo vylučovalo, se vrátí do jeho oblasti. „Malý orlí nos“ tak zůstane malý.

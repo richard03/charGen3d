@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 // --eyes [--toon]: detail víček zepředu, ze strany a při mrknutí.
 const eyes = process.argv.includes('--eyes');
+const randomFaces = process.argv.includes('--random');
 const outer = process.argv.includes('--outer');
 const cartoon = outer || process.argv.includes('--toon');
 const clothes = process.argv.includes('--clothes');
@@ -38,6 +39,33 @@ window.checkSliders = async () => {
     while (dressTimer) await next(); // účes a pleť se obnoví až po skončení tažení
     return input;
   };
+  for (const [key, pane] of Object.entries({ silver: 'Color', flush: 'Color', freckles: 'Color', thinning: 'Hair', earPoint: 'Face' })) {
+    const { input } = shapeRows.find(r => r.key === key);
+    if (!input.closest('#detail' + pane)) throw Error('Umístění posuvníku ' + key);
+  }
+  await move('silver', 0.6);
+  await move('thinning', 0.35);
+  await move('flush', 0.5);
+  await move('freckles', 0.7);
+  await move('earPoint', -1);
+  if (body.shape.params.earPoint !== -1) throw Error('Zaoblení uší');
+  await move('earPoint', 1);
+  if (body.shape.params.earPoint !== 1 || body.hair.hairAge.value.x !== 0.6 || body.hair.hairAge.value.y !== 0.35) throw Error('Vlasy a uši');
+  const before = character();
+  $('[data-random="Face"]').click();
+  await next();
+  const changed = difference(before, character());
+  if (!changed.length || changed.some(key => !FACE_KEYS.includes(key))) throw Error('Náhodný obličej změnil jiné části postavy');
+  $('#faceReset').click();
+  await next();
+  if (body.shape.params.earPoint || body.shape.params.silver !== 0.6 || body.shape.params.thinning !== 0.35) throw Error('Původní obličej');
+  if (body.hair.flush.value !== 0.5 || body.hair.detail.value.x !== 0.7) throw Error('Ruměnec a pihy');
+  $('#colorReset').click();
+  await next();
+  if ('silver' in shapes[sex] || body.hair.flush.value || body.hair.detail.value.x || body.shape.params.thinning !== 0.35) throw Error('Původní barvy');
+  $('#hairReset').click();
+  await next();
+  if ('thinning' in shapes[sex]) throw Error('Obnovení řídnutí vlasů');
   await move('age', 85);
   if (yearsOf(body.shape.params.age) !== 85 || body.hair.hairAge.value.x < 0.9) throw Error('Věk nebo šedivění');
   const input = await move('creases', 0);
@@ -194,6 +222,55 @@ window.compareNoses = async (who) => {
   }
   return sheet.toDataURL();
 };
+// --random porovná stejné tělo, věk, světlo a účes. Mění se pouze parametry obličeje.
+window.compareRandom = async (who) => {
+  sex = who;
+  tris = DEFAULT_TRIS;
+  const base = readDescription((who === 'male' ? 'Muž.' : 'Žena.') + ' 35 let. Sestřih. Hnědé vlasy.', who).character;
+  setCharacter(base);
+  await refresh();
+  body.life.motion.value.set(0,0,0,0);
+  body.root.rotation.set(0,0,0);
+  const w = 220, h = 258, cols = 6;
+  const sheet = document.createElement('canvas');
+  sheet.width = cols*w;
+  sheet.height = 3*(h+32);
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = '#242529';
+  ctx.fillRect(0,0,sheet.width,sheet.height);
+  ctx.font = '16px sans-serif';
+  ctx.fillStyle = 'white';
+  renderer.setSize(w,h,false);
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  const labels = ['Původní generátor obličeje', 'Náhodná postava', 'Nový generátor obličeje'];
+  for (const [row,label] of labels.entries()) {
+    let seed = 12345;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const y = row * (h+32);
+    ctx.fillText(label,12,y+22);
+    for (let col = 0; col < cols; col++) {
+      let shape;
+      if (row === 0) shape = generate(who,random).shape;
+      if (row === 1) {
+        const {character,ops} = readDescription(randomDescription(who,random),who);
+        shape = individualize(character,who,ops,col).shape;
+      }
+      if (row === 2) shape = randomFace(who,base.shape,random);
+      shapes[who] = { ...base.shape, ...Object.fromEntries(Object.entries(shape).filter(([k]) => FACE_KEYS.includes(k))) };
+      reshape();
+      dress();
+      const target = facePoint();
+      target.z += 0.012;
+      target.y += 0.021;
+      camera.position.set(0,0,0.69).add(target);
+      camera.lookAt(target);
+      toon.render(scene,camera);
+      ctx.drawImage(canvas,col*w,y+32,w,h);
+    }
+  }
+  return sheet.toDataURL();
+};
 window.compareFaces = async (who, mode) => {
   sex = who;
   tris = toon.enabled ? DEFAULT_TRIS : MAX_TRIS;
@@ -307,9 +384,9 @@ try {
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
   if (!noses) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
   if (outer) await evaluate('checkHeadwear()');
-  const modes = eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
+  const modes = randomFaces ? ['random'] : eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
   for (const sex of ['female', 'male']) for (const mode of modes) {
-    const png = await evaluate(`${noses ? 'compareNoses' : ['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
+    const png = await evaluate(`${randomFaces ? 'compareRandom' : noses ? 'compareNoses' : ['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');
     writeFileSync(path, Buffer.from(png.split(',')[1], 'base64'));
     console.log(path);

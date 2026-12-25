@@ -29,9 +29,10 @@
     <div class="seg"><button type="button" id="sendCritique">Uložit kritiku</button></div>
     <p class="hint" id="critiqueStatus" role="status" hidden></p>
   </fieldset>
-  <div class="seg tabs top cols2" role="tablist" aria-label="Postava, nebo oblečení">
-    <button type="button" role="tab" id="tabCharacter" aria-controls="paneCharacter" aria-selected="true">Postava</button>
+  <div class="seg tabs top" role="tablist" aria-label="Vzhled, oblečení, nebo chování">
+    <button type="button" role="tab" id="tabCharacter" aria-controls="paneCharacter" aria-selected="true">Vzhled</button>
     <button type="button" role="tab" id="tabOutfit" aria-controls="paneOutfit" aria-selected="false">Oblečení</button>
+    <button type="button" role="tab" id="tabBehavior" aria-controls="paneBehavior" aria-selected="false">Chování</button>
   </div>
   <div class="pane" id="paneCharacter" role="tabpanel" aria-labelledby="tabCharacter">
     <div class="seg"><button type="button" data-random="character" title="Krátký náhodný popis a postava podle něj; oblečení zůstane">Náhodná postava</button></div>
@@ -54,7 +55,7 @@
     <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
       <div class="seg"><button type="button" data-random="Face" title="Nový obličej; tělo, vlasy a barvy zůstanou">Náhodně generovat</button></div>
       <label class="pick"><span>Výraz tváře</span>
-        <select id="expression"><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
+        <select id="expression"><option value="mood">Podle nálady</option><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
       </label>
     </div>
     <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
@@ -63,6 +64,9 @@
     <div class="pane picks" id="paneColor" role="tabpanel" aria-labelledby="tabColor" hidden>
       <div class="seg"><button type="button" data-random="Color" title="Nové barvy pleti, očí, rtů a vlasů">Náhodně generovat</button></div>
     </div>
+  </div>
+  <div class="pane" id="paneBehavior" role="tabpanel" aria-labelledby="tabBehavior" hidden>
+    <div class="seg"><button type="button" data-random="behavior" title="Nové chování; vzhled a oblečení zůstanou">Náhodné chování</button></div>
   </div>
   <div class="pane" id="paneOutfit" role="tabpanel" aria-labelledby="tabOutfit" hidden>
     <div class="seg"><button type="button" data-random="outfit" title="Celý nový oděv">Náhodné oblečení</button></div>
@@ -87,8 +91,8 @@
     <button type="button" data-side="words">Slova</button>
     <button type="button" data-side="detail">Detaily</button>
   </div>
-  <div class="seg tabs top" role="tablist" aria-label="Postava, oblečení, nebo nastavení">
-    <button type="button" role="tab" id="detailTabCharacter" aria-controls="detailCharacter" aria-selected="true">Postava</button>
+  <div class="seg tabs top" role="tablist" aria-label="Vzhled, oblečení, nebo nastavení">
+    <button type="button" role="tab" id="detailTabCharacter" aria-controls="detailCharacter" aria-selected="true">Vzhled</button>
     <button type="button" role="tab" id="detailTabOutfit" aria-controls="detailOutfit" aria-selected="false">Oblečení</button>
     <button type="button" role="tab" id="detailTabSettings" aria-controls="detailSettings" aria-selected="false">Nastavení</button>
   </div>

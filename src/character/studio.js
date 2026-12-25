@@ -1,14 +1,13 @@
 import { loadOutfit, outfitWords } from '../clothes/outfit.js';
+import { DEFAULT_BEHAVIOR, behaviorWords, loadBehavior } from '../brain/behavior.js';
 import { describe, ladder, newCharacter, readDescription } from './describe.js';
 import { GROOM_MENU, emptyGroom, groomFor, groomNotes } from '../hair/styles.js';
 import { ageOf, AUTOMATIC } from '../shape/age.js';
-import { PARAMS } from '../shape/shape.js';
-import { FACE, FACE_PARAMS } from '../face/face.js';
+import { SHAPE_RANGES as ranges } from '../shape/shape.js';
+import { FACE, FACE_KEYS, EAR_POINT_SCALE } from '../face/face.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
 import { applyOps, readOps } from './read.js';
 import { sexIn } from './sex.js';
-
-const ranges = new Map([...PARAMS, ...FACE_PARAMS].map(([key,,,min = -1]) => [key, min]));
 
 // Každý výběr používá stejná česká slova jako editor. Slovní popis postavu jednoznačně neurčuje: určí, co jmenuje,
 // a o zbytku rozhodne náhoda (viz individualize). Jednoznačný je až JSON (saveConfig).
@@ -198,7 +197,7 @@ export function randomDescription(sex, random = Math.random) {
 // tak malé, aby je popis nemusel jmenovat a postava odpovídala tomu, co si člověk pod textem představí.
 // Rozhoduje seed: dokud se nezmění, úprava textu změní jen to, co text nově řekne. Každý parametr má vlastní
 // náhodu ze seedu, takže nezávisí na tom, které jiné parametry text určil.
-const VARIED = [...ranges.keys()].filter((key) => ranges.get(key) === -1 && !AUTOMATIC.includes(key) && key !== 'age');
+const VARIED = [...ranges.keys()].filter((key) => ranges.get(key).min === -1 && !AUTOMATIC.includes(key) && key !== 'age');
 const SPREAD = 0.15; // největší odchylka parametru
 const NARROW = { noseHump: 0.08, foreheadSlope: 0.1 }; // u nich už malá hodnota má vlastní slovo („rovný nos“)
 const MILD_SKIN = ['bledá', 'tělová', 'tělová', 'tělová', 'růžová'];
@@ -221,15 +220,53 @@ function seeded(seed, key) {
   };
 }
 export const newSeed = () => Math.floor(Math.random() * 2 ** 31);
-// ops: operace přečtené z textu (readDescription), podle nich se pozná, co text určil.
-export function individualize(character, sex, ops, seed) {
-  const touched = new Set(ops.flatMap((op) => [...Object.keys(op.set ?? {}), ...Object.keys(op.like ?? {}), ...Object.keys(op.is ?? {}), ...(op.unset ?? [])]));
-  const shape = { ...character.shape };
-  for (const key of VARIED) {
+function varyShape(shape, keys, touched, seed) {
+  for (const key of keys) {
     if (touched.has(key) || key in shape) continue;
     const random = seeded(seed, key);
     shape[key] = Math.round((random() - random()) * (NARROW[key] ?? SPREAD) * 100) / 100;
   }
+}
+
+// Jeden hlavní rys obličeje a nanejvýš dva slabší z jiných oblastí.
+// Uši a krk mohou doplnit tvář, samy o sobě by ji příliš nezměnily.
+const FACE_VARIATION = VARIED.filter((key) => FACE_KEYS.includes(key));
+export function randomFace(sex, current, random = Math.random) {
+  const shape = Object.fromEntries(Object.entries(current).filter(([key]) => !FACE_KEYS.includes(key)));
+  const taken = new Set();
+  const count = 1 + Number(random() < 0.85) + Number(random() < 0.45);
+  let chosen = 0;
+  for (const { title, words } of shuffled(FACE, random)) {
+    if (!chosen && (title === 'Uši' || title === 'Krk')) continue;
+    const pool = words.filter((word) => {
+      if (ORDINARY.test(word) || random() >= lean(word, sex === 'male' ? 0 : 1)) return false;
+      const { keys, set, peak } = meaning(word);
+      if (current.fat >= 0.25 && set.cheeks > 0) return false;
+      return peak >= 0.6 && !keys.some((key) => taken.has(key));
+    });
+    if (!pool.length) continue;
+    const word = pool[Math.floor(random() * pool.length)];
+    const { keys, peak } = meaning(word);
+    const values = readDescription(word, sex).character.shape;
+    // Jedno slovo může měnit i osm parametrů. Omezíme součet jejich účinků.
+    const length = Math.hypot(...Object.values(values));
+    const strength = chosen ? 0.42 + random() * 0.25 : 0.72 + random() * 0.18;
+    const scale = Math.min(strength / peak, (chosen ? 0.8 : 1.18) / length, 1);
+    for (const [key, value] of Object.entries(values)) {
+      if (FACE_KEYS.includes(key)) shape[key] = Math.round(value * scale * 100) / 100;
+    }
+    keys.forEach((key) => taken.add(key));
+    if (++chosen === count) break;
+  }
+  varyShape(shape, FACE_VARIATION, taken, Math.floor(random() * 2 ** 31));
+  return shape;
+}
+
+// ops: operace přečtené z textu (readDescription), podle nich se pozná, co text určil.
+export function individualize(character, sex, ops, seed) {
+  const touched = new Set(ops.flatMap((op) => [...Object.keys(op.set ?? {}), ...Object.keys(op.like ?? {}), ...Object.keys(op.is ?? {}), ...(op.unset ?? [])]));
+  const shape = { ...character.shape };
+  varyShape(shape, VARIED, touched, seed);
   if (!touched.has('age') && !('age' in shape)) shape.age = ageOf(24 + Math.floor(seeded(seed, 'age')() * 19));
   // Barvy: co text nepojmenuje, vybere se z přirozených odstínů.
   const painted = new Set(ops.map((op) => op.paint?.part).filter(Boolean));
@@ -251,34 +288,35 @@ export function individualize(character, sex, ops, seed) {
 }
 
 export function saveText(sex, person) {
-  return [describe(person, sex), outfitWords(person.outfit, sex)].filter(Boolean).join(' ');
+  return [describe(person, sex), outfitWords(person.outfit, sex), behaviorWords(person.behavior ?? DEFAULT_BEHAVIOR)].filter(Boolean).join(' ');
 }
 
 const allowed = {
   comb: ['side', 'forward', 'back', 'up'], part: ['none', 'left', 'right', 'center'],
   tie: ['none', 'ponytail', 'low', 'twintails', 'bun', 'braid', 'braids'],
-  crown: ['full', 'receding', 'balding', 'tonsure', 'mohawk'], tip: ['none', 'curled'],
+  crown: ['full', 'receding', 'balding', 'tonsure', 'mohawk'], tip: ['none', 'curled', 'drooping'],
 };
 
 // V JSON jsou i nulové hodnoty. Automatické vlastnosti vynecháme, dokud je uživatel nepřepíše.
 export function saveConfig(sex, { shape, ...rest }) {
   const full = {};
   for (const key of ranges.keys()) {
-    if (!AUTOMATIC.includes(key) || key in shape) full[key] = shape[key] ?? 0;
+    if (!AUTOMATIC.includes(key) || key in shape) full[key] = Math.min(shape[key] ?? 0, ranges.get(key).max);
   }
-  return JSON.stringify({ version: 2, sex, shape: full, ...rest }, null, 2);
+  return JSON.stringify({ version: 3, sex, shape: full, ...rest }, null, 2);
 }
 
 export function loadConfig(text) {
   const invalid = (where) => { throw new Error(`Neplatná konfigurace postavy${where ? `: ${where}` : ''}.`); };
   const data = JSON.parse(text);
   if (!data || typeof data !== 'object') invalid();
-  let { sex, shape, groom, colors, outfit, version } = data;
+  let { sex, shape, groom, colors, outfit, behavior, version } = data;
   if (!['male', 'female'].includes(sex)) invalid('sex');
   if (!shape || typeof shape !== 'object' || Array.isArray(shape)) invalid('shape');
-  if (version != null && version !== 2) invalid('version');
+  if (version != null && version !== 2 && version !== 3) invalid('version');
   const person = newCharacter(sex);
   person.outfit = loadOutfit(outfit, sex);
+  person.behavior = loadBehavior(behavior, invalid);
   if (version == null && Number.isFinite(shape.age) && shape.age > 0 && shape.age <= 1) {
     shape.age = ageOf(Math.round(30 + 50 * shape.age));
   }
@@ -288,8 +326,10 @@ export function loadConfig(text) {
     shape = Number.isFinite(wrinkles) && wrinkles > 0 ? { ...rest, age: ageOf(35 + 55 * Math.min(1, wrinkles)) } : rest;
   }
   for (const [key, value] of Object.entries(shape)) {
-    if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key) || value > 1) invalid(`shape.${key}`);
-    person.shape[key] = value;
+    if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key).min || value > ranges.get(key).max ||
+        (key === 'earPoint' && version !== 3 && value < 0)) invalid(`shape.${key}`);
+    // Ve staré stupnici odpovídalo +40 dnešnímu +100. Vyšší špičky už nevytváříme.
+    person.shape[key] = key === 'earPoint' && version !== 3 ? Math.min(1, value / EAR_POINT_SCALE) : value;
   }
   const hex = (v) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v);
   for (const key of Object.keys(person.colors)) {
@@ -311,6 +351,9 @@ export function loadConfig(text) {
       person.groom[part][key] = value;
     }
   }
+  // Starší soubory rozlišovaly mroží knír jen délkou.
+  const { beard } = person.groom;
+  if (beard.tip === 'none' && beard.mustache === 0.6 && !beard.chin && !beard.jaw) beard.tip = 'drooping';
   if (groomNotes(sex, person.groom).length) invalid('groom');
   return { sex, character: person };
 }

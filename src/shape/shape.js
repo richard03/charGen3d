@@ -37,8 +37,17 @@ export const PARAMS = [
   ['head', 'Velikost hlavy', 'Malá – velká'],
 ];
 
-// Rysy obličeje jsou ve stejném objektu parametrů jako postava.
-const ALL = [...PARAMS, ...FACE_PARAMS].map(([key, , , min = -1]) => [key, min]);
+// V JSON zůstávají tyto volby v shape kvůli kompatibilitě se staršími postavami.
+export const COLOR_PARAMS = [
+  ['silver', 'Šedivění', 'Bez šedin – bílé', 0],
+  ['flush', 'Ruměnec', 'Bez ruměnce – rudé tváře', 0],
+  ['freckles', 'Hustota pih', 'Bez pih – výrazné', 0],
+];
+export const HAIR_PARAMS = [
+  ['thinning', 'Řídnutí vlasů', 'Žádné – silné', 0],
+];
+export const SHAPE_RANGES = new Map([...PARAMS, ...FACE_PARAMS, ...COLOR_PARAMS, ...HAIR_PARAMS]
+  .map(([key,,, min = -1, max = 1]) => [key, { min, max }]));
 
 // Rozsah ovladačů i uložených popisů zůstává stejný. Extrémy převádíme
 // na menší anatomické posuny až při tvorbě sítě, před výpočtem očí i kostry.
@@ -113,7 +122,7 @@ function bonePlan(name, p) {
 export class BodyShape {
   constructor(rig, meshes) {
     this.rig = rig;
-    this.params = Object.fromEntries(ALL.map(([k]) => [k, 0]));
+    this.params = Object.fromEntries(Array.from(SHAPE_RANGES.keys(), (k) => [k, 0]));
     const { bones } = rig.skin.skeleton;
     this.index = new Map(bones.map((b, i) => [b, i]));
     this.bones = bones.map((bone) => {
@@ -244,7 +253,7 @@ export class BodyShape {
   }
 
   apply(params) {
-    const p = this.params = Object.fromEntries(ALL.map(([k, min]) => [k, shapeValue(k, clamp(params[k] ?? 0, min, 1))]));
+    const p = this.params = Object.fromEntries(Array.from(SHAPE_RANGES, ([k, { min, max }]) => [k, shapeValue(k, clamp(params[k] ?? 0, min, max))]));
     p.neckWidth += 0.17 * p.character * (1 - Math.abs(p.neckWidth));
     this.face?.set(p);
     const neutral = Object.values(p).every((v) => v === 0);

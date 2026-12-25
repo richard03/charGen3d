@@ -170,7 +170,8 @@ export const FACE_TOPICS = {
     ['prilehl|pritiskl|pritisknut|prilehav|prilepen', '', { earOut: -0.9 }],
     ['spicat|zaspicatel|ostr', '', { earPoint: 1 }],
     ['elf|elfsk|elfov|skritkovsk|kocic|lisc', '', { earPoint: 1 }, { whole: true }],
-    ['kulat|lidsk', '', { earPoint: 0 }],
+    ['kulat|zaoblen', '', { earPoint: -1 }],
+    ['lidsk', '', { earPoint: 0 }],
   ]],
   neck: ['krk(?:u|em|y)?|krc(?:ek|ku|kem)|sij\\w*|hrdl\\w*|zatyl\\w*', [
     ['dlouh|vysok', 'delsi', { neckLength: 0.9 }],

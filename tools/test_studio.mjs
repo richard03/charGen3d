@@ -1,11 +1,12 @@
 import { ageOf, yearsOf, appearance } from '../src/shape/age.js';
 import assert from 'node:assert/strict';
-import { generate, historyOf, individualize, loadConfig, loadText, randomDescription, saveConfig, saveText } from '../src/character/studio.js';
+import { generate, historyOf, individualize, loadConfig, loadText, randomFace, randomDescription, saveConfig, saveText } from '../src/character/studio.js';
 import { HIDDEN, describe, difference, hasTag, ladder, readDescription, toggleTag } from '../src/character/describe.js';
+import { PICK_MENU, pick, picked } from '../src/character/menu.js';
 import { readOps } from '../src/character/read.js';
 import { inside, sampleIn } from '../src/regions.js';
 import { detailWeight, shapeValue } from '../src/shape/shape.js';
-import { FACE, FaceShape, FACE_PARAMS } from '../src/face/face.js';
+import { FACE, FaceShape, FACE_PARAMS, FACE_KEYS } from '../src/face/face.js';
 import { SHAPE_MENU } from '../src/shape/adjectives.js';
 import { Flesh } from '../src/shape/flesh.js';
 import { FaceMotion } from '../src/face/life.js';
@@ -142,6 +143,46 @@ assert.equal(yearsOf(person.shape.age), 65); // 65 let
 assert.match(describe(person), /Shag/);
 assert.equal(readDescription('Muž bez pih', 'female').character.shape.freckles ?? 0, 0);
 
+// Knír a vousy se v levém panelu kombinují a délka nemění typ ani ostatní vlastnosti vousů.
+{
+  const [mustache, style, length, density, curl] = PICK_MENU.hair.find((group) => group.key === 'beard').rows;
+  const bare = readDescription('Muž.', 'male').character;
+  assert.equal(pick(bare, length, 'krátké vousy'), bare);
+  for (const beardTag of ['', ...style.options.map((o) => o.tag)]) for (const mustacheTag of ['', ...mustache.options.map((o) => o.tag)]) {
+    if (!beardTag && !mustacheTag) continue;
+    const both = `${beardTag} + ${mustacheTag}`;
+    const original = pick(pick(bare, style, beardTag), mustache, mustacheTag);
+    // Bez kníru se z kruhové bradky stane kozí.
+    const shown = beardTag === 'kruhová bradka' && !mustacheTag ? 'kozí bradka' : beardTag;
+    assert.deepEqual([picked(original, style), picked(original, mustache)], [shown, mustacheTag], both);
+    if (mustacheTag) {
+      // Na pořadí výběru nezáleží a změna vousů vybraný knír nechá.
+      const other = pick(pick(bare, mustache, mustacheTag), style, beardTag);
+      assert.deepEqual(difference(original, other), [], both);
+    }
+    // Popis kombinaci pojmenuje a čtení z něj sestaví stejný druh vousů i kníru.
+    const again = readDescription(describe(original, 'male'), 'male').character;
+    assert.deepEqual([picked(again, style), picked(again, mustache)], [shown, mustacheTag], `${both}: ${describe(original, 'male')}`);
+    const long = pick(original, length, 'dlouhé vousy');
+    for (const row of [density, curl]) {
+      const changed = pick(long, row, row.options.at(-1).tag);
+      assert.deepEqual(difference(long, pick(changed, row, '')), [], both);
+    }
+    let person = { ...original, groom: { ...original.groom, beard: { ...original.groom.beard, density: 0.63, curl: 0.35 } } };
+    const start = person;
+    for (const size of ['krátké vousy', 'dlouhé vousy', '', 'krátké vousy', '']) {
+      person = pick(person, length, size);
+      assert.deepEqual([picked(person, style), picked(person, mustache), picked(person, length)], [shown, mustacheTag, size], both);
+      assert.deepEqual([person.groom.beard.density, person.groom.beard.curl], [0.63, 0.35]);
+      if (!size) assert.deepEqual(difference(start, person), [], both);
+    }
+  }
+  // Knír, který patří k plnovousu, odejde s ním; vybraná řídítka zůstanou.
+  const full = pick(bare, style, 'plnovous');
+  assert.equal(picked(pick(full, style, 'kozí bradka'), mustache), '');
+  assert.equal(picked(pick(pick(full, mustache, 'řídítka'), style, 'kozí bradka'), mustache), 'řídítka');
+}
+
 // Automatika a explicitní nula se liší i po uložení a opětovném načtení.
 for (let years = 18; years <= 90; years++) {
   const t = readDescription('Žena. ' + years + ' let.', 'female').character;
@@ -163,6 +204,55 @@ const plainConfig = JSON.parse(painted);
 delete plainConfig.colors.shadow;
 delete plainConfig.colors.shadowStrength;
 assert.equal(loadConfig(JSON.stringify(plainConfig)).character.colors.shadow, null);
+// Volby patří do stejné sekce jako posuvníky a každá je v nabídce právě jednou.
+for (const [tab, key, tag] of [
+  ['color', 'silver', 'úplné zešedivění'], ['color', 'flush', 'rudé tváře'],
+  ['color', 'freckles', 'výrazné pihy'], ['hair', 'thinning', 'silné řídnutí vlasů'],
+]) {
+  const matches = Object.entries(PICK_MENU).flatMap(([name, groups]) => groups.flatMap(({ rows }) =>
+    rows.filter((row) => row.options.some((o) => o.tag === tag)).map((row) => ({ name, row }))));
+  assert.deepEqual(matches.map(({ name }) => name), [tab]);
+  const { row } = matches[0];
+  const changed = pick(readDescription('Muž.', 'male').character, row, tag);
+  assert.equal(changed.shape[key], 1);
+  assert.equal(picked(changed, row), tag);
+  assert.equal(pick(changed, row, '').shape[key], undefined);
+}
+for (const text of ['Špičaté uši', 'Extrémně špičaté uši', 'Elfí uši']) {
+  assert.equal(readDescription(text, 'male').character.shape.earPoint, 1, text);
+}
+assert.equal(readDescription('Kulaté uši', 'male').character.shape.earPoint, -1);
+for (const point of [-1, -0.5, 0, 0.25, 1]) {
+  const who = readDescription('Špičatost uší ' + Math.round(100 * point), 'male').character;
+  assert.equal(who.shape.earPoint, point);
+  assert.equal(loadConfig(saveConfig('male', who)).character.shape.earPoint, point);
+}
+for (const [before, after] of [[0, 0], [0.2, 0.5], [0.4, 1], [1, 1]]) {
+  const old = { ...plainConfig, version: 2, shape: { ...plainConfig.shape, earPoint: before } };
+  assert.equal(loadConfig(JSON.stringify(old)).character.shape.earPoint, after);
+}
+// Stejný bod horního okraje ucha. Původní +40 zvedalo vršek o 8,8 mm.
+const tip = (earPoint) => {
+  model.set({ ...Object.fromEntries(FACE_PARAMS.map(([key]) => [key, 0])), earPoint });
+  const result = [];
+  model.features(0.09, 0.005, 0.03, result);
+  return result[1];
+};
+assert.ok(tip(-1) < tip(0) && Math.abs(tip(1) - tip(0) - 0.0088) < 1e-8);
+
+const keep = { age: 0.4, fat: 0.5, freckles: 0.6, flush: 0.2, silver: 0.1, thinning: 0.3 };
+for (const sex of ['male', 'female']) {
+  let total = 0;
+  for (let i = 0; i < 250; i++) {
+    const shape = randomFace(sex, { ...keep, eyeSize: 1, noseLength: 1 }, random);
+    assert.deepEqual(Object.fromEntries(Object.entries(shape).filter(([k]) => !FACE_KEYS.includes(k))), keep);
+    const strong = FACE_KEYS.filter((k) => Math.abs(shape[k] ?? 0) >= 0.5).length;
+    assert.ok(strong >= 1 && strong <= 6, JSON.stringify(shape));
+    total += strong;
+  }
+  assert.ok(total / 250 < 3.5);
+}
+
 const older = readDescription('Žena. 75 let. Jemné vrásky. Androgynní obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
 assert.deepEqual(older.shape, { age: ageOf(75), creases: 0.23, character: 0, silver: 0, thinning: 0 });
 assert.deepEqual(loadText(saveText('female', older)).character.shape, older.shape);

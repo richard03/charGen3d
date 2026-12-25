@@ -3,6 +3,9 @@ import { Box3, MathUtils, Vector2, Vector3, Vector4 } from 'three';
 export class FaceMotion {
   constructor() {
     this.gaze = { value: new Vector2() };
+    // Nálada ve tváři: zvednutí obočí, zvednutí jeho vnitřních konců, stažení k sobě, vytřeštění očí.
+    this.mood = { value: new Vector4(0, 0, 0, 0) };
+    this.droop = 0;
     this.motion = { value: new Vector4(0, 0, 0, 0) };
     this.lidCenters = { value: [new Vector3(), new Vector3()] };
     this.lidScale = { value: new Vector2() };
@@ -26,19 +29,22 @@ export class FaceMotion {
     this.lidScale.value.set(scale * (1 + params.eyeSize * 0.2), scale * params.eyeTilt * 0.2);
   }
 
+  // expression: číslo (úsměv −1…1), nebo výraz z brain/manners.js: { smile, brow, inner, pinch, droop, wide, dart }.
   update(dt, brain, manual, expression) {
+    const { smile = 0, brow = 0, inner = 0, pinch = 0, droop = 0, wide = 0, dart = 0 } = typeof expression === 'number' ? { smile: expression } : expression;
     const m = this.motion.value;
     if (manual) {
       this.gaze.value.set(0, 0);
-      m.set(0, expression, 0, 0);
+      this.mood.value.set(brow, inner, pinch, wide);
+      m.set(droop, smile, 0, 0);
       return;
     }
     dt = Math.min(dt, 0.05);
     this.attention -= dt;
     this.lookIn -= dt;
     if (this.lookIn <= 0 && this.attention <= 0) {
-      this.lookIn = 0.45 + Math.random() * 2.5;
-      this.target.set(MathUtils.randFloatSpread(0.18), MathUtils.randFloatSpread(0.09));
+      this.lookIn = (0.45 + Math.random() * 2.5) * (1 - 0.65 * dart);
+      this.target.set(MathUtils.randFloatSpread(0.18 + 0.16 * dart), MathUtils.randFloatSpread(0.09));
     }
     // Drobné korekce při fixaci pohledu. Sledování kurzoru má přednost.
     this.driftIn -= dt;
@@ -52,7 +58,12 @@ export class FaceMotion {
     const t = -this.blinkIn;
     m.x = MathUtils.smoothstep(t, 0, 0.075) * (1 - MathUtils.smoothstep(t, 0.095, 0.23));
     if (t > 0.23) this.blinkIn = 2.2 + Math.random() * 4;
-    m.y = MathUtils.damp(m.y, expression, 7, dt);
+    // Unavená víčka zůstávají zčásti přivřená i mezi mrknutími.
+    this.droop = MathUtils.damp(this.droop, droop, 7, dt);
+    m.x += (1 - m.x) * this.droop;
+    m.y = MathUtils.damp(m.y, smile, 7, dt);
+    const feel = this.mood.value;
+    feel.set(...[brow, inner, pinch, wide].map((v, i) => MathUtils.damp(feel.getComponent(i), v, 7, dt)));
     m.z = (1 - Math.cos(brain.breath * 2 * Math.PI)) * 0.5;
     m.w = m.z * Math.min(1, brain.effort);
   }
@@ -77,7 +88,7 @@ export const animateSkin = `
   float arc = max(0.0, 1.0 - localEye.x*localEye.x / 0.00022);
   float shutY = -0.0018 * arc + 0.00055 * smoothstep(-0.011,0.012,localEye.x);
   // V klidu horní víčko překrývá okraj duhovky, při mrknutí sjíždí po rohovce.
-  float rest = 0.13 * smoothstep(-0.002, 0.004, localEye.y) * arc * lidWeight * smoothstep(0.0,0.006,localEye.z);
+  float rest = 0.13 * (1.0 - 1.9 * mood.w) * smoothstep(-0.002, 0.004, localEye.y) * arc * lidWeight * smoothstep(0.0,0.006,localEye.z);
   float newY = mix(localEye.y, shutY, rest + (1.0 - rest) * closeBy);
   lidTravel = newY - localEye.y;
   vec3 center = lidCenters[vHead.x > 0.0 ? 1 : 0];
@@ -93,5 +104,11 @@ export const animateSkin = `
                            (mouth - vec2(lipShape.y, 0.0)) / vec2(0.017, 0.014)));
   transformed.y += front * (motion.y * corner * 0.005 - motion.w * 0.002 * exp(-abs(mouth.y+0.006)*80.0));
   transformed.x += front * sign(vHead.x) * motion.y * corner * 0.002;
+  // Obočí: zvedá se celé, jeho vnitřní konce zvlášť (smutek nahoru, vztek dolů) a stahuje se k sobě.
+  float browUp = localEye.y - 0.021;
+  float browAt = front * exp(-browUp*browUp / (browUp < 0.0 ? 0.00005 : 0.00018)) * (1.0 - smoothstep(0.024, 0.036, abs(localEye.x)));
+  float browIn = 1.0 - smoothstep(-0.02, 0.008, localEye.x);
+  transformed.y += browAt * (mood.x * 0.0045 + mood.y * browIn * 0.005);
+  transformed.x -= browAt * sign(vHead.x) * mood.z * browIn * 0.0022 * smoothstep(0.002, 0.012, abs(vHead.x));
   ${breathe}
 `;

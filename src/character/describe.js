@@ -1,8 +1,9 @@
 import { clothesIn } from '../clothes/outfit.js';
+import { DEFAULT_BEHAVIOR, behaviorIn } from '../brain/behavior.js';
 // Popis pojmenovává viditelné rysy. Přesná nastavení zůstávají v konfiguraci a při přepínání značek.
-// Postava = { outfit, shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
+// Postava = { behavior, outfit, shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf, nearestColorName } from '../color/colors.js';
-import { FACE, FACE_KEYS } from '../face/face.js';
+import { FACE } from '../face/face.js';
 import { VERY, graded, normalize } from '../grades.js';
 import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
 import { SHAPE_MENU } from '../shape/adjectives.js';
@@ -117,7 +118,7 @@ const groomView = (part, empty) => (c) => (bare[part](c.groom) ? empty : c.groom
 const SECTIONS = {
   body: { view: shapeView(PARAMS.map(([k]) => k)), words: grade(shapeWords), numbers: NUMBERS.body },
   // Nepravidelnost tváře je drobnost, která uživatele nezajímá: popis o ní mlčí.
-  face: { view: shapeView(FACE_KEYS.filter((k) => !HIDDEN.includes(k))), words: grade(faceWords), numbers: NUMBERS.face },
+  face: { view: shapeView(NUMBERS.face.map((n) => n.key).filter((k) => !HIDDEN.includes(k))), words: grade(faceWords), numbers: NUMBERS.face },
   hair: { view: groomView('hair', NO_HAIR), words: groomWords(GROOM_PARTS.hair), numbers: NUMBERS.hair },
   beard: { view: groomView('beard', NO_BEARD), words: groomWords(GROOM_PARTS.beard), numbers: NUMBERS.beard },
   brow: { view: groomView('brow', { thick: 0 }), words: groomWords(GROOM_PARTS.brow), numbers: NUMBERS.brow },
@@ -333,7 +334,8 @@ function describeAnew(character, sex) {
 // nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky. Když text nic neprozradí, platí sex.
 // dropped jsou věty o tom, co postava jiného pohlaví mít nemůže, a proto se nepoužilo.
 export function readDescription(text, sex) {
-  const clothes = clothesIn(text);
+  const manners = behaviorIn(text);
+  const clothes = clothesIn(manners.text);
   text = clothes.text;
   const read = (as) => {
     const { ops, ...report } = readOps(text, as);
@@ -342,13 +344,14 @@ export function readDescription(text, sex) {
   };
   const said = sexIn(text);
   let report = read(said ?? sex);
-  const { male, female } = report;
+  const male = report.male + manners.endings.male;
+  const female = report.female + manners.endings.female;
   const found = said ?? (male !== female ? (male > female ? 'male' : 'female') : groomSex(report.character.groom)) ?? sex;
   if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
   const { character } = report;
   return {
     sex: found, ops: report.ops, unknown: report.unknown, unseen: [...report.unseen, ...clothes.unsupported], guessed: report.guessed, clash: report.clash,
-    character: { ...character, outfit: clothes.outfit(found), groom: groomFor(found, character.groom) }, dropped: groomNotes(found, character.groom),
+    character: { ...character, outfit: clothes.outfit(found), groom: groomFor(found, character.groom), behavior: { ...DEFAULT_BEHAVIOR, ...manners.behavior } }, dropped: groomNotes(found, character.groom),
   };
 }
 
@@ -395,7 +398,7 @@ export function saidTest(character) {
 // Zapne značku, zapnutou vypne.
 export function toggleTag(character, text) {
   const tag = TAGS.get(text);
-  const rebuild = (list) => ({ ...build(list), outfit: character.outfit });
+  const rebuild = (list) => ({ ...build(list), outfit: character.outfit, behavior: character.behavior });
   const list = phrases(character).flat();
   if (hasTag(character, text)) {
     if (tag.color) return applyOps(character, paintOps(tag.color, null));

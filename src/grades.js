@@ -1,3 +1,5 @@
+import { SHAPE_RANGES } from './shape/shape.js';
+
 // Míra vlastnosti a tvary přídavných jmen, společné pro celou postavu. Všechna slova znamenají konkrétní hodnotu,
 // nikdy změnu té současné. Stupně dělí rozsah rovnoměrně: od nuly k hodnotě slova po třetinách
 // („nepatrně velký“ je třetina „velkého“, „trochu velký“ i „větší“ dvě třetiny) a od ní k dorazu
@@ -26,7 +28,10 @@ export function graded(values, amount) {
   const peak = Math.max(...Object.values(values).map(Math.abs));
   const size = Math.abs(amount), stretch = Number.isFinite(size) ? Math.min(size - 1, 1) : 1;
   const factor = peak ? Math.sign(amount) * (size <= 1 ? size : 1 + stretch * (Math.max(1 / peak, 1) - 1)) : 1;
-  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Math.round(v * factor * 1e4) / 1e4]));
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => {
+    const { min, max } = SHAPE_RANGES.get(k) ?? { min: -1, max: 1 };
+    return [k, Math.max(min, Math.min(max, Math.round(v * factor * 1e4) / 1e4))];
+  }));
 }
 
 // Všechny pádové koncovky bez diakritiky, tvrdé i měkké.

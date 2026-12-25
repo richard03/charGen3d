@@ -55,6 +55,12 @@ export function loadScene(text) {
 
 export const sameLook = (a, b) => saveConfig(a.sex, a.character) === saveConfig(b.sex, b.character);
 
+// Stejný model: postavy se liší nejvýš chováním.
+export const sameModel = (a, b) => {
+  const body = ({ sex, character: { behavior, ...rest } }) => ({ sex, character: rest });
+  return sameLook(body(a), body(b));
+};
+
 // Porovná upravenou scénu s tou, která byla v poli: [{ entry, from, moved, changed }], from je index původní postavy,
 // nebo -1 u nové. Postava se pozná podle jména, přejmenovaná podle pořadí. Pozice se tak vrací jen u té,
 // které ji někdo opravdu přepsal; ostatní mezitím mohly popojít.

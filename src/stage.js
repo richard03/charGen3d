@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
-import { SIDE, WALK_LIMIT, compareScenes, loadScene, sameLook, saveScene } from './scene.js';
+import { SIDE, WALK_LIMIT, compareScenes, loadScene, sameLook, sameModel, saveScene } from './scene.js';
 
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;
 const SEPARATION = 0.8;
@@ -139,6 +139,7 @@ export function createStage(view, { createCharacter, newLook, onSelect, onAdd })
   // Postava se postaví na nové místo a zapomene rozdělané příkazy.
   function place(person, point) {
     person.brain = makeBrain(point);
+    person.brain.setBehavior(person.look.character.behavior);
     if (person.body) {
       person.brain.setRig(person.body.rig);
       person.brain.update(1 / 60);
@@ -158,7 +159,10 @@ export function createStage(view, { createCharacter, newLook, onSelect, onAdd })
   // Změněná postava dostane nový model; do jeho načtení je vidět ten starý.
   async function setLook(person, look) {
     if (person.look && person.body && sameLook(person.look, look)) return;
+    const sameBody = person.body && sameModel(person.look, look);
     person.look = look;
+    person.brain.setBehavior(look.character.behavior);
+    if (sameBody) return; // změnilo se jen chování
     const build = ++person.build;
     try {
       const body = await createCharacter(look);
@@ -368,7 +372,7 @@ export function createStage(view, { createCharacter, newLook, onSelect, onAdd })
     for (const { brain, body } of characters) {
       if (!body) continue; // model se ještě načítá
       brain.update(dt);
-      body.life.update(dt, brain, false, 0);
+      body.life.update(dt, brain, false, brain.face);
       body.hair.update(dt);
       body.flesh.update(dt);
       body.wardrobe.animate(dt);

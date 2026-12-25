@@ -7,7 +7,7 @@ import { loadConfig, saveConfig } from '../src/character/studio.js';
 import { armContacts } from '../src/contacts.js';
 import { Brain } from '../src/brain/brain.js';
 import { parseCommand } from '../src/brain/commands.js';
-import { BodyShape, PARAMS } from '../src/shape/shape.js';
+import { BodyShape, SHAPE_RANGES } from '../src/shape/shape.js';
 import { SHAPE_MENU } from '../src/shape/adjectives.js';
 import { FACE, FACE_KEYS } from '../src/face/face.js';
 import { COLOR_MENU } from '../src/color/colors.js';
@@ -142,14 +142,17 @@ for (const tag of TAGS) {
 let seed = 1;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const choose = (list) => list[Math.floor(random() * list.length)];
+const sliders = [...SHAPE_RANGES];
 for (let i = 0; i < 1000; i++) {
   let c = newCharacter();
   for (let k = random() * 10; k > 0; k--) {
     const kind = random();
     const value = Math.round(random() * 100) / 100;
     if (kind < 0.75) c = toggleTag(c, choose(TAGS));
-    else if (kind < 0.87) c = { ...c, shape: { ...c.shape, [choose([...PARAMS, ...FACE.flatMap((f) => f.params)])[0]]: value } };
-    else c = { ...c, groom: choose(Object.values(GROOM_ROWS).flat())[3](c.groom, value) };
+    else if (kind < 0.87) {
+      const [key, { min, max }] = choose(sliders);
+      c = { ...c, shape: { ...c.shape, [key]: Math.round((min + value * (max - min)) * 100) / 100 } };
+    } else c = { ...c, groom: choose(Object.values(GROOM_ROWS).flat())[3](c.groom, value) };
   }
   const sex = groomSex(c.groom) ?? choose(['male', 'female']);
   c = { ...c, groom: groomFor(sex, c.groom) };

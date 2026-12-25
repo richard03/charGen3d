@@ -27,7 +27,9 @@ Věk od 18 do 90 let mění geometrii obličeje a krku, pleť, obočí a vlasy. 
 Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a vlastní barvy převádí na nejbližší slovní výrazy. Výraz tváře, směr pohledu a póza jsou dočasné.
 
 - **Zpět a Znovu** procházejí až 80 stavů vzhledu. Mimo vstupní pole fungují také Ctrl/Cmd+Z a Ctrl/Cmd+Shift+Z.
-- **Náhodná postava** vytvoří novou kombinaci rysů pro zvolené pohlaví.
+- **Náhodná postava** vytvoří postavu podle krátkého náhodného popisu.
+- **Náhodně generovat** na kartě **Obličej** vybere jeden hlavní rys a nejvýše dva doplňkové. Věk, tělo, účes, barvy a oblečení zůstanou stejné.
+- **Špičatost uší** má rozsah od −100 (zaoblené) do +100 (mírně špičaté). Nula zachovává původní tvar. Při načtení staršího JSON se hodnota +40 převede na +100 a vyšší hodnoty se omezí na stejné maximum.
 - **Uložit TXT** uloží český popis. Po načtení se mohou odstíny a jemné proporce mírně lišit.
 - **Uložit JSON** v panelu Model zachová přesné hodnoty. **Načíst TXT/JSON** otevře konfiguraci i popis začínající slovem „Muž.“ nebo „Žena.“. Editor rozumí i starším souborům s čísly.
 - **Export GLB** uloží aktuální síť, kostru a pózu. Oči a vlasy používají barvy vrcholů. Vlastní shadery pokožky a pramenů, simulace vlasů, animace a editor se nepřenášejí.
@@ -57,6 +59,14 @@ Pořadí vrstev určuje typ oděvu. Pod rozepnutou vestou nebo kabátem je vidě
 JSON ukládá do seznamu `outfit` jednotlivé kusy, jejich materiál, přesnou barvu a volby střihu. Starší soubory bez seznamu dostanou výchozí prádlo, prázdné pole zůstane prázdné. GLB zachová geometrii oděvů, barvy a vazbu na kostru. Simulace látky a detaily materiálu vykreslované shaderem zůstávají v editoru.
 
 Volné části sukně, tuniky, kabátu a pláště reagují na pohyb postavy a gravitaci. Při rychlém pohybu nebo v krajních pózách může látka místy pronikat tělem či jinou vrstvou. Příkaz `npm test` kontroluje mimo jiné průniky po ustálení látky v sedmi pózách. Příkaz `node tools/compare_faces.mjs --clothes` s místním Chromem vytvoří srovnávací snímky v `dist/clothes`. Pro svrchní oděvy použijte `node tools/compare_faces.mjs --outer`. Snímky obou modelů ze čtyř stran najdete v `dist/outer`.
+
+## Chování
+
+Záložka **Chování** určuje, náladu (výraz tváře, držení těla, tempo i neklid), jak postava plní příkazy (tempo a styl chůze, kulhání, belhání nebo vrávorání, držení těla) a co dělá bez nich (kam dá ruce, jak je neklidná, jestli se rozhlíží, přechází, toulá nebo protahuje). Příkaz má vždy přednost. Po jeho splnění postava pár sekund počká a vrátí se ke své činnosti, po „stůj“ počká déle.
+
+> Starý nervózní muž, kulhá na levou nohu. Ruce za zády.
+
+V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou výchozí chování. Co je nastavené výslovně, má přednost před náladou. Vlastnosti a jejich slova jsou v `src/brain/behavior.js`, číselné hodnoty pro ladění v `src/brain/manners.js`.
 
 ## Pohyb a kolize
 
