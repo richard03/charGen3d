@@ -6,6 +6,7 @@ import { SIDE, WALK_LIMIT, compareScenes, loadScene, sameLook, sameModel, saveSc
 
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;
 const SEPARATION = 0.8;
+const DOUBLE_CLICK = { time: 400, distance: 12 }; // ms, px
 
 // createCharacter postaví model podle vzhledu { sex, character }, newLook vrátí vzhled nové postavy.
 // onSelect dostane vybranou postavu nebo null, onAdd postavu právě přidanou dialogem.
@@ -309,6 +310,7 @@ export function createStage(view, { createCharacter, newLook, onSelect, onAdd })
 
   const raycaster = new THREE.Raycaster();
   let press = null;
+  let tap = null; // poslední kliknutí na podlahu: druhé rychle po něm na stejném místě znamená běh
   const dragged = (event, start) => Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 5;
   canvas.addEventListener('pointerdown', (event) => {
     press = event.isPrimary && event.button === 0 ? event : null;
@@ -339,6 +341,8 @@ export function createStage(view, { createCharacter, newLook, onSelect, onAdd })
         hit = person;
       }
     }
+    const before = tap;
+    tap = null;
     if (hit) {
       select(hit);
       return;
@@ -347,7 +351,12 @@ export function createStage(view, { createCharacter, newLook, onSelect, onAdd })
     if (selected && ground) {
       const limit = WALK_LIMIT - 1e-6;
       const { x, z } = ground.point;
-      selected.brain.walkTo(THREE.MathUtils.clamp(x, -limit, limit), THREE.MathUtils.clamp(z, -limit, limit));
+      const target = [THREE.MathUtils.clamp(x, -limit, limit), THREE.MathUtils.clamp(z, -limit, limit)];
+      const double = before?.person === selected && event.timeStamp - before.time < DOUBLE_CLICK.time
+        && Math.hypot(event.clientX - before.x, event.clientY - before.y) < DOUBLE_CLICK.distance;
+      if (double) selected.brain.runTo(...before.target);
+      else selected.brain.walkTo(...target);
+      tap = { person: selected, time: event.timeStamp, x: event.clientX, y: event.clientY, target: double ? before.target : target };
     } else select(null);
   });
 

@@ -70,6 +70,7 @@ export function mannerOf({ pace, trouble, style, posture, restlessness, mood }) 
   return {
     trouble: t,
     style: s,
+    mood: m,
     speed: mix('speed', p, t, s, tempo),
     step: Math.max(0.4, mix('step', p, t, s, tempo)),
     lift: mix('lift', s, m),

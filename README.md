@@ -10,6 +10,8 @@ V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte př
 
 Aplikace se otevře na záložce **Scéna**. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
 
+Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běží. Když za běhu kliknete jinam, bez zastavení zatočí a doběhne tam. Otočí se jedním krokem: hlava jde napřed a stojná noha se protočí na špičce. Před chůzí je otočení součástí vykročení. Při běhu tempo a styl chůze neplatí. Kulhání, belhání, vrávorání a nálada běh zpomalují nebo mění.
+
 Pole **Scéna (JSON)** popisuje celou scénu a jde upravovat. V seznamu `characters` má každá postava jedinečné jméno `name`, místo `position` (`x` a `z` v metrech od středu), natočení `rotation` ve stupních a úplný vzhled `config` ve stejném tvaru jako JSON postavy. Smazáním položky postava ze scény zmizí. Scéna se mezi spuštěními neukládá, zkopírujte si ji z tohoto pole.
 
 ## Vzhled postavy
@@ -77,6 +79,8 @@ Vlasy používají vodicí body a trojúhelníky kůže v aktuální póze. Samo
 ## Ověření
 
 Testy pokrývají zpětné čtení popisů, historii, mrkání, kontakt vlasů a paží a pohyb obou koster ve čtyřech sadách proporcí. V prohlížeči lze navíc ověřit materiály, doznění pohybu vlasů ve dřepu, přepínání detailu a otevření GLB v nezávislém prohlížeči.
+
+Pohyb nohou při běhu vychází z veřejných měření běžců (Fukuchi, Fukuchi a Duarte 2017, https://doi.org/10.6084/m9.figshare.4543435).
 
 Původ a licence modelů jsou v [public/models/LICENSE.txt](public/models/LICENSE.txt).
 

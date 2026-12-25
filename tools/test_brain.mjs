@@ -212,17 +212,56 @@ const DT = 1 / 60;
   const brisk = new Brain();
   brisk.setRig(loadRig('male'));
   brisk.walkTo(0, -4);
-  let time = 0, turned = null;
-  for (; time < 10 && (brisk.busy || brisk.move); time += DT) {
-    brisk.update(DT);
-    if (!brisk.move && Math.abs(brisk.body.yaw - Math.PI) < 1e-6) turned ??= time + DT;
+  let time = 0;
+  for (; time < 10 && (brisk.busy || brisk.move); time += DT) brisk.update(DT);
+  assert.ok(time < 4 && Math.hypot(brisk.body.x, brisk.body.z + 4) < 0.02, `Svižná chůze skončila v cíli ${time}`);
+}
+
+// Otočení na místě zvládne jedním krokem, před chůzí se otočí při vykročení. Špička stojné nohy přitom neklouže.
+for (const sex of ['male', 'female']) for (const params of Object.values(SHAPES)) for (const angle of [30, -90, 135, 180, -180]) {
+  for (const way of ['turn', 'walk', 'near', 'home']) {
+    const rig = loadRig(sex);
+    if (Object.keys(params).length) new BodyShape(rig, []).apply(params);
+    const brain = new Brain();
+    brain.setRig(rig);
+    for (let i = 0; i < 60; i++) brain.update(DT);
+    const label = `${way} ${angle}° ${sex} ${JSON.stringify(params)}`;
+    const a = angle * Math.PI / 180;
+    const far = way === 'near' ? 0.35 : 3;
+    const goal = { x: Math.sin(a) * far, z: Math.cos(a) * far };
+    if (way === 'turn') brain.command([{ type: 'turn', angle }]);
+    else if (way === 'home') { Object.assign(brain.home, { ...goal, yaw: 1 }); brain.command([{ type: 'home' }]); } else brain.walkTo(goal.x, goal.z);
+    const falls = new Set();
+    const toes = {};
+    let slip = 0, facing = null, before = brain.body.yaw, over = 0;
+    for (let t = 0; t < 15 && (brain.busy || brain.move); t += DT) {
+      brain.update(DT);
+      if (brain.move) falls.add(brain.move.cur);
+      if (Math.abs(brain.body.yaw - a) < 0.09) facing ??= falls.size;
+      over = Math.max(over, Math.abs(brain.body.yaw - before));
+      before = brain.body.yaw;
+      for (const f of ['l', 'r']) {
+        const planted = brain.feet[f].y === 0 && brain.move?.cur?.f !== f;
+        const at = new THREE.Vector3().setFromMatrixPosition(rig.joints.get(`ball_${f}`).bone.matrixWorld);
+        if (planted && toes[f]) slip = Math.max(slip, Math.hypot(at.x - toes[f].x, at.z - toes[f].z) * 1000);
+        toes[f] = planted ? toes[f] ?? at : null;
+      }
+    }
+    assert.ok(!brain.busy && !brain.move, `${label}: dokončeno`);
+    assert.ok(slip < 15, `${label}: špička klouže ${slip.toFixed(1)} mm`);
+    assert.ok(over < 0.16, `${label}: moc rychlé otočení ${over}`);
+    if (way === 'turn') {
+      assert.equal(falls.size, 1, label);
+      assert.ok(Math.abs(brain.body.yaw - a) < 1e-6 && Math.hypot(brain.body.x, brain.body.z) < 0.5, label);
+    } else {
+      assert.ok(Math.hypot(brain.body.x - goal.x, brain.body.z - goal.z) < 0.05, `${label}: cíl ${brain.body.x}, ${brain.body.z}`);
+      if (way === 'walk') assert.ok(facing <= 3, `${label}: otočil se až ${facing}. krokem`);
+    }
   }
-  assert.ok(turned !== null && turned < 1.25, 'Postava se rychle otočila o 180°');
-  assert.ok(time - turned < 2.9 && Math.hypot(brisk.body.x, brisk.body.z + 4) < 0.02, 'Svižná chůze skončila v cíli');
 }
 
 const COMMANDS = ['', 'dřep', '2 dřepy', 'vyskoč', 'box', 'krok', 'krok dozadu', 'krok vlevo', '2 kroky vpravo', 'jdi', 'jdi dozadu', 'otoč se',
-  'otoč se doleva', 'mávni', 'pokloň se', 'předklon', 'úklon vlevo', 'kývni', 'zavrť hlavou', 'pokrč rameny', 'rozhlédni se',
+  'otoč se doleva', 'otoč se dokola', 'jdi doleva', 'mávni', 'pokloň se', 'předklon', 'úklon vlevo', 'kývni', 'zavrť hlavou', 'pokrč rameny', 'rozhlédni se',
   'protáhni se', 'vzpaž', 'rozpaž', 'předpaž', 'na špičky', '5 kroků, vrať se'];
 let failed = 0;
 for (const sex of ['male', 'female']) for (const [shapeName, params] of Object.entries(SHAPES)) {
