@@ -105,13 +105,16 @@ export const hairTextures = () => (cached ??= { strands: drawStrands(), curls: d
 // Výřez v metrech: do strany od osy obličeje, nahoru nad očima.
 export const BROW_AREA = { width: 0.066, low: 0.002, high: 0.04 };
 
-export function drawBrow(brow, color) {
+export function drawBrow(brow, color, browLine) {
   const empty = brow.thick <= 0.01;
   const W = empty ? 1 : 384;
   const H = empty ? 1 : 224;
   const c = canvas(W, H);
   const map = texture(c, { colorSpace: THREE.SRGBColorSpace });
-  if (empty) return map;
+  if (empty) {
+    browLine?.fill(20); // bez obočí použijeme běžnou výšku v mm
+    return map;
+  }
   const g = c.getContext('2d');
   const random = randomizer(31);
   const { width, low, high } = BROW_AREA;
@@ -127,6 +130,12 @@ export function drawBrow(brow, color) {
     const sharp = k < peak ? k / peak : 1 - (k - peak) / (1 - peak);
     return 0.0165 + height * 0.15 + lerp(round, sharp, brow.angle) * lerp(0.0005, 0.0105, brow.arch) - k * lerp(0.001, 0.0035, brow.arch);
   };
+  if (browLine) {
+    for (let i = 0; i < browLine.length; i++) {
+      const x = width * i / (browLine.length - 1);
+      browLine[i] = 1000 * axis(Math.max(0, Math.min(1, (x - start) / (end - start))));
+    }
+  }
   const thickness = (k) => height * Math.min(1, 0.55 + k * 2.2) * (1 - 0.8 * Math.max(0, (k - 0.5) / 0.5) ** 1.3);
   g.lineCap = 'round';
   const hairs = Math.round(lerp(160, 900, brow.density) * (0.5 + brow.thick));

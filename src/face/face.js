@@ -2,17 +2,18 @@ import * as THREE from 'three';
 
 const { clamp, lerp, smoothstep: step } = THREE.MathUtils;
 
-// Rysy obličeje po částech: [klíč, popisek, nápověda]. Každý parametr je v rozsahu −1 až 1, 0 = původní model.
+// Rysy obličeje po částech: [klíč, popisek, nápověda]. Každý parametr je v rozsahu −1 až 1, 0 = výchozí tvar.
 // words jsou slova nabízená v panelu, more další tvary, které umí použít popis postavy.
 export const FACE = [
-  { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
+  { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'diamantový obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
     more: ['krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
   ] },
-  { title: 'Čelo', words: ['vysoké čelo', 'nízké čelo', 'vyklenuté čelo', 'ustupující čelo', 'výrazné nadočnicové oblouky', 'jemné nadočnicové oblouky'],
-    more: ['rovné čelo', 'široké čelo', 'úzké čelo'], params: [
+  { title: 'Čelo', words: ['vysoké čelo', 'nízké čelo', 'široké čelo', 'úzké čelo', 'vyklenuté čelo', 'ustupující čelo', 'výrazné nadočnicové oblouky', 'jemné nadočnicové oblouky'],
+    more: ['rovné čelo'], params: [
     ['foreheadHeight', 'Výška čela', 'Nízké – vysoké'],
+    ['foreheadWidth', 'Šířka čela', 'Úzké – široké'],
     ['foreheadSlope', 'Klenutí čela', 'Ustupující – vyklenuté'],
     ['brow', 'Nadočnicové oblouky', 'Jemné – výrazné'],
   ] },
@@ -39,8 +40,9 @@ export const FACE = [
     ['lips', 'Plnost rtů', 'Úzké – plné'],
     ['mouthCorners', 'Koutky', 'Dolů – nahoru'],
   ] },
-  { title: 'Líce', words: ['výrazné lícní kosti', 'jemné lícní kosti', 'plné tváře', 'propadlé tváře'], params: [
+  { title: 'Líce', words: ['výrazné lícní kosti', 'jemné lícní kosti', 'vysoké lícní kosti', 'nízké lícní kosti', 'plné tváře', 'propadlé tváře'], params: [
     ['cheekbones', 'Lícní kosti', 'Ploché – výrazné'],
+    ['cheekHeight', 'Výška lícních kostí', 'Nízké – vysoké'],
     ['cheeks', 'Tváře', 'Propadlé – plné'],
   ] },
   { title: 'Čelist a brada', words: ['široká čelist', 'úzká čelist', 'výrazná brada', 'malá brada', 'špičatá brada', 'hranatá brada', 'vystouplá brada', 'ustupující brada'],
@@ -69,14 +71,35 @@ const fade = (v, from, to) => 1 - step(v, from, to);
 // Posuny povrchu hlavy v klidové póze. Souřadnice jsou vztažené k očím: ax od osy obličeje do strany, u nad očima, z dopředu.
 // Obě poloviny obličeje jsou souměrné, stačí tedy počítat jednu. Velikosti posunů jsou v metrech.
 export class FaceShape {
-  constructor(eye, noseTip) {
+  constructor(eye, noseTip, sex) {
+    this.female = sex === 'female';
     this.eye = eye; // střed pravého oka { x, y, z }
     this.shift = noseTip + 0.034; // rozdíl proti hlavě, na které jsou změřené ostatní body
   }
 
   set(params) {
-    this.p = params;
-    this.active = FACE_KEYS.some((k) => params[k]);
+    // Korekce neutrálního sculptu Body Female – Realistic. Uchováme původní
+    // hodnoty posuvníků pro popis, každý výpočet začíná z klidové sítě.
+    this.p = this.female ? {
+      ...params,
+      eyeOpen: -0.18 + params.eyeOpen * 0.8,
+      eyeSize: params.eyeSize * 0.58,
+      eyeTilt: 0.15 + params.eyeTilt * 0.7,
+      eyeDepth: params.eyeDepth * 0.65,
+      brow: -0.15 + params.brow * 0.6,
+      noseSize: -0.32 + params.noseSize * 0.62,
+      noseLength: params.noseLength * 0.72,
+      noseWidth: -0.08 + params.noseWidth * 0.68,
+      noseTip: 0.13 + params.noseTip * 0.68,
+      mouthWidth: -0.14 + params.mouthWidth * 0.68,
+      lips: -0.16 + params.lips * 0.62,
+      mouthCorners: 0.25 + params.mouthCorners * 0.72,
+      cheeks: 0.22 + params.cheeks * 0.74,
+      jawWidth: -0.12 + params.jawWidth * 0.85,
+      chinForward: 0.22 + params.chinForward * 0.76,
+      chinLength: -0.14 + params.chinLength * 0.8,
+    } : params;
+    this.active = this.female || FACE_KEYS.some((k) => params[k]);
     this.atEye = [0, 0, 0];
     if (this.active) this.features(this.eye.x, 0, this.eye.z, this.atEye);
   }
@@ -97,10 +120,12 @@ export class FaceShape {
     out[2] += p.eyeDepth * 0.005 * near;
     let y = u;
     let front = dz;
-    if (p.eyeOpen) {
+    if (this.female || p.eyeOpen) {
       // Víčko klouže po kouli: co ubere na výšce, přidá dopředu.
       const k = lerp(1, p.eyeOpen > 0 ? 1 + 0.22 * p.eyeOpen : 1 + 0.5 * p.eyeOpen, fade(d, 0.0145, p.eyeOpen > 0 ? 0.034 : 0.025));
+      // V klidu horní víčko překrývá horní okraj duhovky.
       y = u * k;
+      if (this.female) y -= 0.001 * step(u, -0.002, 0.004) * fade(d, 0.014, 0.023);
       if (dz > 0) front = lerp(dz, Math.sqrt(Math.max(0, dz * dz + u * u - y * y)), fade(d, 0.0145, 0.021));
     }
     const size = p.eyeSize * 0.2 * fade(d, 0.016, 0.04);
@@ -122,7 +147,7 @@ export class FaceShape {
   features(ax, u, z, out) {
     const { p, shift } = this;
     const tip = -0.034 + shift; // špička nosu
-    const lip = -0.071 + shift; // mezi rty
+    const lip = this.female ? -0.0673 : -0.071 + shift; // mezi rty
     const below = shift - u; // hloubka pod očima, srovnaná mezi postavami
     let dx = 0;
     let dy = 0;
@@ -131,6 +156,7 @@ export class FaceShape {
 
     // Čelo
     if (u > 0) {
+      dx += ax * p.foreheadWidth * 0.09 * step(u, 0, 0.035) * fade(u, 0.06, 0.1) * front;
       dy += p.foreheadHeight * 0.015 * step(u, 0.02, 0.08) * lerp(0.6, 1, front);
       dz += p.foreheadSlope * 0.013 * step(u, 0.022, 0.07) * front;
       const ridge = p.brow * bell(u, 0.018, 0.01) * step(u, 0.004, 0.015) * bell(ax, 0.026, 0.028) * front;
@@ -155,17 +181,20 @@ export class FaceShape {
 
     // Ústa
     if (z > 0.09 && Math.abs(u - lip) < 0.04) {
-      const mouth = bell(u, lip, 0.014);
+      const seam = lip - 0.002 * Math.min(1, (ax / (this.female ? 0.0265 : 0.029)) ** 2);
+      const mouth = bell(u, seam, 0.014);
       dx += ax * p.mouthWidth * (p.mouthWidth > 0 ? 0.28 : 0.24) * bell(u, lip, 0.018) * fade(ax, 0.028, 0.062);
-      const fullness = p.lips * bell(u, lip, 0.0115) * fade(ax, 0.014, 0.031);
-      dy += (u - lip) * fullness * 0.6;
-      dz += fullness * 0.0058;
+      const fullness = p.lips * bell(u, seam, 0.016) * fade(ax, 0.014, 0.031);
+      dy += (u - seam) * fullness * 0.55;
+      dz += fullness * 0.003;
       dy += p.mouthCorners * 0.006 * mouth * step(ax, 0.008, 0.028) * fade(ax, 0.03, 0.05);
     }
 
     // Líce, čelist a brada
     if (u < 0.03 && z > 0) {
-      const bone = p.cheekbones * 0.0075 * bell(ax, 0.056, 0.02) * bell(below, 0.023, 0.015) * step(z, 0.04, 0.085);
+      const malar = bell(ax, 0.056, 0.022) * step(z, 0.04, 0.085);
+      const bone = p.cheekbones * 0.0055 * malar * bell(below, 0.026, 0.019);
+      dy += p.cheekHeight * 0.006 * malar * bell(below, 0.03, 0.025);
       const cheek = p.cheeks * (p.cheeks > 0 ? 0.011 : 0.008) * bell(ax, 0.052, 0.02) * bell(below, 0.06, 0.022) * step(z, 0.035, 0.075);
       dx += bone * 0.75 + cheek * 0.8;
       dz += bone * 0.6 + cheek * 0.45;
@@ -206,7 +235,7 @@ export class FaceShape {
 }
 
 // Najde oči a špičku nosu na nezměněném modelu.
-export function measureFace(skin, eyes) {
+export function measureFace(skin, eyes, sex) {
   const center = [0, 0, 0];
   let n = 0;
   for (const { position0 } of eyes) for (let i = 0; i < position0.length; i += 3) {
@@ -224,5 +253,5 @@ export function measureFace(skin, eyes) {
     far = skin.position0[i + 2];
     tip = u;
   }
-  return new FaceShape(new THREE.Vector3(x, y, z), clamp(tip, -0.04, -0.026));
+  return new FaceShape(new THREE.Vector3(x, y, z), clamp(tip, -0.04, -0.026), sex);
 }

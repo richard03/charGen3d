@@ -1,20 +1,19 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SkinnedLines, Rig, createPosing } from './rig.js';
+import { SkinnedLines, createPosing } from './rig.js';
 import { Brain } from './brain/brain.js';
 import { parseCommand } from './brain/commands.js';
-import { BodyShape, PARAMS } from './shape/shape.js';
+import { PARAMS } from './shape/shape.js';
 import { SHAPE_MENU } from './shape/adjectives.js';
 import { FACE, FACE_KEYS } from './face/face.js';
-import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, naturalLips } from './color/colors.js';
-import { Eyes } from './face/eyes.js';
+import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, paintedColors, naturalLips } from './color/colors.js';
 import { describe, difference, hasTag, readDescription, tagColor, tagTest, toggleTag } from './character/describe.js';
 import { GROOM_ROWS } from './character/numbers.js';
-import { Hair } from './hair/hair.js';
 import { GROOM_MENU, emptyGroom, groomFor, hasBeard } from './hair/styles.js';
+
+import { createBody, EYE_TRIS, paintBody } from './character/model.js';
+import { characterFile } from './character/file.js';
 
 const BASE = import.meta.env.BASE_URL;
 // Trojúhelníky celé postavy včetně očí v úrovních exportovaných z Blenderu.
@@ -22,9 +21,8 @@ const BASE = import.meta.env.BASE_URL;
 const LOD_TRIS = [23_336, 86_856];
 const PRESETS = [5000, 7000, 15_000, 30_000]; // Základ, 1, 2, Plný
 const MIN_TRIS = 500;
-const DEFAULT_TRIS = 7000;
+const DEFAULT_TRIS = PRESETS[3];
 const MAX_TRIS = PRESETS[3];
-const EYE_TRIS = 1088;
 const MIDDLE = 0.86;
 const NAMES = { male: 'Muž', female: 'Žena' };
 const $ = (s) => document.querySelector(s);
@@ -100,8 +98,6 @@ const surfaces = {
 };
 const wireMaterial = new THREE.LineBasicMaterial({ color: '#14181b', transparent: true, opacity: 0.7 });
 
-const gltf = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${BASE}draco/`));
-
 async function loadEdges(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
@@ -116,26 +112,12 @@ function makeWire(mesh, edges) {
 }
 
 async function loadBody(sex, lod) {
-  const file = `${BASE}models/body_${sex}_lod${lod}`;
-  const [{ scene: root }, edges] = await Promise.all([
-    gltf.loadAsync(`${file}.glb`),
-    loadEdges(`${file}.edges.bin`),
+  const [body, edges] = await Promise.all([
+    createBody(sex, lod, surfaces.clay),
+    loadEdges(`${BASE}models/body_${sex}_lod${lod}.edges.bin`),
   ]);
-  const body = { sex, root, meshes: [], skins: [], wire: null, quadWire: null, reduced: null, rig: null };
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    o.castShadow = o.receiveShadow = true;
-    o.frustumCulled = false; // obálka platí jen pro klidovou pózu
-    body.meshes.push({ mesh: o, full: o.geometry });
-    // Názvy meshů se mezi postavami liší, oči spolehlivě poznáme podle velikosti.
-    if (o.geometry.index.count / 3 !== EYE_TRIS) body.skins.push(o);
-  });
   body.quadWire = body.wire = makeWire(body.skins[0], edges);
   body.skins[0].add(body.wire);
-  body.rig = new Rig(root, body.skins[0]);
-  body.shape = new BodyShape(body.rig, body.meshes.map((m) => m.mesh));
-  body.eyes = new Eyes(body.shape);
-  body.hair = new Hair(body, surfaces.clay);
   return body;
 }
 
@@ -249,12 +231,13 @@ function regroom(sex) {
 const colors = { male: { ...DEFAULT_COLORS }, female: { ...DEFAULT_COLORS } };
 function colorFor(sex, part) {
   if (part === 'hair') return grooms[sex].color;
+  if (part === 'shadow') return colors[sex].shadow ?? NATURAL_SHADOW;
   return colors[sex][part] ?? naturalLips(colors[sex].skin);
 }
 // null vrátí původní barvu.
 function setColor(sex, part, color) {
   if (part === 'hair') setGroom(sex, { ...grooms[sex], color: color ?? DEFAULT_HAIR });
-  else colors[sex] = { ...colors[sex], [part]: color ?? DEFAULT_COLORS[part] };
+  else colors[sex] = paintedColors(colors[sex], part, color);
 }
 
 // Tvar, účes a barvy dohromady, tak jak je popisuje text v levém panelu.
@@ -323,8 +306,7 @@ function applyLook() {
   for (const b of shown) {
     for (const m of b.skins) m.material = surface === 'clay' ? b.hair.skinMaterial : surfaces[surface];
     if (b.wire) b.wire.visible = $('#wire').checked;
-    b.eyes.color.value.set(colorFor(b.sex, 'eyes'));
-    b.hair.setColors(colorFor(b.sex, 'skin'), colorFor(b.sex, 'lips'));
+    paintBody(b, colors[b.sex]);
     b.hair.show(surface === 'normal' ? surfaces.normal : null);
   }
 }
@@ -357,7 +339,7 @@ async function refresh() {
       b.root.rotation.set(0, brain.body.yaw, 0);
       stage.add(b.root);
       bySex[sexes[i]] = b;
-      if (!b.shapeUsed && !Object.keys(shapes[sexes[i]]).length) b.shapeUsed = shapes[sexes[i]];
+      if (b.sex !== 'female' && !b.shapeUsed && !Object.keys(shapes[sexes[i]]).length) b.shapeUsed = shapes[sexes[i]];
       reshape(sexes[i]);
       regroom(sexes[i]);
       brain.setRig(b.rig);
@@ -488,6 +470,8 @@ function syncRows() {
 function syncPanels() {
   syncRows();
   syncDescription();
+  $('#characterExport').hidden = !shown.length;
+  for (const button of document.querySelectorAll('[data-export]')) button.hidden = !bySex[button.dataset.export];
 }
 
 words.addEventListener('change', (e) => {
@@ -699,7 +683,21 @@ const COLOR_INPUTS = COLOR_MENU.map(({ part, title, noun, words: list }) => {
   return { part, title, input, label };
 });
 
+const shadowRange = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, step: 1 });
+const shadowLevel = document.createElement('output');
+const shadowRow = Object.assign(document.createElement('label'), { className: 'dof' });
+shadowRow.append('Intenzita očních stínů', shadowLevel, shadowRange);
+COLOR_INPUTS.find(({ part }) => part === 'shadow').input.parentElement.after(shadowRow);
+shadowRange.addEventListener('input', () => {
+  const level = Number(shadowRange.value);
+  for (const sex of targets()) setColor(sex, 'shadowStrength', level);
+  queueShape();
+});
+
 function syncColor() {
+  const levels = targets().map((sex) => colors[sex].shadow ? colors[sex].shadowStrength : 0);
+  shadowRange.value = levels[0];
+  shadowLevel.textContent = [...new Set(levels)].join(' / ') + ' %';
   for (const { part, title, input, label } of COLOR_INPUTS) {
     const used = targets().map((sex) => colorFor(sex, part));
     input.value = used[0];
@@ -786,6 +784,44 @@ words.addEventListener('click', (e) => {
   queueShape();
 });
 
+for (const button of document.querySelectorAll('[data-export]')) {
+  button.addEventListener('click', () => {
+    applyDescription();
+    const sex = button.dataset.export;
+    const url = URL.createObjectURL(new Blob([characterFile(sex, character(sex))], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: `postava-${sex}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+}
+
+const generator = $('#generator');
+const stageView = $('#stageView');
+let openStage;
+for (const button of document.querySelectorAll('[data-section]')) {
+  button.addEventListener('click', async () => {
+    const onStage = button.dataset.section === 'stage';
+    generator.hidden = onStage;
+    stageView.hidden = !onStage;
+    for (const tab of document.querySelectorAll('[data-section]')) {
+      tab.setAttribute('aria-pressed', tab === button);
+    }
+    if (!onStage) return;
+    const status = $('#stageStatus');
+    if (!openStage) {
+      status.textContent = 'Načítám plochu…';
+      openStage = import('./stage.js').then(({ createStage }) => createStage(stageView));
+      try {
+        await openStage;
+        status.textContent = '';
+      } catch (error) {
+        console.error(error);
+        openStage = null;
+        status.textContent = '3D plochu se nepodařilo otevřít.';
+      }
+    }
+  });
+}
+
 const reply = $('#reply');
 function sendCommand(text) {
   const { orders, unknown } = parseCommand(text);
@@ -827,6 +863,7 @@ const timer = new THREE.Timer();
 timer.connect(document); // po návratu na kartu prohlížeče čas neposkočí
 renderer.setAnimationLoop((now) => {
   timer.update(now);
+  if (generator.hidden) return;
   if (!manual && shown.length) {
     const active = [...brains.values()].filter((b) => b.rig);
     for (const b of active) b.update(timer.getDelta());

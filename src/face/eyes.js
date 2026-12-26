@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const IRIS = 1.0; // úhlový poloměr duhovky v radiánech
+const IRIS = Math.asin(6 / 12); // duhovka o průměru 12 mm na oční kouli s poloměrem 12 mm
 
 // Oko kreslené přímo v shaderu: bělmo, duhovka s vlákny a tmavým okrajem a zornice. Nepotřebuje texturu ani trojúhelníky navíc.
 // Směr se počítá v klidovém tvaru od středu oka, takže sedí při každé velikosti a úrovni detailu.
@@ -41,10 +41,10 @@ export class Eyes {
         iris = mix(iris, iris * 1.5 + 0.02, smoothstep(0.75, 0.45, r));
         iris *= mix(1.0, 0.22, smoothstep(0.74, 1.0, r)); // tmavý okraj duhovky
         iris *= 1.0 - smoothstep(0.36 + soft, 0.36 - soft, r) * 0.985; // zornice
-        vec3 white = mix(vec3(0.74, 0.71, 0.68), vec3(0.62, 0.42, 0.37), smoothstep(1.4, 2.6, r) * 0.6);
+        vec3 white = mix(vec3(0.59, 0.56, 0.54), vec3(0.62, 0.42, 0.37), smoothstep(1.4, 2.6, r) * 0.6);
         diffuseColor.rgb = mix(iris, white, smoothstep(1.0 - soft, 1.0 + soft, r));
         // Víčka a řasy vrhají na oko stín: shora nejvíc, trochu i v koutcích a dole.
-        diffuseColor.rgb *= 1.0 - 0.72 * smoothstep(0.0, 0.48, eye.y);
+        diffuseColor.rgb *= 1.0 - 0.72 * smoothstep(-0.15, 0.44, eye.y);
         diffuseColor.rgb *= 1.0 - 0.5 * smoothstep(0.45, 0.95, abs(eye.x)) - 0.25 * smoothstep(0.25, 0.55, -eye.y);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.3, smoothstep(0.95, 1.2, r));');
     };

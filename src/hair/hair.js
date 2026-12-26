@@ -196,14 +196,16 @@ export class Hair {
         diffuseColor.rgb *= strand.r * 2.0 * (gl_FrontFacing ? 1.0 : 0.5);
         diffuseColor.a *= strand.a;`);
     };
+    this.browLine = { value: new Float32Array(17).fill(20) };
+    this.eyeShadow = { value: new THREE.Vector4(0, 0, 0, 0) };
     this.lashes = LASHES[body.sex];
     this.lips = { color: { value: new THREE.Color() }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
-    this.paintSkin(skinMaterial);
+    this.paintSkin(skinMaterial, body.sex);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
   }
 
   // Strniště a pokožka pod vlasy se malují přímo do povrchu hlavy, nestojí žádné trojúhelníky.
-  paintSkin(base) {
+  paintSkin(base, sex) {
     const { data, center0 } = this.surface;
     data.mesh.geometry.setAttribute('restPosition', new THREE.BufferAttribute(data.position0, 3));
     this.paint = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) };
@@ -214,17 +216,44 @@ export class Hair {
       shader.uniforms.hairPaint = this.paint;
       shader.uniforms.browPaint = this.browPaint;
       const eye = this.surface.eye0.clone().sub(center0);
+      shader.uniforms.browLine = this.browLine;
+      shader.uniforms.eyeShadow = this.eyeShadow;
       shader.uniforms.eyeAt = { value: new THREE.Vector4(eye.x, eye.y, eye.z, this.lashes) };
+      shader.uniforms.femaleFace = { value: sex === 'female' };
       shader.uniforms.lipColor = this.lips.color;
       shader.uniforms.lipShape = this.lips.shape;
       shader.uniforms.headCenter = { value: center0 };
       shader.vertexShader = `attribute vec3 restPosition;\nuniform vec3 headCenter;\nvarying vec3 vHead;\n${shader.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;');
-      shader.fragmentShader = `uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nvarying vec3 vHead;\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform bool femaleFace;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow;\nuniform float browLine[17];\nvarying vec3 vHead;\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
         float lid = length(eye);
+        // Líčení v klidových souřadnicích sleduje víčka i při změně sklonu a velikosti očí.
+        if (eyeShadow.a > 0.0 && lid < 42.0) {
+          float x = eye.x / 15.0;
+          float y = eye.y - 1.8 * x;
+          float outerLid = smoothstep(-1.0, 0.8, x);
+          float arch = 5.2 * max(0.0, 1.0 - x * x);
+          // Stín slábne od záhybu víčka až k obočí. Výšku čteme ze stejné křivky jako chloupky.
+          float sampleX = clamp(abs(vHead.x) * (16.0 / ${BROW_AREA.width}), 0.0, 16.0);
+          int i = min(int(sampleX), 15);
+          float browY = mix(browLine[i], browLine[i + 1], sampleX - float(i));
+          float rise = smoothstep(arch, browY + 2.0, eye.y);
+          float browFade = 1.0 - smoothstep(browY - 11.0, browY + 3.0, eye.y);
+          // Za koutkem se stín lehce zvedá ke spánku a rozplývá se i podél spodního okraje.
+          float wing = smoothstep(0.55, 1.9, x);
+          float upperLid = smoothstep(-4.5, 2.5 + 6.0 * wing, y)
+                         * (1.0 - 0.62 * rise) * browFade;
+          float lowerLid = 0.28 * (1.0 - smoothstep(0.0, 7.0, abs(y + 0.8 * arch)));
+          float edge = smoothstep(-1.5, -0.5, x) * (1.0 - smoothstep(0.65, 2.1, x));
+          float mask = mix(lowerLid, 1.0, upperLid) * edge * smoothstep(-15.0, 5.0, eye.z);
+          float alpha = eyeShadow.a * mask * mix(0.5, 1.0, outerLid);
+          vec3 pigment = sqrt(eyeShadow.rgb) * mix(1.0, 0.72, outerLid);
+          vec3 tinted = mix(sqrt(diffuseColor.rgb), pigment, alpha);
+          diffuseColor.rgb = tinted * tinted;
+        }
         if (eye.z > 0.0 && lid < 22.0) {
           float upper = smoothstep(-2.5, 2.0, eye.y);
           float outer = smoothstep(-9.0, 9.0, eye.x);
@@ -232,6 +261,12 @@ export class Hair {
           float width = mix(0.35, mix(0.5, 1.4, outer), upper) * (0.4 + 0.6 * eyeAt.w);
           float line = 1.0 - smoothstep(width * 0.5, width * 1.5, lid - 12.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.008, 0.007), min(0.95, line * mix(0.35, 0.95, upper) * (0.45 + 0.55 * eyeAt.w)));
+        }
+        // Vnitřek nosních dírek ženského sculptu v klidových souřadnicích (mm).
+        // Okolní světlo by jinak osvětlovalo i dutinu stejně jako tvář.
+        if (femaleFace && vHead.z > 0.09) {
+          vec3 cavity = (vec3(abs(vHead.x), vHead.yz) * 1000.0 - vec3(9.5, -69.0, 105.5)) / vec3(5.8, 4.5, 7.5);
+          diffuseColor.rgb *= mix(0.2, 1.0, smoothstep(0.45, 1.2, length(cavity)));
         }
         // Rty: obrys se srdíčkem nahoře a obloukem dole, koutky klesají.
         float lipMask = 0.0;
@@ -293,7 +328,9 @@ export class Hair {
   }
 
   // Barva kůže a rtů; vlasy a obočí mají barvu v popisu účesu.
-  setColors(skin, lips) {
+  setColors(skin, lips, { shadow, shadowStrength }) {
+    const tint = new THREE.Color(shadow ?? 0);
+    this.eyeShadow.value.set(tint.r, tint.g, tint.b, shadow ? shadowStrength / 100 : 0);
     this.skinMaterial.color.set(skin);
     this.lips.color.value.set(lips);
   }
@@ -794,7 +831,7 @@ export class Hair {
     if (key === this.browPainted) return;
     this.browPainted = key;
     this.browPaint.value.dispose();
-    this.browPaint.value = drawBrow(brow, color);
+    this.browPaint.value = drawBrow(brow, color, this.browLine.value);
   }
 
   drawPaint({ hair, beard, color }) {

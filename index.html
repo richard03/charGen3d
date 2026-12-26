@@ -3,11 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prohlížeč těl</title>
+<title>Generátor postav</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
+<nav class="sections" aria-label="Část aplikace">
+  <button type="button" data-section="generator" aria-pressed="true" aria-controls="generator">Generátor</button>
+  <button type="button" data-section="stage" aria-pressed="false" aria-controls="stageView">Plocha</button>
+</nav>
+
+<main id="generator">
 <canvas id="view" aria-label="3D náhled modelu"></canvas>
 
 <form id="words" class="panel" aria-label="Slovní popis" onsubmit="return false">
@@ -27,6 +33,13 @@
     <div class="seg"><button type="button" id="descriptionSubmit">Použít popis</button></div>
   </div>
   <div class="seg"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
+  <fieldset id="characterExport" hidden>
+    <legend>Stáhnout postavu jako JSON</legend>
+    <div class="seg">
+      <button type="button" data-export="male" hidden>Muž</button>
+      <button type="button" data-export="female" hidden>Žena</button>
+    </div>
+  </fieldset>
   <div class="seg" role="tablist" aria-label="Co popsat">
     <button type="button" role="tab" id="tabShape" aria-controls="paneShape" aria-selected="true">Postava</button>
     <button type="button" role="tab" id="tabFace" aria-controls="paneFace" aria-selected="false">Obličej</button>
@@ -147,6 +160,50 @@
 </form>
 
 <p id="status" role="status"></p>
+</main>
+
+<main id="stageView" hidden>
+  <div class="stage-scene">
+    <canvas id="stageCanvas" aria-label="3D plocha s postavami"></canvas>
+    <div id="stageLabels" aria-hidden="true"></div>
+  </div>
+  <aside class="stage-panel" aria-label="Ovládání plochy">
+    <div class="stage-heading">
+      <h1>Postavy</h1>
+      <button type="button" id="addCharacter" class="stage-primary" disabled>Přidat postavu</button>
+    </div>
+    <p id="stageStatus" class="hint" role="status"></p>
+    <p id="stageEmpty" class="hint">Nahrajte JSON stažený z generátoru.</p>
+    <ul id="stageCharacters" aria-label="Postavy na ploše" hidden></ul>
+    <form id="stageCommand" autocomplete="off" hidden>
+      <label id="stageRecipient" for="stageCommandText"></label>
+      <div class="line">
+        <input id="stageCommandText" type="text" placeholder="Např. 3 kroky a pak mávni" required>
+        <button type="submit">Provést</button>
+      </div>
+      <div class="chips">
+        <button type="button" data-say="jdi">jdi</button>
+        <button type="button" data-say="stůj">stůj</button>
+        <button type="button" data-say="otoč se">otoč se</button>
+        <button type="button" data-say="mávni">mávni</button>
+        <button type="button" data-say="vrať se">vrať se</button>
+      </div>
+      <p class="hint" id="stageReply" role="status"></p>
+    </form>
+  </aside>
+  <dialog id="characterDialog" aria-labelledby="characterDialogTitle">
+    <form id="characterImport">
+      <h2 id="characterDialogTitle">Přidat postavu</h2>
+      <label class="field">Jméno <input name="name" type="text" required maxlength="60" autofocus></label>
+      <label class="field">Soubor JSON <input name="file" type="file" accept=".json,application/json" required></label>
+      <p class="hint" id="importStatus" role="status"></p>
+      <div class="stage-dialog-actions">
+        <button type="button" id="cancelImport" class="stage-secondary">Zrušit</button>
+        <button type="submit" class="stage-primary">Přidat</button>
+      </div>
+    </form>
+  </dialog>
+</main>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

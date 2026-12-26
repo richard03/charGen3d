@@ -1,6 +1,6 @@
 // Postava ↔ český popis. Pravdou je nastavení postavy, text se z něj skládá a dá se beze ztráty přečíst zpátky.
 // Popis uvádí jen to, čím se postava liší od obyčejné. Hodnota, pro kterou není slovo, se zapíše číslem („šířka nosu +63“).
-// Postava = { shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně.
+// Postava = { shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips, shadow, shadowStrength} }, bez závislosti na scéně.
 import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf } from '../color/colors.js';
 import { FACE, FACE_KEYS } from '../face/face.js';
 import { normalize } from '../grades.js';
@@ -125,6 +125,9 @@ function phrases(character) {
     ['hair', 'beard', 'brow'].flatMap((part) => solve(SECTIONS[part], character)),
     [
       ...color('skin', 'kůže', colors.skin, DEFAULT_COLORS.skin), ...color('eyes', 'oči', colors.eyes, DEFAULT_COLORS.eyes),
+      ...color('shadow', 'oční stíny', colors.shadow, null),
+      ...(colors.shadow && colors.shadowStrength !== DEFAULT_COLORS.shadowStrength
+        ? [{ text: `intenzita stínů ${colors.shadowStrength} %`, ops: paintOps('shadowStrength', colors.shadowStrength) }] : []),
       ...color('hair', hairNoun, groom.color, DEFAULT_HAIR), ...color('lips', 'rty', colors.lips, DEFAULT_COLORS.lips),
     ],
   ];
@@ -158,7 +161,7 @@ const TAGS = new Map([
   ...Object.values(SECTIONS).flatMap(({ words }) => words.map((p) => [p.text, p])),
   ...COLOR_MENU.flatMap(({ part, noun, words }) => words.map((word) => [`${word} ${noun}`, { text: `${word} ${noun}`, color: part, ops: readOps(`${word} ${noun}`).ops }])),
 ]);
-export const tagColor = (text) => colorOf(TAGS.get(text).color, normalize(text).replace(/ \S+$/, ''));
+export const tagColor = (text) => colorOf(TAGS.get(text).color, normalize(text).replace(/ (?:ocni )?\S+$/, ''));
 // Kliknutí na tvar vousů ten předchozí nahradí, v textu se sčítají.
 const press = (tag, character) => applyOps(character, tag.ops.map((op) => (op.alone ? { ...op, groom: op.alone } : op)));
 
@@ -166,6 +169,7 @@ const press = (tag, character) => applyOps(character, tag.ops.map((op) => (op.al
 export function difference(a, b) {
   const flat = ({ shape, groom, colors }) => ({
     ...shape, 'color.skin': colors.skin, 'color.eyes': colors.eyes, 'color.lips': colors.lips ?? 0, 'color.hair': groom.color,
+    'color.shadow': colors.shadow ?? 0, 'color.shadowStrength': colors.shadow ? colors.shadowStrength : 0,
     ...Object.fromEntries(['hair', 'beard', 'brow'].flatMap((part) => Object.entries(SECTIONS[part].view({ groom })).map(([k, v]) => [`${part}.${k}`, v]))),
   });
   const [x, y] = [flat(a), flat(b)];

@@ -66,7 +66,7 @@ function bonePlan(name, p) {
 // Přetvaruje jednu postavu: posune klouby kostry a podle stejných vah i povrch.
 // Rotace kostí v klidu se nemění, takže všechny pózy a pohyby platí dál.
 export class BodyShape {
-  constructor(rig, meshes) {
+  constructor(rig, meshes, sex) {
     this.rig = rig;
     this.params = Object.fromEntries(ALL.map(([k]) => [k, 0]));
     const { bones } = rig.skin.skeleton;
@@ -92,7 +92,7 @@ export class BodyShape {
     this.ankle = this.byName.get('foot_l').pos.y;
     this.meshes = meshes.map((mesh) => this.prepare(mesh));
     this.skin = this.meshes.find((m) => m.mesh === rig.skin);
-    this.face = this.skin ? measureFace(this.skin, this.meshes.filter((m) => m !== this.skin)) : null; // testy jsou bez sítě
+    this.face = this.skin ? measureFace(this.skin, this.meshes.filter((m) => m !== this.skin), sex) : null; // testy jsou bez sítě
     this.top = Math.max(...this.meshes.map((m) => m.top));
     this.metrics = { height: this.top, size: 1, stance: 0, arms: 0 };
   }
@@ -163,7 +163,7 @@ export class BodyShape {
   apply(params) {
     const p = this.params = Object.fromEntries(ALL.map(([k, min]) => [k, clamp(params[k] ?? 0, min, 1)]));
     this.face?.set(p);
-    const neutral = Object.values(p).every((v) => v === 0);
+    const neutral = !this.face?.active && Object.values(p).every((v) => v === 0);
     const size = this.layout(p);
 
     // Kostra: posuny kostí a výchozí matice, vůči kterým se povrch ohýbá.

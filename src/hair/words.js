@@ -94,7 +94,8 @@ const beardStyle = (name) => ({
   rank: PARTIAL.has(name) ? 1.2 : 1, groom: (g) => ({ ...g, beard: combine(g.beard, name, true) }), alone: (g) => ({ ...g, beard: combine(g.beard, name, false) }),
 });
 const browStyle = (name) => ({ rank: 1, groom: (g) => ({ ...g, brow: { ...BROWS[name] } }) });
-const detail = (patch) => ({ rank: 1.5, groom: patchHair(patch) });
+// Ofina a délka se použijí v pořadí textu. Prodloužení před ofinou zachová pěšinku.
+const detail = (patch) => ({ rank: patch.fringe ? 2 : 1.5, groom: patchHair(patch) });
 
 // Nahradí v textu spojení popisující tvar: put(téma, operace, operace při záporu).
 export function takeStyles(text, put) {

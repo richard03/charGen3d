@@ -1,7 +1,7 @@
 // Čtení volného českého popisu bez umělé inteligence: slovníky a pravidla, která přídavné jméno přiřadí k podstatnému.
 // Výsledkem jsou operace { rank, set | groom | paint }. Použijí se podle pořadí rank: nejdřív celkový dojem („elf“, „starý“),
 // pak tvary, míry a nakonec přesná čísla. Na pořadí vět v textu proto téměř nezáleží.
-import { COLOR_NOUNS, COLOR_WORDS, DEFAULT_COLORS, DEFAULT_HAIR, colorOf, impliedPart } from '../color/colors.js';
+import { COLOR_NOUNS, COLOR_WORDS, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, paintedColors, colorOf, impliedPart } from '../color/colors.js';
 import { FACE_KEYS } from '../face/face.js';
 import { FACE_TOPICS } from '../face/words.js';
 import { graded, gradeOf, normalize, wordGrade, wordTable } from '../grades.js';
@@ -16,7 +16,7 @@ export const newCharacter = () => ({ shape: {}, groom: emptyGroom(), colors: { .
 function applyOp(c, { set, groom, paint }) {
   if (set) return { ...c, shape: { ...c.shape, ...set } };
   if (groom) return { ...c, groom: groom(c.groom) };
-  return { ...c, colors: { ...c.colors, [paint.part]: paint.color ?? DEFAULT_COLORS[paint.part] } };
+  return { ...c, colors: paintedColors(c.colors, paint.part, paint.color) };
 }
 export const applyOps = (character, ops) => ops.toSorted((a, b) => a.rank - b.rank).reduce(applyOp, character);
 
@@ -26,7 +26,7 @@ const overTopics = (read) => Object.fromEntries(Object.entries(TOPICS).map(([top
 const TABLES = overTopics((rows) => wordTable(rows));
 const KEYS = { ...overTopics((rows) => [...new Set(rows.flatMap((r) => Object.keys(r[2])))]), body: BODY_KEYS, head: FACE_KEYS };
 const NOUNS = Object.entries({ ...overTopics((rows, nouns) => nouns), ...GROOM_NOUNS, ...COLOR_NOUNS }).map(([topic, nouns]) => [topic, new RegExp(`^(?:${nouns})$`)]);
-const COLORED = { skin: 'skin', eyes: 'eyes', lips: 'lips', mouth: 'lips' };
+const COLORED = { shadow: 'shadow', skin: 'skin', eyes: 'eyes', lips: 'lips', mouth: 'lips' };
 const GROOMED = new Set(['hair', 'beard', 'eyebrow']);
 const KIN = { mouth: ['lips'], lips: ['mouth'], cheeks: ['cheekbones'], cheekbones: ['cheeks'] }; // blízké části si slova půjčují
 const ORDINARY = /^(normaln|prumern|puvodn|obycejn|bezn|vychoz|standardn|stredn|primeren)(y|a|e|i|ou|eho|iho|ych|ich|ym|im|ymi|imi|yma|ima)$/;
@@ -65,14 +65,18 @@ function lookup(topic, word, grade = 1) {
     if (ORDINARY.test(word)) return [{ rank, set: Object.fromEntries(KEYS[topic].map((k) => [k, 0])) }];
   }
   const part = COLORED[topic];
+  if (part === 'shadow') {
+    if (/^(jemn|nenapadn|decentn)/.test(word)) return paint('shadowStrength', 35);
+    if (/^(vyrazn|siln|syt)/.test(word)) return paint('shadowStrength', 95);
+  }
   if (part === 'lips' && /^prirozen/.test(word)) return paint(part, null);
   const color = part && colorOf(part, word);
   return color ? paint(part, color) : null;
 }
 const knows = (topic, adj) => topic === 'thing' || (!adj.fixed && Boolean(adj.word) && lookup(topic, adj.word) !== null);
-const ANYWHERE = [...Object.keys(TOPICS), ...GROOMED, 'skin'];
+const ANYWHERE = [...Object.keys(TOPICS), ...GROOMED, ...Object.keys(COLOR_NOUNS)];
 const isAdjective = remember((word) => ORDINARY.test(word) || NEUTRAL.test(word) || ANYWHERE.some((topic) => lookup(topic, word)));
-const isColor = (word) => ['skin', 'hair', 'eyes', 'lips'].some((part) => colorOf(part, word));
+const isColor = (word) => ['skin', 'hair', 'eyes', 'lips', 'shadow'].some((part) => colorOf(part, word));
 
 // „elf“, „nosatý“, „krásná“: význam je napsaný zase jako popis. Přesnější slova ho můžou přebít, proto má nižší rank.
 const meaningOps = (text, grade) => readOps(text).ops.map((op) => ({
@@ -164,6 +168,8 @@ function tokenize(text, sex, report) {
   const put = (token) => ` @${stored.push(token) - 1} `;
   const exact = (ops) => put({ kind: 'noun', topic: 'exact', ops });
   let plain = normalize(text).replace(/@/g, ' ').replace(/−/g, '-').replace(/[„“”"'()*_]/g, ' ').replace(/[ \t]+/g, ' ');
+  plain = plain.replace(/\bocni\w* (?=stin(?:y|u|um|ech|ama|em)?\b)/g, '');
+  plain = plain.replace(/\bintenzita stinu (0|100|[1-9]\d?)\b%?/g, (_, n) => exact(paint('shadowStrength', Number(n))));
   plain = takeNumbers(plain, (op) => exact([op]));
   plain = plain.replace(/([a-z]+) (#[0-9a-f]{6})(?![0-9a-z])/g, (all, noun, hex) => {
     const topic = nounOf(noun);
@@ -344,8 +350,8 @@ function attach(groups) {
 }
 
 // Co znamená samotné podstatné jméno a co jeho zápor („bez břicha“).
-const BARE = { ...BARE_GROOM, muscle: 'velke', belly: 'velke' };
-const NONE = { ...NO_GROOM, muscle: 'slabe', belly: 'ploche', neck: 'kratke', chin: 'ustupujici', chest: 'ploche', hips: 'uzke', forehead: 'nizke', cheeks: 'propadle', lips: 'uzke' };
+const BARE = { shadow: paint('shadow', NATURAL_SHADOW), ...BARE_GROOM, muscle: 'velke', belly: 'velke' };
+const NONE = { shadow: paint('shadow', null), ...NO_GROOM, muscle: 'slabe', belly: 'ploche', neck: 'kratke', chin: 'ustupujici', chest: 'ploche', hips: 'uzke', forehead: 'nizke', cheeks: 'propadle', lips: 'uzke' };
 
 function emit({ noun, adjs }, report) {
   const { ops } = report;
