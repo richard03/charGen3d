@@ -187,7 +187,7 @@ const MATERIALS = {
 
 function fabric(body, height, item, material) {
   if (item === 'clasp') return new THREE.MeshStandardMaterial({ color: '#dca854', metalness: 0.55, roughness: 0.32, vertexColors: true, side: THREE.DoubleSide });
-  if (item === 'collar' || GARMENTS[item].rigid) return gearMaterial({material});
+  if (item === 'collar' || GARMENTS[item].rigid) return gearMaterial({material, item});
   const { weave, roughness, sheen, sheenColor } = MATERIALS[material];
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
@@ -361,7 +361,7 @@ function fitInnerLayers(layers, shape) {
   const skin = shape.skin.position, scale = shape.metrics.size;
   const p = new THREE.Vector3(), s = new THREE.Vector3();
   for (const [i, { mesh }] of layers.entries()) {
-    if (!mesh.envelope) continue;
+    if (!mesh.envelope?.nearest.length) continue;
     const position = mesh.geometry.attributes.position;
     const geo = mesh.geometry.userData;
     if (geo.loose) position.array.set(geo.loose);
@@ -387,22 +387,28 @@ function fitInnerLayers(layers, shape) {
 // Z dlouhých šosů prošívanice pod kroužkovou košilí je vidět jen kus pod jejím lemem. Skrytá část se nekreslí
 // a košili neodtlačuje. Kousek nad lemem zůstává, aby při pohybu nevznikla mezera.
 const OVERLAP = 0.05;
-function maskSkirts(parts, scale) {
-  const inner = parts.get('gambeson:tube'), outer = parts.get('mail:tube');
-  if (!inner) return;
-  let index = inner.fullIndex;
-  inner.cloth.hidden = 0;
-  if (outer) {
-    const rest = inner.geometry.attributes.restPosition, over = outer.geometry.attributes.restPosition;
-    const span = (list) => list.array.reduce(([lo, hi], v, i) => (i % 3 === 1 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]), [Infinity, -Infinity]);
-    const [bottom, top] = span(rest), limit = span(over)[0] + OVERLAP * scale;
-    inner.cloth.hidden = Math.max(0, (top - limit) / (top - bottom));
-    const keep = [], idx = inner.fullIndex.array;
-    for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((c) => rest.getY(idx[t + c]) < limit)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
-    index = new THREE.BufferAttribute(Uint32Array.from(keep), 1);
+function maskSkirts(parts, shape) {
+  const scale = shape.metrics.size;
+  const span = (attr) => attr.array.reduce(([lo, hi], v, i) => (i % 3 === 1 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]), [Infinity, -Infinity]);
+  // Horní část volných šosů je zasunutá pod tuhými lamelami šorcu.
+  let limit = parts.has('armor') ? landmarks(shape, true).hip + 0.035 * scale : Infinity;
+  for (const key of ['mail:tube', 'gambeson:tube']) {
+    const mesh = parts.get(key);
+    if (!mesh) continue;
+    const rest = mesh.geometry.attributes.restPosition;
+    const [bottom, top] = span(rest);
+    mesh.cloth.skirtFit = parts.get('armor')?.skirtFit;
+    mesh.cloth.hidden = Math.max(0, Math.min(1, (top - limit) / (top - bottom)));
+    let index = mesh.fullIndex;
+    if (limit < top) {
+      const keep = [], idx = index.array;
+      for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((c) => rest.getY(idx[t + c]) < limit)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      index = new THREE.BufferAttribute(Uint32Array.from(keep), 1);
+    }
+    swapIndex(mesh.geometry, index);
+    mesh.cutIndex = index;
+    limit = Math.min(limit, bottom + OVERLAP * scale);
   }
-  swapIndex(inner.geometry, index);
-  inner.cutIndex = index;
 }
 
 function maskInnerLayers(layers) {
@@ -633,6 +639,7 @@ export class Wardrobe {
         mesh.solid = built.solid ?? built.thickness;
         mesh.envelope = built.envelope;
         mesh.articulation = built.articulation;
+        mesh.skirtFit = built.skirtFit;
         mesh.fullIndex = mesh.cutIndex = mesh.geometry.index;
         // Volná látka a plášť se hýbou. Zjednodušujeme je v podobě, ve které byly ušité.
         mesh.still = mesh.cloth || key === 'cape:clasp' || mesh.articulation ? mesh.geometry.attributes.position.array.slice() : null;
@@ -652,7 +659,7 @@ export class Wardrobe {
     if (changed) {
       fitInnerLayers(layers, body.shape);
       maskInnerLayers(layers);
-      maskSkirts(this.parts, body.shape.metrics.size);
+      maskSkirts(this.parts, body.shape);
     }
     // Nejvyšší místo oděvů v klidové póze: změna tvaru nad ním oděvy nepřestaví.
     this.top = -Infinity;
@@ -716,11 +723,7 @@ export class Wardrobe {
       return { geometry: cloth.geometry, pattern, height: 1000, cloth };
     }
     if (item === 'armor' || item === 'legs') {
-      // Měkké vrstvy se pod plechem splácnou, volné šosy se obejmou celé.
-      const loose = new Float32Array(n);
-      if (item === 'armor') for (const mesh of supports) if (mesh.cloth) for (let i = 0; i < n; i++) loose[i] = Math.max(loose[i], mesh.thickness[i]);
-      const pressed = under.map((u, i) => Math.max(loose[i], solid[i] + (u - solid[i]) * (1 - PRESS[item])));
-      return plateArmor(shape, g, pressed, item === 'legs' ? 'legs' : 'body');
+      return plateArmor(shape, g, item === 'legs' ? 'legs' : 'body');
     }
     if (g.type === 'coif') return mailCoif(shape, under, this.parts.has('armor'));
     if (key.endsWith(':collar')) return rigidGear(shape, { ...g, item:'collar' }, under);

@@ -82,7 +82,7 @@ export const GARMENTS = {
         calf:['dlouhý','dlouh\\w*','before'],
       }},
     } },
-  armor: { label: 'Plátová zbroj', name: 'plátová zbroj', form: 'fem', rigid: true, material: 'steel', color: '#878585',
+  armor: { label: 'Plátová zbroj', name: 'plátová zbroj', form: 'fem', rigid: true, material: 'steel', color: '#babec2',
     nouns: ['(?:platov\\w* )?zbroj(?:i|e)?', 'kyr[ay]s(?:u|em)?'], options: {
       shoulders: {label:'Nárameníky', default:'normal', values:{
         none:['bez nárameníků','bez narameniku','after'],

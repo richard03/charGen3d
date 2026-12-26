@@ -195,5 +195,9 @@ export function gearMaterial(g) {
   const metal = g.material === 'steel';
   const mat = new THREE.MeshStandardMaterial({side:THREE.DoubleSide, vertexColors:true,
     metalness:metal?0.64:0, roughness:metal?0.32:0.89});
+  if (metal && g.item === 'armor') {
+    mat.metalness = 0.88;
+    mat.roughness = 0.21;
+  }
   return mat;
 }

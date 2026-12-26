@@ -249,6 +249,7 @@ export class Cloth {
       if (a.fixed) temp.copy(a.rest);
       else temp.copy(a.p).applyMatrix4(a.inverse);
       temp.applyMatrix4(this.invBind);
+      this.skirtFit?.(temp);
       pos.setXYZ(a.index, temp.x, temp.y, temp.z);
       if (!open && i % M === 0) pos.setXYZ(a.index + segments, temp.x, temp.y, temp.z);
     }

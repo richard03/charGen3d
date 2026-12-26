@@ -381,20 +381,29 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   update(shape.params);
   body.shapeUsed = {};
 
-  wardrobe.update([piece('gambeson'),piece('armor'),piece('helmet')]);
-  const armor = wardrobe.parts.get('armor');
-  const plate = armor.articulation.parts[0];
-  const distance = () => {
-    const pos = armor.geometry.attributes.position;
-    const i = plate.start, j = i+12;
-    return Math.hypot(pos.getX(i)-pos.getX(j),pos.getY(i)-pos.getY(j),pos.getZ(i)-pos.getZ(j));
-  };
-  const diameter = distance();
-  const rest = armor.geometry.attributes.position.array.slice();
-  rig.apply(new Map(Object.entries(poses.paže)));
+  // Převlečení nemění ani jediný vrchol plechu. U kloubů kontrolujeme
+  // délky všech hran po natočení, včetně nákolenek a závěsů šorcu.
+  const plates = ['armor', 'armor:legs'];
+  wardrobe.update([piece('armor')]);
+  const bare = plates.map(key => wardrobe.parts.get(key).articulation.rest.slice());
+  wardrobe.update([piece('trousers'), piece('shoes'), piece('gambeson'), piece('mail'), piece('armor'), piece('helmet')]);
+  rig.apply(new Map(Object.entries({ ...poses.paže, ...poses.běh })));
   wardrobe.animate(1/60);
-  assert.ok(Math.abs(distance()-diameter)<1e-5, 'Pevný plát nesmí měnit rozměry');
-  assert.notDeepEqual(armor.geometry.attributes.position.array,rest);
+  for (const [k, key] of plates.entries()) {
+    const mesh = wardrobe.parts.get(key);
+    const { rest } = mesh.articulation;
+    const { position, skinWeight, skinIndex } = mesh.geometry.attributes;
+    assert.deepEqual(rest, bare[k], key + ' kopíruje spodní vrstvy');
+    assert.notDeepEqual(position.array, rest);
+    assert.ok(skinWeight.array.every((w, i) => w === (i % 4 ? 0 : 1)));
+    const idx = mesh.fullIndex.array;
+    for (let t = 0; t < idx.length; t++) {
+      const i = idx[t], j = idx[t % 3 === 2 ? t - 2 : t + 1];
+      assert.equal(skinIndex.getX(i), skinIndex.getX(j));
+      const distance = p => Math.hypot(p[3*i]-p[3*j], p[3*i+1]-p[3*j+1], p[3*i+2]-p[3*j+2]);
+      assert.ok(Math.abs(distance(rest) - distance(position.array)) < 1e-5, key + ' mění rozměry');
+    }
+  }
   assert.ok(wardrobe.parts.get('helmet').geometry.attributes.skinWeight.array.every((w,i)=>w===(i%4?0:1)));
   wardrobe.update([]);
   assert.equal(rig.cuirass,false);
