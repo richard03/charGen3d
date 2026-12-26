@@ -26,15 +26,21 @@ import { GROOM_ROWS } from './character/numbers.js';
 import { Hair } from './hair/hair.js';
 import { GROOM_MENU, carryGroom, emptyGroom, groomFor, hasBeard } from './hair/styles.js';
 import { Toon } from './toon.js';
+import { countRegions } from './triangles.js';
 
 const BASE = import.meta.env.BASE_URL;
-// Trojúhelníky celé postavy včetně očí v úrovních exportovaných z Blenderu.
-// Jemnější úrovně 2 a 3 leží v public/models, ale aplikace je nepotřebuje.
-const LOD_TRIS = [23_336, 86_856];
-const PRESETS = [5000, 7000, 15_000, 30_000]; // Základ, 1, 2, Plný
-const MIN_TRIS = 500;
-const DEFAULT_TRIS = PRESETS[1];
-const MAX_TRIS = PRESETS[3];
+// Úroveň 0 má 23 336 a úroveň 1 86 856 trojúhelníků. Jemnější 2 a 3 leží v public/models, aplikace je nepotřebuje.
+// Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
+const LEVELS = [
+  { body: 3000, face: 2000, hair: 4000, clothes: 6000 }, // Základ
+  { body: 4500, face: 2500, hair: 8000, clothes: 12_000 }, // 1
+  { body: 9000, face: 6000, hair: 16_000, clothes: 25_000 }, // 2
+  { body: 18_000, face: 12_000, hair: Infinity, clothes: Infinity }, // Plný
+];
+// Rozsah posuvníků. Vlasy a oděvy jsou na pravém konci v plném detailu.
+const TRIS_RANGE = { body: [300, 18_000], face: [200, 12_000], hair: [300, 30_000], clothes: [300, 80_000] };
+const DEFAULT_TRIS = { ...LEVELS[1], hair: Infinity, clothes: Infinity };
+const EYE_SHARE = 0.13; // podíl jednoho oka na trojúhelnících hlavy
 const EYE_TRIS = 1088;
 const MIDDLE = 0.86;
 const NAMES = { male: 'Muž', female: 'Žena' };
@@ -168,7 +174,7 @@ async function loadBody(sex, lod, { wire = true, onCount = showCount } = {}) {
   body.shape = new BodyShape(body.rig, body.meshes.map((m) => m.mesh));
   body.life = new FaceMotion();
   body.eyes = new Eyes(body.shape, body.life);
-  body.hair = new Hair(body, surfaces.clay);
+  body.hair = new Hair(body, surfaces.clay, simplifyParts, onCount);
   body.flesh = new Flesh(body);
   body.wardrobe = new Wardrobe(body, simplifyParts, onCount);
   const paint = body.hair.skinMaterial.onBeforeCompile;
@@ -204,15 +210,15 @@ worker.onerror = (e) => {
   jobs.clear();
 };
 
-// Vrátí nové indexy pro jednotlivé meshe, nebo null, pokud stačí původní geometrie.
-function simplifyBody(body, tris, lod) {
-  if (tris === LOD_TRIS[lod]) return null;
-  const eye = Math.min(EYE_TRIS, Math.round((tris * EYE_TRIS) / LOD_TRIS[0]));
+// Vrátí nové indexy pro jednotlivé meshe.
+function simplifyBody(body, target) {
+  const eye = Math.min(EYE_TRIS, Math.round(target.face * EYE_SHARE));
+  const targets = [target.body, target.face - 2 * eye];
   const parts = body.meshes.map(({ mesh, full }) => ({
     index: new Uint32Array(full.index.array),
-    ...body.shape.detailSource(mesh, tris),
+    ...body.wardrobe.skinSource(mesh, target.body + target.face),
     uv: full.attributes.uv.array,
-    triangles: body.skins.includes(mesh) ? tris - 2 * eye : eye,
+    ...(body.skins.includes(mesh) ? { region: body.shape.regions, targets } : { triangles: eye }),
   }));
   return simplifyParts(parts);
 }
@@ -365,23 +371,43 @@ function moveFollow(x, z) {
 const stage = new THREE.Group();
 scene.add(stage);
 let request = 0;
-let tris = DEFAULT_TRIS;
+const tris = { ...DEFAULT_TRIS };
 
-const SPAN = Math.log(MAX_TRIS / MIN_TRIS);
-const toSlider = (n) => Math.log(n / MIN_TRIS) / SPAN;
+// Posuvníky jsou logaritmické.
+const trisRows = Object.keys(TRIS_RANGE).map((part) => ({
+  part, range: $(`[data-tris=${part}][type=range]`), number: $(`[data-tris=${part}][type=number]`), shown: $(`[data-shown=${part}]`),
+}));
 
-function setTris(n) {
-  tris = THREE.MathUtils.clamp(Math.round(n) || MIN_TRIS, MIN_TRIS, MAX_TRIS);
-  $('#tris').value = tris;
-  $('#trisRange').value = toSlider(tris);
+function setTris(change) {
+  for (const { part, range, number } of trisRows) {
+    if (part in change) {
+      const [low, high] = TRIS_RANGE[part];
+      const n = THREE.MathUtils.clamp(Math.round(change[part]) || low, low, high);
+      tris[part] = n === high && LEVELS.at(-1)[part] === Infinity ? Infinity : n;
+      range.value = Math.log(n / low) / Math.log(high / low);
+    }
+    number.value = tris[part] === Infinity ? '' : tris[part]; // prázdné pole ukazuje „plný“
+  }
   for (const b of detail.querySelectorAll('[data-lod]')) {
-    b.setAttribute('aria-pressed', PRESETS[b.dataset.lod] === tris);
+    b.setAttribute('aria-pressed', trisRows.every(({ part }) => LEVELS[b.dataset.lod][part] === tris[part]));
   }
 }
 
-// Logaritmický posuvník, který se přichytí k nabízeným počtům.
-function fromSlider(v) {
-  return PRESETS.find((n) => Math.abs(toSlider(n) - v) < 0.008) ?? MIN_TRIS * Math.exp(v * SPAN);
+function limitCover() {
+  body.hair.budget = tris.hair;
+  body.wardrobe.budget = tris.clothes;
+}
+
+// Vlasy a oděvy se zjednoduší na místě, tělo a hlava potřebují nový podklad.
+let skinTris = '';
+function useTris() {
+  const skin = `${tris.body} ${tris.face}`;
+  if (body) {
+    limitCover();
+    body.hair.reduce();
+    body.wardrobe.reduceClothes();
+  }
+  if (skin !== skinTris) refresh();
 }
 
 function applyLook() {
@@ -401,26 +427,34 @@ function applyLook() {
 function showCount() {
   if (!body) return;
   const count = (n) => n.toLocaleString('cs-CZ');
-  const skin = body.meshes.reduce((s, m) => s + m.mesh.geometry.index.count / 3, 0);
-  const clothes = [...body.wardrobe.parts.values()].reduce((s, m) => s + m.geometry.index.count / 3, 0);
+  const size = (geometry) => geometry.index.count / 3;
+  const shown = { body: 0, face: 0, hair: body.hair.triangles, clothes: 0 };
+  for (const { mesh } of body.meshes) {
+    if (!body.skins.includes(mesh)) { shown.face += size(mesh.geometry); continue; }
+    const [trunk, head] = countRegions(mesh.geometry.index.array, body.shape.regions);
+    shown.body += trunk;
+    shown.face += head;
+  }
+  for (const mesh of body.wardrobe.parts.values()) shown.clothes += size(mesh.geometry);
   // Průsvitné konečky a neprůhledné jádro sdílejí jednu geometrii.
-  const hair = body.hair.triangles;
-  const total = count(skin + clothes + hair);
+  const total = count(Object.values(shown).reduce((a, b) => a + b));
   statusEl.textContent = `${total} trojúhelníků celkem`;
-  $('#triangleCounts').textContent = `Tělo ${count(skin)} · Oblečení ${count(clothes)} · Vlasy a vousy ${count(hair)} · Celkem ${total}`;
+  for (const { part, shown: cell } of trisRows) cell.textContent = count(shown[part]);
+  $('#triangleCounts').textContent = `Celkem ${total}`;
 }
 
 async function refresh() {
-  const target = tris;
+  const target = { ...tris };
+  skinTris = `${target.body} ${target.face}`;
   const who = sex;
   // Jemnější zdroj má další prstence víček i při běžném rozpočtu.
-  const lod = target >= PRESETS[0] ? 1 : 0;
+  const lod = target.body + target.face >= 5000 ? 1 : 0;
   const id = ++request;
   statusEl.textContent = 'Načítám model…';
   try {
     const b = await getBody(who, lod);
     if (id !== request) return; // mezitím byla zvolena jiná varianta
-    const index = await simplifyBody(b, target, lod);
+    const index = await simplifyBody(b, target);
     if (id !== request) return;
     applyIndices(b, index);
     stage.clear();
@@ -429,6 +463,7 @@ async function refresh() {
     b.root.rotation.set(0, brain.body.yaw, 0);
     stage.add(b.root);
     body = b;
+    limitCover();
     reshape();
     regroom();
     brain.setRig(b.rig);
@@ -644,17 +679,17 @@ for (const panel of [words, detail]) panel.addEventListener('change', (e) => {
   if (e.target.closest('#critiqueBox')) return; // kritika postavu nemění
   if (e.target.name === 'sex') switchSex(e.target.value);
   else if (!e.target.closest('#detailSettings')) syncPanels();
-  else if (e.target.id === 'tris' || e.target.id === 'trisRange') {
-    if (e.target.id === 'tris') setTris(Number(e.target.value));
-    refresh();
+  else if (e.target.dataset.tris) {
+    if (e.target.type === 'number') setTris({ [e.target.dataset.tris]: e.target.value ? Number(e.target.value) : Infinity });
+    useTris();
   } else applyLook();
 });
 for (const panel of [words, detail, $('#views')]) panel.addEventListener('click', (e) => {
   if (e.target.dataset.view) setView(e.target.dataset.view);
   if (e.target.dataset.side) showSide(e.target.dataset.side);
   if (e.target.dataset.lod) {
-    setTris(PRESETS[e.target.dataset.lod]);
-    refresh();
+    setTris(LEVELS[e.target.dataset.lod]);
+    useTris();
   }
 });
 // Na úzké obrazovce je vidět jen jeden panel.
@@ -663,7 +698,10 @@ function showSide(side) {
   for (const b of document.querySelectorAll('[data-side][type=button]')) b.setAttribute('aria-pressed', b.dataset.side === side);
 }
 showSide('words');
-$('#trisRange').addEventListener('input', (e) => setTris(fromSlider(Number(e.target.value))));
+for (const { part, range } of trisRows) range.addEventListener('input', () => {
+  const [low, high] = TRIS_RANGE[part];
+  setTris({ [part]: low * (high / low) ** range.value });
+});
 $('#light').addEventListener('input', setLight);
 // Převod jasů scény na obrazovku. Program materiálů se přeloží sám.
 for (const input of document.querySelectorAll('input[name=tone]')) {

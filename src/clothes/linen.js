@@ -7,6 +7,8 @@ import { GARMENTS, garments } from './outfit.js';
 import { clearTuck, computeTuck } from './tuck.js';
 import { SHELLS, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
 import { breathe } from '../face/life.js';
+import { BENT, bent, latest, reduceCover, swapIndex } from '../cover.js';
+import { countRegions } from '../triangles.js';
 
 const { smoothstep, lerp } = THREE.MathUtils;
 
@@ -381,6 +383,7 @@ function maskInnerLayers(layers) {
       geo.dispose();
       geo.setIndex(mesh.fullIndex);
     }
+    mesh.cutIndex = mesh.fullIndex; // co z kusu zbude po zakrytí, z toho vychází zjednodušení
     if (!covers.length) continue;
     const idx = mesh.fullIndex.array, owner = mesh.envelope.owner;
     const keep = [];
@@ -390,8 +393,16 @@ function maskInnerLayers(layers) {
         keep.push(a,b,c);
     }
     geo.setIndex(keep);
+    mesh.cutIndex = geo.index;
   }
 }
+
+// Zkušební pózy: ruce před tělem v předklonu a běh s rozpažením. V kloubech se látka i kůže musí ohnout stejně.
+const POSES = [
+  { 'upperarm_l.flex': 100, 'upperarm_r.flex': 100, 'lowerarm_l.flex': 60, 'lowerarm_r.flex': 60, 'spine_01.flex': 15 },
+  { 'thigh_l.flex': 60, 'thigh_r.flex': -14, 'calf_l.flex': 25, 'calf_r.flex': 70, 'upperarm_l.abduct': 80, 'upperarm_r.abduct': 80 },
+];
+const SKIN = 100; // číslo vrstvy kůže, oděvy jsou číslované od nuly
 
 export class Wardrobe {
   constructor(body, simplify, onCount) {
@@ -401,6 +412,80 @@ export class Wardrobe {
     this.parts = new Map();
     this.revision = 0;
     this.top = -Infinity;
+    this.budget = Infinity; // nejvyšší počet trojúhelníků všech oděvů
+    // Nejdřív oděvy, pak odkrytá kůže podle nich, aby se vrstvy neprotnuly.
+    this.reduceClothes = latest(async () => {
+      const total = [...this.parts.values()].reduce((n, mesh) => n + mesh.cutIndex.count / 3, 0);
+      const reduce = this.simplify && total > this.budget;
+      if (!reduce) for (const mesh of this.parts.values()) swapIndex(mesh.geometry, mesh.cutIndex);
+      else {
+        // Odkrytá kůže u lemů nesmí látkou projít.
+        const skin = this.source && this.skinPiece(this.bare?.index ?? this.body.shape.skin.mesh.geometry.index.array);
+        await reduceCover(this.simplify, this.pieces(), this.budget, { obstacles: skin && this.obstacle([skin]) });
+      }
+      if (this.simplify && this.bare) await this.reduceSkin(this.bare);
+      this.onCount?.();
+    });
+  }
+
+  // Matice kostí ve zkušebních pózách. Závisí jen na tvaru postavy.
+  bends() {
+    const { shape, shapeUsed } = this.body;
+    if (!this.bending || this.bending.shape !== shapeUsed) {
+      this.bending = { shape: shapeUsed, matrices: POSES.map((pose) => shape.rig.matricesIn(new Map(Object.entries(pose)))) };
+    }
+    return this.bending.matrices;
+  }
+
+  // Podklad kůže a očí pro zjednodušení: tvar, normály a u kůže i poloha v ohnutých pózách.
+  skinSource(mesh, budget) {
+    const { shape } = this.body;
+    const { position, normal } = shape.detailSource(mesh, budget);
+    const weights = [0.3, 0.3, 0.3];
+    if (mesh !== shape.skin.mesh) return { position, attributes: normal, weights };
+    const poses = this.bends().map((m) => bent(mesh.geometry.attributes, shape.skin.position.array, m));
+    weights.push(...Array(poses.length * 3).fill(BENT));
+    const attributes = new Float32Array(position.length / 3 * weights.length);
+    [normal, ...poses].forEach((list, p) => {
+      for (let v = 0; v < position.length / 3; v++) for (let k = 0; k < 3; k++) attributes[v * weights.length + 3 * p + k] = list[3 * v + k];
+    });
+    return { position, attributes, weights };
+  }
+
+  pieces() {
+    const matrices = this.bends();
+    return [...this.parts.values()].map((mesh, i) => {
+      const { geometry } = mesh;
+      const position = mesh.still ?? geometry.attributes.position.array.slice();
+      return {
+        geometry, position, full: mesh.cutIndex, current: () => mesh.cutIndex,
+        // Volnou látku vede simulace, zkušební pózy pro ni neplatí.
+        bends: matrices.map((m) => (mesh.still ? position : bent(geometry.attributes, position, m))),
+        layer: mesh.still ? -1 : i,
+      };
+    });
+  }
+
+  skinPiece(index) {
+    const { mesh, position } = this.body.shape.skin;
+    const points = position.array.slice();
+    return { index, position: points, bends: this.bends().map((m) => bent(mesh.geometry.attributes, points, m)), layer: SKIN };
+  }
+
+  // Neměnné vrstvy pro kontrolu průniků, spojené do jedné sítě.
+  obstacle(pieces) {
+    const count = pieces.reduce((n, p) => n + p.position.length / 3, 0);
+    const layer = new Int8Array(count);
+    const poses = [0, ...this.bends().map((_, i) => i + 1)].map(() => new Float32Array(count * 3));
+    const index = [];
+    let start = 0;
+    for (const p of pieces) {
+      [p.position, ...p.bends].forEach((points, i) => poses[i].set(points, start * 3));
+      layer.fill(p.layer, start, start + p.position.length / 3);
+      for (const i of p.index) index.push(i + start);
+      start += p.position.length / 3;
+    }
+    return { index: Uint32Array.from(index), layer, poses };
   }
 
   unmask() {
@@ -409,7 +494,7 @@ export class Wardrobe {
     skin.geometry.dispose();
     skin.geometry = this.source;
     clearTuck(this.source);
-    this.source = null;
+    this.source = this.bare = null;
   }
 
   update(outfit) {
@@ -428,6 +513,8 @@ export class Wardrobe {
       for (const g of outfit) for (const key of partsOf(g)) if (key !== 'cape:clasp') this.parts.get(key)?.material.color.set(g.color);
       return;
     }
+    // Další vrstvy se měří na plném střihu těch spodních.
+    for (const mesh of this.parts.values()) swapIndex(mesh.geometry, mesh.cutIndex);
     const keys = new Map(), covers = new Map();
     for (const g of layered(outfit)) {
       if (g.item === 'braies' || g.item === 'bandeau') {
@@ -499,7 +586,9 @@ export class Wardrobe {
         mesh.solid = built.solid ?? built.thickness;
         mesh.envelope = built.envelope;
         mesh.articulation = built.articulation;
-        mesh.fullIndex = mesh.geometry.index;
+        mesh.fullIndex = mesh.cutIndex = mesh.geometry.index;
+        // Volná látka a plášť se hýbou. Zjednodušujeme je v podobě, ve které byly ušité.
+        mesh.still = mesh.cloth || key === 'cape:clasp' || mesh.articulation ? mesh.geometry.attributes.position.array.slice() : null;
       }
       // Co kus zakrývá, to další vrstva obalí.
       if (mesh.thickness) layers.push({ key, item, mesh, cut: mesh.revision, thickness: mesh.thickness, solid: mesh.solid });
@@ -528,7 +617,13 @@ export class Wardrobe {
     this.shape = body.shapeUsed;
     this.index = index;
     if (changed) this.unmask();
-    if (this.source || !this.parts.size) return;
+    if (!this.source && this.parts.size) this.mask(original, index);
+    this.reduceClothes();
+  }
+
+  // Kůži zakrytou oděvem nekreslíme.
+  mask(original, index) {
+    const skin = this.body.shape.skin.mesh;
     this.source = skin.geometry;
     const masks = Array.from(this.parts.values(), m => m.pattern.covered);
     const visible = [], idx = index.array;
@@ -540,7 +635,7 @@ export class Wardrobe {
     for (const [key, attr] of Object.entries(this.source.attributes)) geo.setAttribute(key,attr);
     geo.setIndex(visible);
     skin.geometry = geo;
-    if (this.simplify && original.count < index.count) this.reduceSkin(geo, original.count / index.count);
+    if (original.count < index.count) this.bare = { geometry: geo, index: Uint32Array.from(visible), original: original.array, full: index.array };
   }
 
   animate(dt) {
@@ -622,24 +717,26 @@ export class Wardrobe {
   }
 
   // Hrany odkryté maskováním a okraje střihu musí při zjednodušování zůstat na místě.
-  async reduceSkin(visible, ratio) {
-    const { index, attributes } = visible;
-    try {
-      const [reduced] = await this.simplify([{
-        index: new Uint32Array(index.array),
-        position: this.body.shape.skin.position0,
-        normal: attributes.normal.array,
-        uv: attributes.uv.array,
-        triangles: Math.ceil(index.count / 3 * ratio),
-        border: true,
-      }]);
-      if (this.body.shape.skin.mesh.geometry !== visible) return;
-      visible.dispose();
-      visible.setIndex(new THREE.BufferAttribute(reduced,1));
-      this.tuck(this.body.shape.skin.mesh.geometry.index.array);
-      this.onCount();
-    } catch (error) {
-      console.warn('Síť zůstává v plném detailu.', error);
-    }
+  // Odkryté tělo i hlava si nechají stejný podíl trojúhelníků jako bez oblečení.
+  async reduceSkin({ geometry, index, original, full }) {
+    const { shape } = this.body;
+    const region = shape.regions;
+    const [seen, kept, all] = [index, original, full].map((list) => countRegions(list, region));
+    const targets = seen.map((n, i) => Math.ceil(n * Math.min(1, kept[i] / all[i])));
+    const skin = this.skinPiece(index);
+    const clothes = this.pieces().map((piece) => ({ ...piece, index: piece.geometry.index.array }));
+    const [reduced] = await this.simplify([{
+      index: index.slice(),
+      ...this.skinSource(shape.skin.mesh, original.length / 3),
+      uv: geometry.attributes.uv.array,
+      triangles: targets[0] + targets[1],
+      region, targets,
+      border: true,
+      guard: { poses: [skin.position, ...skin.bends], layer: new Int8Array(region.length).fill(SKIN), obstacles: this.obstacle(clothes) },
+    }]);
+    if (shape.skin.mesh.geometry !== geometry) return;
+    geometry.dispose();
+    geometry.setIndex(new THREE.BufferAttribute(reduced, 1));
+    this.tuck(reduced);
   }
 }

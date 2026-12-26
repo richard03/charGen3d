@@ -182,6 +182,11 @@ export class BodyShape {
     return { mesh, position, normal, index: mesh.geometry.index, bones, weights, headWeight, top, position0: position.array.slice(), normal0: normal.array.slice(), weld: null };
   }
 
+  // Oblast každého vrcholu kůže: 0 tělo, 1 hlava s obličejem. Každá má vlastní počet trojúhelníků.
+  get regions() {
+    return this.skin.regions ??= Uint8Array.from(this.skin.headWeight, (w) => (w > 0.5 ? 1 : 0));
+  }
+
   // Podklad pro zjednodušení sítě: původní tvar se zvětšeným obličejem, aby na něj zbylo víc trojúhelníků.
   detailSource(mesh, budget = 7000) {
     const { position0, normal0, headWeight } = this.meshes.find((m) => m.mesh === mesh);

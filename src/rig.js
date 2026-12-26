@@ -150,6 +150,21 @@ export class Rig {
     this.root.updateMatrixWorld(true);
   }
 
+  // Matice kostí v jiné póze, v souřadnicích sítě. Zobrazená póza zůstane, jak byla.
+  matricesIn(pose) {
+    const { skeleton, bindMatrix, matrixWorld } = this.skin;
+    const shown = this.appliedPose;
+    const kept = skeleton.bones.map((bone) => bone.quaternion.clone());
+    this.setBones(pose);
+    const back = matrixWorld.clone().invert();
+    const out = new Float32Array(skeleton.bones.length * 16);
+    skeleton.bones.forEach((bone, i) => back.clone().multiply(bone.matrixWorld).multiply(skeleton.boneInverses[i]).multiply(bindMatrix).toArray(out, i * 16));
+    skeleton.bones.forEach((bone, i) => bone.quaternion.copy(kept[i]));
+    this.appliedPose = shown;
+    this.root.updateMatrixWorld(true);
+    return out;
+  }
+
   // Nejnižší bod povrchu vůči počátku postavy, odhad z rovnoměrného vzorku vrcholů.
   lowest() {
     this.root.updateMatrixWorld(true);

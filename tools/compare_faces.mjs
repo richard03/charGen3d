@@ -19,7 +19,8 @@ mkdirSync(output, { recursive: true });
 const comparison = `
 renderer.setAnimationLoop(null);
 if (!toon.enabled || grid.visible || !$('input[name=look][value=toon]').checked ||
-    tris !== 7000 || $('#tris').valueAsNumber !== tris || $('[data-lod="1"]').getAttribute('aria-pressed') !== 'true') {
+    tris.body + tris.face !== 7000 || tris.hair !== Infinity || tris.clothes !== Infinity ||
+    $('[data-tris=face][type=number]').valueAsNumber !== tris.face) {
   throw Error('Výchozí styl nebo počet trojúhelníků');
 }
 $('input[name=look][value=real]').click();
@@ -114,7 +115,7 @@ window.checkHeadwear = async () => {
 };
 window.compareClothes = async (who, mode) => {
   sex = who;
-  tris = mode === 'detail' ? MAX_TRIS : 7000;
+  setTris(mode === 'detail' ? LEVELS.at(-1) : DEFAULT_TRIS);
   const sets = ${outer} ? [
     'Bílá košile. Klobouk. Hnědá vesta. Černé kalhoty. Boty.',
     'Bílá košile. Klobouk se širokou krempou. Rozepnutá červená vesta. Kalhoty. Boty.',
@@ -174,7 +175,7 @@ window.compareNoses = async (who) => {
   const keys = nose.params.map(([key]) => key);
   const words = [...nose.words, ...nose.more].filter(text => readOps(text).ops.some(op => op.is));
   sex = who;
-  tris = MAX_TRIS;
+  setTris(LEVELS.at(-1));
   let seed = 11;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const w = 150, h = 180, label = 150, samples = 4;
@@ -225,7 +226,7 @@ window.compareNoses = async (who) => {
 // --random porovná stejné tělo, věk, světlo a účes. Mění se pouze parametry obličeje.
 window.compareRandom = async (who) => {
   sex = who;
-  tris = DEFAULT_TRIS;
+  setTris(DEFAULT_TRIS);
   const base = readDescription((who === 'male' ? 'Muž.' : 'Žena.') + ' 35 let. Sestřih. Hnědé vlasy.', who).character;
   setCharacter(base);
   await refresh();
@@ -273,7 +274,7 @@ window.compareRandom = async (who) => {
 };
 window.compareFaces = async (who, mode) => {
   sex = who;
-  tris = toon.enabled ? DEFAULT_TRIS : MAX_TRIS;
+  setTris(toon.enabled ? DEFAULT_TRIS : LEVELS.at(-1));
   const motion = mode === 'turn';
   const lids = mode === 'eyes';
   const pixelRatio = renderer.getPixelRatio();

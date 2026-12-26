@@ -49,7 +49,7 @@ export function computeTuck(shape, geometry, garments, visible) {
   for (const mesh of garments) {
     const { position, uv, skinIndex, skinWeight } = mesh.geometry.attributes;
     const { part: parts } = mesh.geometry.userData;
-    const index = mesh.geometry.index.array;
+    const index = (mesh.cutIndex ?? mesh.geometry.index).array; // i zjednodušená látka se měří v plném střihu
     for (let t = 0; t < index.length; t += 3) {
       const corners = [index[t], index[t + 1], index[t + 2]];
       // Část těla pod trojúhelníkem určí roh nejdál od lemu: u průramku leží bok košile nad trupem.

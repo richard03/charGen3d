@@ -1,3 +1,4 @@
+import { latest, reduceCover } from '../cover.js';
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { correctiveShader } from '../shape/correct.js';
@@ -333,7 +334,7 @@ const LOOSE = { pins: 2, damping: 0.86, stiff: [0.05, 0.012], hang: 0.5, gravity
 const GRAVITY = 9.81;
 
 export class Hair {
-  constructor(body, skinMaterial) {
+  constructor(body, skinMaterial, simplify, onCount) {
     this.skin = body.skins[0];
     this.rig = body.rig;
     this.surface = new HeadSurface(body.shape, this.skin);
@@ -342,6 +343,17 @@ export class Hair {
     this.spineBone = bones.findIndex((b) => b.name === 'spine_03');
     this.mesh = null;
     this.triangles = 0;
+    this.budget = Infinity; // nejvyšší počet trojúhelníků vlasů a vousů
+    this.reduce = latest(async () => {
+      const { mesh } = this;
+      if (!mesh) return;
+      const { geometry } = mesh;
+      await reduceCover(simplify, [{ geometry, full: this.full.index, position: this.full.position,
+        current: () => (this.mesh === mesh ? this.full.index : null) }], this.budget, { prune: true });
+      if (this.mesh !== mesh) return;
+      this.triangles = geometry.index.count / 3;
+      onCount?.();
+    });
     this.swayUniform = { value: vec() };
     this.hairAge = { value: new THREE.Vector2() };
     this.solid = this.hairMaterial('solid');
@@ -633,7 +645,10 @@ export class Hair {
       this.triangles = geo.index.count / 3;
       geo.computeBoundingBox();
       this.bottom = geo.boundingBox.min.y;
+      // Řetízky pak vrcholy posouvají, zjednodušuje se klidový účes.
+      this.full = { index: geo.index, position: geo.attributes.position.array.slice() };
       this.bindChains(geo);
+      this.reduce();
     }
     this.builder = null;
   }

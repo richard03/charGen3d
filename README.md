@@ -36,9 +36,21 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 - **Uložit JSON** v panelu Model zachová přesné hodnoty. **Načíst TXT/JSON** otevře konfiguraci i popis začínající slovem „Muž.“ nebo „Žena.“. Editor rozumí i starším souborům s čísly.
 - **Export GLB** uloží aktuální síť, kostru a pózu. Oči a vlasy používají barvy vrcholů. Vlastní shadery pokožky a pramenů, simulace vlasů, animace a editor se nepřenášejí.
 
+## Počet trojúhelníků
+
+V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Vedle něj je počet, který se právě zobrazuje. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo s obličejem dohromady 7 000 a vlasy a oblečení jsou v plném detailu.
+
+- **Tělo** platí pro neoblečenou postavu. Kůže zakrytá oděvem se nekreslí, proto bývá zobrazený počet nižší.
+- **Obličej** je celá hlava včetně očí.
+- **Oblečení** má jeden počet pro všechny kusy. Trojúhelníky ubývají nejdřív tam, kde to je nejméně vidět. Při velmi nízkém cíli se počet může zastavit o něco výš, aby se oděvy nerozpadly.
+- **Vrstvy k sobě:** kůže a oděvy se zjednodušují s ohledem na sebe i na ohnuté pózy. Kde by se po zjednodušení protnuly, zůstane původní společná síť. Od úrovně **Základ** výš to stačí, při cíli kolem 3 000 trojúhelníků pro celé oblečení už mohou vrstvy místy prosvítat.
+- Prázdné pole u vlasů a oblečení znamená plný detail.
+
+Nastavení platí pro záložku Postava a pro export GLB. Neukládá se do JSON a postavy na záložce Scéna ho nepoužívají.
+
 ## Kreslený styl
 
-Editor se otevře v kresleném stylu s cílem 7 000 trojúhelníků pro tělo včetně očí. Přiléhavé oděvy zachovávají plný detail zdrojového modelu. Po skrytí zakrytých ploch se zjednoduší jen zbývající tělo. Pod posuvníkem se zobrazují počty trojúhelníků těla, oblečení, vlasů a vousů a jejich součet. Sdílená geometrie vlasů se počítá jednou.
+Editor se otevře v kresleném stylu.
 
 V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým a kresleným vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
 

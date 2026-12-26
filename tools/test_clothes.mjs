@@ -379,7 +379,7 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       skin.geometry = source.clone();
       skin.geometry.setIndex([...index]);
       wardrobe.update(clothes);
-      await Promise.resolve();
+      await new Promise(setImmediate);
       assert.equal(jobs.length, 1, 'Zjednodušuje se jen odkrytá kůže');
       assert.ok(skin.geometry.index.count < jobs.pop().index.length);
       assert.deepEqual(cuts(), full, 'Oděv má stejný střih při každém rozpočtu těla');
