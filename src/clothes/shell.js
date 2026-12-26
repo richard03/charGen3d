@@ -102,9 +102,16 @@ const sleeveEnd = (L, sleeves) => ({ none: 0.015, short: 0.4 * L.upper, elbow: L
 const legEnd = (L, length) => ({ mini: lerp(L.crotch, L.knee, 0.42), floor: -0.02, above: L.knee + 0.07, knee: L.knee - 0.035, calf: lerp(L.knee, L.ankle, 0.5), ankle: L.ankle + 0.035 })[length];
 const gloveCuff = (L, o) => (o.cuff === 'long' ? L.upper + 0.5 * L.lower : L.wrist - 0.06);
 const shoeTop = (L, height) => ({ low: L.ankle + 0.035, ankle: L.ankle + 0.085, calf: lerp(L.ankle, L.knee, 0.55), knee: L.knee - 0.07 })[height];
+// Průramek kusu bez rukávů: v podpaží vede po trupu kousek pod záhybem, kde váhy trupu převažují o UNDERARM. Váhy se mění plynule, takže okraj
+// nesleduje hrany sítě, jako kdyby každý vrchol patřil napevno k jedné části.
+const UNDERARM = 0.45;
+const ARMHOLE = 0.06; // m, na jaké vzdálenosti váhy zhruba přejdou
+const armhole = (v, end) => (v.share[LIMB_ARM] ? Math.max(end - v.a, (v.share[TRUNK] - v.share[LIMB_ARM] - UNDERARM) * ARMHOLE) : Infinity);
 const top = (v, L, drop, sleeves, hem) => {
   const neck = neckline(v, L, drop);
-  return by(v, { trunk: Math.min(neck, v.y - hem), arm: Math.min(neck, sleeveEnd(L, sleeves) - v.a), leg: v.y - hem });
+  const end = sleeveEnd(L, sleeves);
+  const hole = sleeves === 'none' ? armhole(v, end) : Infinity; // rukáv vede přes podpaží bez okraje
+  return by(v, { trunk: Math.min(neck, v.y - hem, hole), arm: Math.min(neck, sleeves === 'none' ? hole : end - v.a), leg: v.y - hem });
 };
 
 // Střihy: field(vrchol, míry, vlastnosti) > 0 = kus zakrývá. gap je odsazení od toho, co je pod kusem (m),

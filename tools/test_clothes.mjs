@@ -334,6 +334,19 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       wardrobe.update([...underwear(sex), piece('hose'), piece('shirt', undefined, { sleeves, length: 'waist' })]);
       const shirt = wardrobe.parts.get('shirt');
       const label = [sex, lod, JSON.stringify(params), sleeves].join(' ');
+      // Průramek nesmí kopírovat hrany sítě: střihová hodnota se na žádné hraně kůže nesmí skokem změnit.
+      if (sleeves === 'none') {
+        const { field } = fieldOf(shape, 'shirt', piece('shirt', undefined, { sleeves, length: 'waist' }));
+        const idx = shape.skin.index.array, p = shape.skin.position0;
+        let jump = 0;
+        for (let i = 0; i < idx.length; i++) {
+          const a = idx[i], b = idx[i - i % 3 + (i + 1) % 3];
+          if (field[a] < 0 === field[b] < 0 || bodyPart(share, a) === 'leg' || bodyPart(share, b) === 'leg') continue;
+          const length = Math.hypot(...[0, 1, 2].map((k) => p[3 * a + k] - p[3 * b + k]));
+          jump = Math.max(jump, Math.abs(field[a] - field[b]) - 3 * length);
+        }
+        assert.ok(jump < 0.02, `${label}: skok na okraji průramku ${jump}`);
+      }
       const arms = [];
       for (const pose of [new Map(), new Map([['upperarm_l.abduct',90],['upperarm_r.abduct',90]])]) {
         rig.apply(pose);
@@ -349,7 +362,6 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       }
       // Odtažená paže se zase kreslí celá, kromě kůže, která u průramku v látce opravdu zůstala.
       assert.ok(arms[1] <= Math.min(10, Math.max(3, arms[0] / 4)), `${label}: po upažení zůstalo skryto ${arms[1]} vrcholů paže`);
-      if (sleeves === 'none') assert.ok(arms[0] > 0, `${label}: v klidu se kůže paže v látce neskrývá`);
     }
   }
   rig.apply(new Map());
