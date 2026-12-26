@@ -2,7 +2,7 @@
   "name": "@chargen/character",
   "version": "0.1.0",
   "private": true,
-  "description": "3D model postavy bez oblečení, slovní popis, JSON a barvy",
+  "description": "3D model postavy bez oblečení, chování, slovní popis, JSON a barvy",
   "type": "module",
   "exports": {
     ".": "./index.js",

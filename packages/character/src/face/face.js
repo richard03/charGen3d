@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { oldness, youth } from '../shape/age.js';
+import { oldness, youth } from '../body/age.js';
 
 const { clamp, lerp, smoothstep: step } = THREE.MathUtils;
 export const EAR_POINT_SCALE = 0.4;

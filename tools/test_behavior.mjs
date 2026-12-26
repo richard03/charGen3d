@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { Rig } from '../packages/character/src/rig.js';
-import { armContacts } from '../packages/character/src/contacts.js';
-import { BodyShape } from '../packages/character/src/shape/shape.js';
-import { Brain } from '../packages/behavior/src/brain.js';
-import { parseCommand } from '../packages/behavior/src/commands.js';
-import { solveArms } from '../packages/behavior/src/arms.js';
-import { mannerOf } from '../packages/behavior/src/manners.js';
-import { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, behaviorWords, loadBehavior, randomBehavior } from '../packages/behavior/src/behavior.js';
+import { Rig } from '../packages/character/src/skeleton/rig.js';
+import { armContacts } from '../packages/character/src/skeleton/contacts.js';
+import { BodyShape } from '../packages/character/src/body/shape.js';
+import { Brain } from '../packages/character/src/behavior/brain.js';
+import { parseCommand } from '../packages/character/src/behavior/commands.js';
+import { solveArms } from '../packages/character/src/behavior/arms.js';
+import { mannerOf } from '../packages/character/src/behavior/manners.js';
+import { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, behaviorWords, loadBehavior, randomBehavior } from '../packages/character/src/behavior/behavior.js';
 import { loadConfig, readDescription, saveConfig, saveText } from '../app/person.js';
 
 const DT = 1 / 60;
@@ -68,7 +68,7 @@ assert.deepEqual(loadBehavior({ arms: 'hips' }), { ...DEFAULT_BEHAVIOR, arms: 'h
 
 // --- pohyb ---
 function loadRig(sex) {
-  const buf = fs.readFileSync(new URL(`../packages/character/models/body_${sex}_lod0.glb`, import.meta.url));
+  const buf = fs.readFileSync(new URL(`../packages/character/src/body/models/body_${sex}_lod0.glb`, import.meta.url));
   const data = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)));
   const nodes = data.nodes.map((n) => {
     const o = new THREE.Bone();

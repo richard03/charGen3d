@@ -1,4 +1,4 @@
-import { SHAPE_RANGES } from './shape/shape.js';
+import { SHAPE_RANGES } from './body/shape.js';
 
 // Míra vlastnosti a tvary přídavných jmen, společné pro celou postavu. Všechna slova znamenají konkrétní hodnotu,
 // nikdy změnu té současné. Stupně dělí rozsah rovnoměrně: od nuly k hodnotě slova po třetinách

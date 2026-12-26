@@ -1,18 +1,36 @@
 # Moduly
 
-Aplikace se skládá z pěti částí. Čtyři jsou samostatné balíčky, které jde použít i v jiném projektu, pátá je aplikace sama.
+Aplikace se skládá ze čtyř částí. Tři jsou samostatné balíčky, které jde použít i v jiném projektu, čtvrtá je aplikace sama.
 
 | Modul | Obsah | Potřebuje |
 |---|---|---|
-| `@chargen/character` | 3D model postavy bez oblečení (tělo, obličej, vlasy, kostra), slovní popis, JSON, barvy postavy, export GLB, soubory modelů | – |
+| `@chargen/character` | 3D model postavy bez oblečení (tělo, obličej, vlasy, kostra), pohyb, příkazy, nálada a povaha, pózy, slovní popis, JSON, barvy postavy, export GLB, soubory modelů | – |
 | `@chargen/clothes` | Šatník, střihy, simulace látky, barvy a materiály oblečení, jeho popis a JSON | character |
-| `@chargen/behavior` | Pohyb postavy, příkazy, nálada a povaha, pózy, popis a JSON chování | character |
-| `@chargen/scene` | 3D scéna s postavami, výběr a chůze klikáním, popis scény v JSON | behavior |
+| `@chargen/scene` | 3D scéna s postavami, výběr a chůze klikáním, popis scény v JSON | character |
 | `app/` | Uživatelské rozhraní: panely, historie, ukládání souborů, ruční pózování, kreslený styl | všechny |
 
 Každý balíček má veřejné rozhraní v `index.js`, ostatní soubory jsou vnitřní. Hranice hlídá `node tools/test_modules.mjs`.
 
-Složka `character/tools` obsahuje skripty pro Python a Blender, kterými se vyrábějí soubory v `character/models` (kostra, váhy, rozsahy kloubů). Za běhu se nepoužívají, rozsahy kloubů jsou uložené přímo v modelech.
+Složka `character/tools` obsahuje skripty pro Python a Blender, kterými se vyrábějí soubory v `character/src/body/models` (kostra, váhy, rozsahy kloubů). Za běhu se nepoužívají, rozsahy kloubů jsou uložené přímo v modelech.
+
+### Uspořádání modulu postavy
+
+```
+character/
+  index.js       ← veřejné rozhraní
+  export.js      ← export do GLB, načítá se zvlášť
+  tools/         ← výroba modelů v Blenderu
+  src/
+    body/        ← celý model (body.js), tvar těla, věk, měkké tkáně a soubory modelů (models/)
+    face/        ← obličej, oči, kůže, mimika
+    hair/        ← vlasy, vousy a obočí
+    skeleton/    ← kostra a klouby (rig.js), dotyky paží s tělem
+    behavior/    ← pohyb, příkazy, nálada, pózy
+    text/        ← slovní popis, JSON, náhodné postavy
+    colors.js    ← barvy postavy
+```
+
+Zbylé soubory přímo v `src/` jsou společné: stupňování slov (`grades.js`, `regions.js`) a zjednodušování sítí.
 
 ## Použití v jiném projektu
 
@@ -41,14 +59,13 @@ scene.add(body.root);
 body.update(dt);
 ```
 
-`saveConfig` a `loadConfig` převádějí postavu na JSON a zpět. Soubor s oblečením a chováním přečte i samotný modul postavy, jen je vynechá.
+`saveConfig` a `loadConfig` převádějí postavu na JSON a zpět. Soubor s oblečením a chováním přečte i postava bez doplňků, jen je vynechá.
 
 ### S oblečením a chováním
 
 ```js
-import { createBodyLoader, createSimplifier, personWith } from '@chargen/character';
+import { Brain, behaviorPart, createBodyLoader, createSimplifier, parseCommand, personWith } from '@chargen/character';
 import { addWardrobe, hairCover, headCover, outfitPart, tuckShader } from '@chargen/clothes';
-import { Brain, behaviorPart, parseCommand } from '@chargen/behavior';
 
 const person = personWith([outfitPart, behaviorPart]); // popis a JSON včetně doplňků
 const { sex, character } = person.loadText('Muž. Kalhoty a boty. Kulhá.');

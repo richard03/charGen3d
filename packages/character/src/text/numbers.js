@@ -2,7 +2,7 @@
 import { FACE } from '../face/face.js';
 import { normalize } from '../grades.js';
 import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardLengthOf, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';
-import { PARAMS, COLOR_PARAMS, HAIR_PARAMS } from '../shape/shape.js';
+import { PARAMS, COLOR_PARAMS, HAIR_PARAMS } from '../body/shape.js';
 
 const limit = (v, min = -1) => Math.min(1, Math.max(min, v));
 

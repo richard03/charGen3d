@@ -4,9 +4,9 @@ import { Box3 } from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BodyShape } from '../packages/character/src/shape/shape.js';
-import { prepareCorrectives } from '../packages/character/src/shape/correct.js';
-import { Flesh } from '../packages/character/src/shape/flesh.js';
+import { BodyShape } from '../packages/character/src/body/shape.js';
+import { prepareCorrectives } from '../packages/character/src/body/correct.js';
+import { Flesh } from '../packages/character/src/body/flesh.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { bodyPart, cuttingMap, fieldOf, landmarks, seamRadii } from '../packages/clothes/src/shell.js';
 import { tuckAt } from '../packages/clothes/src/tuck.js';
@@ -14,10 +14,10 @@ import { GARMENTS, WEARABLE, underwear, piece, randomOutfit } from '../packages/
 import { toggleTag } from '../packages/character/src/text/describe.js';
 import { loadText, loadConfig, readDescription, saveText } from '../app/person.js';
 
-const { Rig } = await import('../packages/character/src/rig.js');
+const { Rig } = await import('../packages/character/src/skeleton/rig.js');
 
 for (const sex of ['male','female']) for (const lod of [0,1]) {
-  const bytes = fs.readFileSync(new URL(`../packages/character/models/body_${sex}_lod${lod}.glb`, import.meta.url));
+  const bytes = fs.readFileSync(new URL(`../packages/character/src/body/models/body_${sex}_lod${lod}.glb`, import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   const meshes = [];
   scene.traverse(m => { if (m.isSkinnedMesh) meshes.push(m); });

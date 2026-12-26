@@ -1,14 +1,14 @@
 // Čtení volného českého popisu bez umělé inteligence: slovníky a pravidla, která přídavné jméno přiřadí k podstatnému.
 // Výsledkem jsou operace { rank, set | groom | paint }. Použijí se podle pořadí rank: nejdřív celkový dojem („elf“, „starý“),
 // pak tvary, míry a nakonec přesná čísla. Na pořadí vět v textu proto téměř nezáleží.
-import { COLOR_NOUNS, COLOR_WORDS, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, paintedColors, colorOf, impliedPart } from '../color/colors.js';
+import { COLOR_NOUNS, COLOR_WORDS, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, paintedColors, colorOf, impliedPart } from '../colors.js';
 import { FACE_KEYS } from '../face/face.js';
 import { FACE_TOPICS } from '../face/words.js';
 import { LITTLE, VERY, graded, gradeOf, normalize, wordGrade, wordTable } from '../grades.js';
 import { emptyGroom } from '../hair/styles.js';
 import { BARE_GROOM, GROOM_NOUNS, NO_GROOM, STYLE_WORDS, groomWord, paintGroom, takeStyles } from '../hair/words.js';
-import { BODY_KEYS, SHAPE_TOPICS } from '../shape/adjectives.js';
-import { ageOf, AUTOMATIC } from '../shape/age.js';
+import { BODY_KEYS, SHAPE_TOPICS } from '../body/adjectives.js';
+import { ageOf, AUTOMATIC } from '../body/age.js';
 import { takeNumbers } from './numbers.js';
 import { inside } from '../regions.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';

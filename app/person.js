@@ -1,5 +1,4 @@
-import { personWith } from '@chargen/character';
-import { behaviorPart } from '@chargen/behavior';
+import { behaviorPart, personWith } from '@chargen/character';
 import { outfitPart } from '@chargen/clothes';
 
 // Postava, se kterou pracuje aplikace: { shape, groom, colors, outfit, behavior }.

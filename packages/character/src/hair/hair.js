@@ -1,7 +1,7 @@
 import { latest, reduceCover } from '../cover.js';
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
-import { correctiveShader } from '../shape/correct.js';
+import { correctiveShader } from '../body/correct.js';
 import { animateSkin } from '../face/life.js';
 import * as THREE from 'three';
 import { separate } from './separate.js';

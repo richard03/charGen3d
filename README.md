@@ -8,7 +8,7 @@ V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte př
 
 ## Moduly
 
-Postava, oblečení, chování a scéna jsou samostatné balíčky v `packages/`, které jde použít i v jiných projektech. Uživatelské rozhraní je v `app/`. Závislosti a ukázky použití popisuje [packages/README.md](packages/README.md).
+Postava (i s chováním), oblečení a scéna jsou samostatné balíčky v `packages/`, které jde použít i v jiných projektech. Uživatelské rozhraní je v `app/`. Závislosti a ukázky použití popisuje [packages/README.md](packages/README.md).
 
 ## Scéna
 
@@ -88,7 +88,7 @@ Záložka **Chování** určuje, náladu (výraz tváře, držení těla, tempo 
 
 > Starý nervózní muž, kulhá na levou nohu. Ruce za zády.
 
-V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou výchozí chování. Co je nastavené výslovně, má přednost před náladou. Vlastnosti a jejich slova jsou v `packages/behavior/src/behavior.js`, číselné hodnoty pro ladění v `packages/behavior/src/manners.js`.
+V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou výchozí chování. Co je nastavené výslovně, má přednost před náladou. Vlastnosti a jejich slova jsou v `packages/character/src/behavior/behavior.js`, číselné hodnoty pro ladění v `packages/character/src/behavior/manners.js`.
 
 ## Pohyb a kolize
 
@@ -102,7 +102,7 @@ Testy pokrývají zpětné čtení popisů, historii, mrkání, kontakt vlasů a
 
 Pohyb nohou při běhu vychází z veřejných měření běžců (Fukuchi, Fukuchi a Duarte 2017, https://doi.org/10.6084/m9.figshare.4543435).
 
-Původ a licence modelů jsou v [packages/character/models/LICENSE.txt](packages/character/models/LICENSE.txt).
+Původ a licence modelů jsou v [packages/character/src/body/models/LICENSE.txt](packages/character/src/body/models/LICENSE.txt).
 
 
 ### Vizuální kontrola obličejů

@@ -1,9 +1,9 @@
 import { describe, ladder, newCharacter, readDescription } from './describe.js';
 import { GROOM_MENU, emptyGroom, groomFor, groomNotes } from '../hair/styles.js';
-import { ageOf, AUTOMATIC } from '../shape/age.js';
-import { SHAPE_RANGES as ranges } from '../shape/shape.js';
+import { ageOf, AUTOMATIC } from '../body/age.js';
+import { SHAPE_RANGES as ranges } from '../body/shape.js';
 import { FACE, FACE_KEYS, EAR_POINT_SCALE } from '../face/face.js';
-import { SHAPE_MENU } from '../shape/adjectives.js';
+import { SHAPE_MENU } from '../body/adjectives.js';
 import { applyOps, readOps } from './read.js';
 import { sexIn } from './sex.js';
 

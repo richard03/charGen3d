@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Brain, parseCommand } from '@chargen/behavior';
+import { Brain, parseCommand } from '@chargen/character';
 import { SIDE, WALK_LIMIT, sceneFormat } from './format.js';
 
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;

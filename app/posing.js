@@ -1,6 +1,6 @@
 // Ruční pózování na kartě Kostra: posuvníky kloubů a tažení kloubů ve scéně.
 import * as THREE from 'three';
-import { JOINT_GROUPS, POSES } from '@chargen/behavior';
+import { JOINT_GROUPS, POSES } from '@chargen/character';
 
 const { clamp, degToRad, radToDeg } = THREE.MathUtils;
 const $ = (s) => document.querySelector(s);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { sceneFormat, WALK_LIMIT } from '../packages/scene/src/format.js';
 import { generate, person } from '../app/person.js';
 import { underwear } from '../packages/clothes/src/outfit.js';
-import { Brain } from '../packages/behavior/src/brain.js';
+import { Brain } from '../packages/character/src/behavior/brain.js';
 
 const { compareScenes, loadScene, saveScene } = sceneFormat(person);
 const look = (sex) => ({ sex, character: { ...generate(sex), outfit: underwear(sex) } });

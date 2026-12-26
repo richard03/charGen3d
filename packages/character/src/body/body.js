@@ -1,27 +1,27 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { naturalLips } from './color/colors.js';
-import { Eyes } from './face/eyes.js';
-import { FaceMotion } from './face/life.js';
-import { prepareBlood } from './face/skin.js';
-import { Hair } from './hair/hair.js';
-import { Rig, SkinnedLines } from './rig.js';
-import { appearance, oldness } from './shape/age.js';
-import { correctiveShader, prepareCorrectives } from './shape/correct.js';
-import { Flesh } from './shape/flesh.js';
-import { BodyShape } from './shape/shape.js';
-import { SkinSource } from './source.js';
+import { naturalLips } from '../colors.js';
+import { Eyes } from '../face/eyes.js';
+import { FaceMotion } from '../face/life.js';
+import { prepareBlood } from '../face/skin.js';
+import { Hair } from '../hair/hair.js';
+import { Rig, SkinnedLines } from '../skeleton/rig.js';
+import { appearance, oldness } from './age.js';
+import { correctiveShader, prepareCorrectives } from './correct.js';
+import { Flesh } from './flesh.js';
+import { BodyShape } from './shape.js';
+import { SkinSource } from '../source.js';
 
 // Úroveň 0 má 23 336 a úroveň 1 86 856 trojúhelníků. Jemnější 2 a 3 leží v models, nic je nepotřebuje.
 const MODELS = {
   male: [
-    [new URL('../models/body_male_lod0.glb', import.meta.url).href, new URL('../models/body_male_lod0.edges.bin', import.meta.url).href],
-    [new URL('../models/body_male_lod1.glb', import.meta.url).href, new URL('../models/body_male_lod1.edges.bin', import.meta.url).href],
+    [new URL('./models/body_male_lod0.glb', import.meta.url).href, new URL('./models/body_male_lod0.edges.bin', import.meta.url).href],
+    [new URL('./models/body_male_lod1.glb', import.meta.url).href, new URL('./models/body_male_lod1.edges.bin', import.meta.url).href],
   ],
   female: [
-    [new URL('../models/body_female_lod0.glb', import.meta.url).href, new URL('../models/body_female_lod0.edges.bin', import.meta.url).href],
-    [new URL('../models/body_female_lod1.glb', import.meta.url).href, new URL('../models/body_female_lod1.edges.bin', import.meta.url).href],
+    [new URL('./models/body_female_lod0.glb', import.meta.url).href, new URL('./models/body_female_lod0.edges.bin', import.meta.url).href],
+    [new URL('./models/body_female_lod1.glb', import.meta.url).href, new URL('./models/body_female_lod1.edges.bin', import.meta.url).href],
   ],
 };
 const EYE_SHARE = 0.13; // podíl jednoho oka na trojúhelnících hlavy

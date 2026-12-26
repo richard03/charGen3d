@@ -1,8 +1,8 @@
-import { SHAPE_MENU } from '../shape/adjectives.js';
+import { SHAPE_MENU } from '../body/adjectives.js';
 import { FACE } from '../face/face.js';
 import { BEARD_LABELS, GROOM_MENU, MUSTACHE_LABELS, NO_BEARD, beardLengthOf, beardSizes, beardStyle, changeBeard, changeMustache, composeBeard, hasBeard, mustacheStyle, resizeBeard } from '../hair/styles.js';
-import { ageOf } from '../shape/age.js';
-import { COLOR_MENU, paintedColors, DEFAULT_HAIR } from '../color/colors.js';
+import { ageOf } from '../body/age.js';
+import { COLOR_MENU, paintedColors, DEFAULT_HAIR } from '../colors.js';
 import { AGE_WORDS, ALL_AGE_WORDS, hasTag, ladder, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
 
 // Nabídka levého panelu: každá vlastnost je jeden výběr. Slova z jedné části nabídky se tu dělí podle toho,

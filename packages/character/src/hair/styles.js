@@ -1,4 +1,4 @@
-import { DEFAULT_HAIR } from '../color/colors.js';
+import { DEFAULT_HAIR } from '../colors.js';
 
 // Účesy a vousy popsané parametry. Nový střih = nový řádek v HAIR nebo BEARD a slovo ve words.js.
 

@@ -1,13 +1,13 @@
 // Popis pojmenovává viditelné rysy. Přesná nastavení zůstávají v konfiguraci a při přepínání značek.
 // Postava = { shape: {parametr: −1…1}, groom, colors: {skin, eyes, lips} }, bez závislosti na scéně. Doplňky z jiných
 // modulů (oblečení, chování) nese postava pod vlastními klíči, viz person.js.
-import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf, nearestColorName } from '../color/colors.js';
+import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, colorName, colorOf, nearestColorName } from '../colors.js';
 import { FACE } from '../face/face.js';
 import { VERY, graded, normalize } from '../grades.js';
 import { GROOM_MENU, NO_BEARD, NO_HAIR, groomFor, groomNotes, groomSex, hasBeard, hasHair } from '../hair/styles.js';
-import { SHAPE_MENU } from '../shape/adjectives.js';
-import { AGES, AUTOMATIC, appearance } from '../shape/age.js';
-import { PARAMS } from '../shape/shape.js';
+import { SHAPE_MENU } from '../body/adjectives.js';
+import { AGES, AUTOMATIC, appearance } from '../body/age.js';
+import { PARAMS } from '../body/shape.js';
 import { NUMBERS } from './numbers.js';
 import { applyOps, clashes, newCharacter, opValues, paintOps, readOps } from './read.js';
 import { inside, intersect } from '../regions.js';

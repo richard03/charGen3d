@@ -1,6 +1,6 @@
 // Chování postavy: jak se pohybuje, když plní příkazy, a co dělá, když žádný nemá. Čistá data a práce s textem,
 // samotný pohyb řídí brain.js. První hodnota každé vlastnosti je výchozí a v popisu se nezmiňuje.
-import { normalize } from '@chargen/character';
+import { normalize } from '../grades.js';
 
 // values: hodnota → [popisek v panelu, věta v popisu]
 export const BEHAVIOR = {

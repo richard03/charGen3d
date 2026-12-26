@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const DEPENDS = { character: [], clothes: ['character'], behavior: ['character'], scene: ['behavior'] };
+const DEPENDS = { character: [], clothes: ['character'], scene: ['character'] };
 const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') && !f.includes('node_modules')).map((f) => join(dir, f));
 const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]);
 
@@ -21,7 +21,7 @@ for (const [name, allowed] of Object.entries(DEPENDS)) {
 }
 for (const file of files(join(root, 'app'))) for (const target of importsOf(file)) assert.ok(!target.includes('packages/'), `${file} → ${target}`);
 
-// Postava bez dalších modulů: popis, JSON i soubor, ve kterém je navíc oblečení a chování.
+// Postava bez doplňků: popis, JSON i soubor, ve kterém je navíc oblečení a chování.
 const { personWith } = await import('@chargen/character');
 const bare = personWith([]);
 const { sex, character } = bare.readDescription('Vysoká žena. Zelené oči, dlouhé vlasy.', 'male');

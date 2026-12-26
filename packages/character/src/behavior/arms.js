@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { trunkCapsules } from '@chargen/character';
+import { trunkCapsules } from '../skeleton/contacts.js';
 
 const { clamp, degToRad } = THREE.MathUtils;
 const q = new THREE.Quaternion();
