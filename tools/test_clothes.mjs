@@ -222,6 +222,20 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   };
   const bareCoat = coatAt([piece('coat')]);
   assert.ok(coatAt([...underwear(sex), piece('trousers'), piece('shirt'), piece('coat')]) - bareCoat < 0.007, `${sex}: kabát obtiskl spodní vrstvy`);
+  // Prošívanice ani kroužková košile nesmí stát daleko od těla: medián odstupu od kůže v metrech.
+  const standoff = (item, outfit) => {
+    wardrobe.update(outfit.map((name) => piece(name)));
+    const { geometry, envelope } = wardrobe.parts.get(item), p = geometry.attributes.position, s = shape.skin.position;
+    const d = [];
+    envelope.nearest.forEach((a, v) => {
+      if (a >= 0) d.push(Math.hypot(p.getX(v) - s.getX(a), p.getY(v) - s.getY(a), p.getZ(v) - s.getZ(a)) / shape.metrics.size);
+    });
+    return d.sort((a, b) => a - b)[d.length >> 1];
+  };
+  for (const [item, outfit, limit] of [['gambeson', ['shirt', 'gambeson'], 0.018], ['mail', ['shirt', 'gambeson', 'mail'], 0.029], ['mail', ['mail'], 0.012]]) {
+    const d = standoff(item, outfit);
+    assert.ok(d < limit, `${sex} ${lod} ${outfit.join('+')}: ${item} odstává ${(d * 1000).toFixed(1)} mm`);
+  }
   for (const [inner, outer] of [['shirt','gloves'], ['hose','trousers'], ['trousers','shirt'], ['shirt','coat'], ['shirt','gambeson'], ['gambeson','coat']]) {
     wardrobe.update([piece(inner), piece(outer)]);
     rig.apply(new Map());

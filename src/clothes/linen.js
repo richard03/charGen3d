@@ -679,7 +679,7 @@ export class Wardrobe {
     if (SHELLS[item]) {
       const { gap, smooth, last, drape } = SHELLS[item];
       const { field, widen } = fieldOf(shape, item, g);
-      const padding = { vest: 0.008, coat: 0.016, gambeson: 0.018, mail: 0.01 }[item] ?? 0;
+      const padding = { vest: 0.008, coat: 0.016, gambeson: 0.011, mail: 0.005 }[item] ?? 0;
       const hem = Math.max(MATERIALS[g.material].thickness, padding * 0.55);
       // Měkké spodní vrstvy se pod tužším kusem splácnou: z jejich objemu (řasení, splývání, vůle) zbude
       // jen část, pevná látka zůstává. U okraje kusu je spodní vrstva vidět, tam se nemačká.

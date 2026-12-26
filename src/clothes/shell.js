@@ -131,12 +131,13 @@ function outerTop(v, L, o) {
 
 function outerProfile(v, L, o) {
   const sleeve = v.share[LIMB_ARM];
-  // Prošívanice je vycpaná, vlněný kabát jen o něco volnější než košile. Ramena drží tvar víc než zbytek.
-  const padding = o.item === 'gambeson' ? 0.015 : o.item === 'coat' ? 0.005 : 0.006;
+  // Volnost navíc k tloušťce látky. Vycpávku prošívanice a kroužky počítá už tloušťka (linen.js), tady by se sečetly
+  // podruhé a na ramenou by vznikly balony. Ramena vesty a kabátu drží tvar víc než zbytek.
+  const padding = { gambeson: 0.002, mail: 0.001, coat: 0.005 }[o.item] ?? 0.006;
   const shoulder = smoothstep(v.y, L.chest, L.neck);
   const side = smoothstep(Math.abs(v.x), 0.07, 0.17);
   const flare = o.item === 'coat' ? 0.018 * (1 - smoothstep(v.y, L.hip, L.waist)) : 0;
-  return padding * (1 + (o.item === 'gambeson' ? 1 : 0.5) * shoulder * side) + flare * (1 - sleeve);
+  return padding * (1 + 0.5 * shoulder * side) + flare * (1 - sleeve);
 }
 
 const outer = { gap: 0.006, smooth: 0.85, field: outerTop, widen: outerProfile,
