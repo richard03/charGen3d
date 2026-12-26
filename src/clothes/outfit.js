@@ -308,7 +308,9 @@ export function garmentWords(g) {
   }
   const own = Object.entries(spec.names ?? {}).map(([key, names]) => names[g[key]]).find(Boolean);
   const name = own ?? spec.name.replace(/^lněn\S+ /, '');
-  return sentence([colorWord(g.item, closest(g.color)), ...before, name, ...after].join(' '));
+  // Holý kov nemá mezi odstíny látek jméno. Bez barvy se při čtení doplní zase výchozí.
+  const bare = g.color === spec.color && !linen.some(([hex]) => hex === g.color);
+  return sentence([...(bare ? [] : [colorWord(g.item, closest(g.color))]), ...before, name, ...after].join(' '));
 }
 
 export function outfitWords(outfit, sex) {
