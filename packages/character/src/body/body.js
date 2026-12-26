@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { naturalLips } from '../colors.js';
 import { Eyes } from '../face/eyes.js';
 import { FaceMotion } from '../face/life.js';
@@ -13,7 +12,7 @@ import { Flesh } from './flesh.js';
 import { BodyShape } from './shape.js';
 import { SkinSource } from './skinSource.js';
 
-// Úroveň 0 má 23 336 a úroveň 1 86 856 trojúhelníků. Jemnější 2 a 3 leží v models, nic je nepotřebuje.
+// Úroveň 0 má 23 336 a úroveň 1 86 856 trojúhelníků.
 const MODELS = {
   male: [
     [new URL('./models/body_male_lod0.glb', import.meta.url).href, new URL('./models/body_male_lod0.edges.bin', import.meta.url).href],
@@ -197,12 +196,10 @@ export class Body {
 }
 
 // Načítání modelů. Každé načtení má vlastní kostru i geometrii, i když jde o stejný soubor.
-// decoderPath: adresář s dekodérem Draco, bez něj platí ten z three.js. simplify: viz createSimplifier z @chargen/common.
+// simplify: viz createSimplifier z @chargen/common.
 // patchSkin(shader): úprava shaderu kůže zvenku, společná pro všechny postavy.
-export function createBodyLoader({ decoderPath, simplify, patchSkin, anisotropy = 1 } = {}) {
-  const draco = new DRACOLoader();
-  if (decoderPath) draco.setDecoderPath(decoderPath);
-  const gltf = new GLTFLoader().setDRACOLoader(draco);
+export function createBodyLoader({ simplify, patchSkin, anisotropy = 1 } = {}) {
+  const gltf = new GLTFLoader();
   const surfaces = createSurfaces(patchSkin, anisotropy);
   // Stín kůže: kůže schovaná v látce stín nevrhá, jinak by ho vrhala na látku a kůži těsně nad sebou.
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });

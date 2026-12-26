@@ -3,7 +3,7 @@
   pip install bpy scipy numpy
   python packages/character/tools/export_bodies.py <human_base_meshes_bundle.blend> <base.obj z MPFB> <pracovní složka> <výstup>
 
-Vytvoří body_{male,female}_lod{0..3}.glb; 0 = základní síť, 3 = plný sculpt. Všechny úrovně mají
+Vytvoří body_{male,female}_lod{0,1}.glb; 0 = základní síť, 1 = jednou zjemněná. Obě úrovně mají
 stejnou kostru. Rozsahy kloubů jsou v "extras" kostí jako JSON v klíči "dof".
 """
 import json
@@ -227,7 +227,7 @@ for sex in ("male", "female"):
         skin(o, arm, {"head": np.ones(len(o.data.vertices))})
 
     mod = next(m for m in body.modifiers if m.type == "MULTIRES")
-    for level in range(mod.total_levels + 1):
+    for level in range(2):  # jemnější úrovně sculptu aplikace nepotřebuje
         mod.levels = level
         bpy.context.view_layer.update()
         for o in scene.objects:
@@ -237,13 +237,9 @@ for sex in ("male", "female"):
             filepath=path, export_format="GLB", use_selection=True, use_active_scene=True,
             export_apply=True, export_materials="NONE", export_animations=False,
             export_skins=True, export_extras=True, export_influence_nb=4,
-            export_draco_mesh_compression_enable=level >= 2,
-            export_draco_position_quantization=16, export_draco_normal_quantization=12,
-            export_draco_texcoord_quantization=14, export_draco_generic_quantization=14,
         )
         ev = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
-        if level <= 1:
-            write_edges(os.path.join(out, f"body_{sex}_lod{level}.edges.bin"), path, ev)
+        write_edges(os.path.join(out, f"body_{sex}_lod{level}.edges.bin"), path, ev)
         print("OUT", path, len(ev.vertices), len(ev.polygons), os.path.getsize(path))
     for o in [body, arm, *eyes]:
         scene.collection.objects.unlink(o)

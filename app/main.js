@@ -18,7 +18,6 @@ import { generate, loadConfig, loadText, newCharacter, person as format, readDes
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
 
-const BASE = import.meta.env.BASE_URL;
 // Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
 const LEVELS = [
   { body: 3000, face: 2000, hair: 4000, clothes: 6000 }, // Základ
@@ -86,7 +85,7 @@ scene.add(floor, grid);
 
 const simplify = createSimplifier();
 // Kůže schovaná v látce se nekreslí, o to se stará tuckShader z modulu oblečení.
-const bodies = createBodyLoader({ decoderPath: `${BASE}draco/`, simplify, patchSkin: tuckShader, anisotropy: renderer.capabilities.getMaxAnisotropy() });
+const bodies = createBodyLoader({ simplify, patchSkin: tuckShader, anisotropy: renderer.capabilities.getMaxAnisotropy() });
 const { surfaces } = bodies;
 
 // Model postavy s oblečením.
