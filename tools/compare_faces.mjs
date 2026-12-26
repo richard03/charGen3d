@@ -333,7 +333,7 @@ window.compareFaces = async (who, mode) => {
 const server = await createServer({
   server: { host: '127.0.0.1', port: 0, open: false, hmr: false },
   plugins: [{ name: 'face-review', transform(code, id) {
-    if (id.endsWith('/src/main.js')) return code + comparison;
+    if (id.endsWith('/app/main.js')) return code + comparison;
   } }],
 });
 await server.listen();

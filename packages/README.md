@@ -8,7 +8,7 @@ Aplikace se skládá z pěti částí. Čtyři jsou samostatné balíčky, kter�
 | `@chargen/clothes` | Šatník, střihy, simulace látky, barvy a materiály oblečení, jeho popis a JSON | character |
 | `@chargen/behavior` | Pohyb postavy, příkazy, nálada a povaha, pózy, popis a JSON chování | character |
 | `@chargen/scene` | 3D scéna s postavami, výběr a chůze klikáním, popis scény v JSON | behavior |
-| `src/` | Uživatelské rozhraní: panely, historie, ukládání souborů, ruční pózování, kreslený styl | všechny |
+| `app/` | Uživatelské rozhraní: panely, historie, ukládání souborů, ruční pózování, kreslený styl | všechny |
 
 Každý balíček má veřejné rozhraní v `index.js`, ostatní soubory jsou vnitřní. Hranice hlídá `node tools/test_modules.mjs`.
 

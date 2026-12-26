@@ -12,7 +12,7 @@ import { bodyPart, cuttingMap, fieldOf, landmarks, seamRadii } from '../packages
 import { tuckAt } from '../packages/clothes/src/tuck.js';
 import { GARMENTS, WEARABLE, underwear, piece, randomOutfit } from '../packages/clothes/src/outfit.js';
 import { toggleTag } from '../packages/character/src/text/describe.js';
-import { loadText, loadConfig, readDescription, saveText } from '../src/person.js';
+import { loadText, loadConfig, readDescription, saveText } from '../app/person.js';
 
 const { Rig } = await import('../packages/character/src/rig.js');
 

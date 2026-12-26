@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { loadConfig, newCharacter, readDescription, saveConfig } from '../src/person.js';
+import { loadConfig, newCharacter, readDescription, saveConfig } from '../app/person.js';
 import { armContacts } from '../packages/character/src/contacts.js';
 import { Brain } from '../packages/behavior/src/brain.js';
 import { parseCommand } from '../packages/behavior/src/commands.js';

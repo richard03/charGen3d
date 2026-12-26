@@ -1,8 +1,8 @@
 import { ageOf, yearsOf, appearance } from '../packages/character/src/shape/age.js';
 import assert from 'node:assert/strict';
 import { individualize, randomFace, randomDescription } from '../packages/character/src/text/studio.js';
-import { generate, loadConfig, loadText, readDescription, saveConfig, saveText } from '../src/person.js';
-import { historyOf } from '../src/files.js';
+import { generate, loadConfig, loadText, readDescription, saveConfig, saveText } from '../app/person.js';
+import { historyOf } from '../app/files.js';
 import { HIDDEN, describe, difference, hasTag, ladder, toggleTag } from '../packages/character/src/text/describe.js';
 import { PICK_MENU, pick, picked } from '../packages/character/src/text/menu.js';
 import { readOps } from '../packages/character/src/text/read.js';

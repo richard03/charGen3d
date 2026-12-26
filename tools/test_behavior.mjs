@@ -10,7 +10,7 @@ import { parseCommand } from '../packages/behavior/src/commands.js';
 import { solveArms } from '../packages/behavior/src/arms.js';
 import { mannerOf } from '../packages/behavior/src/manners.js';
 import { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, behaviorWords, loadBehavior, randomBehavior } from '../packages/behavior/src/behavior.js';
-import { loadConfig, readDescription, saveConfig, saveText } from '../src/person.js';
+import { loadConfig, readDescription, saveConfig, saveText } from '../app/person.js';
 
 const DT = 1 / 60;
 const { radToDeg } = THREE.MathUtils;

@@ -19,7 +19,7 @@ for (const [name, allowed] of Object.entries(DEPENDS)) {
     else assert.ok(target.split('/').slice(0, target.startsWith('@') ? 2 : 1).join('/') in declared, where);
   }
 }
-for (const file of files(join(root, 'src'))) for (const target of importsOf(file)) assert.ok(!target.includes('packages/'), `${file} → ${target}`);
+for (const file of files(join(root, 'app'))) for (const target of importsOf(file)) assert.ok(!target.includes('packages/'), `${file} → ${target}`);
 
 // Postava bez dalších modulů: popis, JSON i soubor, ve kterém je navíc oblečení a chování.
 const { personWith } = await import('@chargen/character');
@@ -30,7 +30,7 @@ assert.deepEqual(Object.keys(character).sort(), ['colors', 'groom', 'shape']);
 assert.deepEqual(bare.readDescription(bare.saveText(sex, character), 'male').character, character);
 assert.deepEqual(Object.keys(JSON.parse(bare.saveConfig(sex, character))), ['version', 'sex', 'shape', 'groom', 'colors']);
 
-const { person } = await import('../src/person.js');
+const { person } = await import('../app/person.js');
 const full = person.readDescription('Vysoká žena. Zelené oči, dlouhé vlasy. Modrá sukně. Ruce za zády.', 'male');
 assert.ok(full.character.outfit.some((g) => g.item === 'skirt') && full.character.behavior.arms === 'behind');
 assert.deepEqual(bare.loadConfig(person.saveConfig('female', full.character)).character, bare.loadConfig(bare.saveConfig(sex, character)).character);
