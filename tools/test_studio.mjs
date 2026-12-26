@@ -1,15 +1,17 @@
-import { ageOf, yearsOf, appearance } from '../src/shape/age.js';
+import { ageOf, yearsOf, appearance } from '../packages/character/src/shape/age.js';
 import assert from 'node:assert/strict';
-import { generate, historyOf, individualize, loadConfig, loadText, randomFace, randomDescription, saveConfig, saveText } from '../src/character/studio.js';
-import { HIDDEN, describe, difference, hasTag, ladder, readDescription, toggleTag } from '../src/character/describe.js';
-import { PICK_MENU, pick, picked } from '../src/character/menu.js';
-import { readOps } from '../src/character/read.js';
-import { inside, sampleIn } from '../src/regions.js';
-import { detailWeight, shapeValue } from '../src/shape/shape.js';
-import { FACE, FaceShape, FACE_PARAMS, FACE_KEYS } from '../src/face/face.js';
-import { SHAPE_MENU } from '../src/shape/adjectives.js';
-import { Flesh } from '../src/shape/flesh.js';
-import { FaceMotion } from '../src/face/life.js';
+import { individualize, randomFace, randomDescription } from '../packages/character/src/text/studio.js';
+import { generate, loadConfig, loadText, readDescription, saveConfig, saveText } from '../src/person.js';
+import { historyOf } from '../src/files.js';
+import { HIDDEN, describe, difference, hasTag, ladder, toggleTag } from '../packages/character/src/text/describe.js';
+import { PICK_MENU, pick, picked } from '../packages/character/src/text/menu.js';
+import { readOps } from '../packages/character/src/text/read.js';
+import { inside, sampleIn } from '../packages/character/src/regions.js';
+import { detailWeight, shapeValue } from '../packages/character/src/shape/shape.js';
+import { FACE, FaceShape, FACE_PARAMS, FACE_KEYS } from '../packages/character/src/face/face.js';
+import { SHAPE_MENU } from '../packages/character/src/shape/adjectives.js';
+import { Flesh } from '../packages/character/src/shape/flesh.js';
+import { FaceMotion } from '../packages/character/src/face/life.js';
 
 // Detail zůstane u očí, rtů a nosu. Záda snesou větší zjednodušení než kloub.
 const priority = (x, y) => detailWeight(x, y, 0.01, 0.031, 1, 0, 1);

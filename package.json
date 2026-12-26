@@ -3,14 +3,20 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite --open",
     "build": "vite build",
     "preview": "vite preview --open",
-    "test": "node tools/test_scene.mjs && node tools/test_studio.mjs && node tools/test_hair.mjs && node tools/test_clothes.mjs && node tools/test_brain.mjs && node tools/test_run.mjs && node tools/test_behavior.mjs && node tools/test_polygons.mjs"
+    "test": "node tools/test_modules.mjs && node tools/test_scene.mjs && node tools/test_studio.mjs && node tools/test_hair.mjs && node tools/test_clothes.mjs && node tools/test_brain.mjs && node tools/test_run.mjs && node tools/test_behavior.mjs && node tools/test_polygons.mjs"
   },
   "dependencies": {
-    "meshoptimizer": "^1.3.0",
+    "@chargen/behavior": "0.1.0",
+    "@chargen/character": "0.1.0",
+    "@chargen/clothes": "0.1.0",
+    "@chargen/scene": "0.1.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

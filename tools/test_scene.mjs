@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { compareScenes, loadScene, saveScene, WALK_LIMIT } from '../src/scene.js';
-import { generate } from '../src/character/studio.js';
-import { underwear } from '../src/clothes/outfit.js';
-import { Brain } from '../src/brain/brain.js';
+import { sceneFormat, WALK_LIMIT } from '../packages/scene/src/format.js';
+import { generate, person } from '../src/person.js';
+import { underwear } from '../packages/clothes/src/outfit.js';
+import { Brain } from '../packages/behavior/src/brain.js';
 
+const { compareScenes, loadScene, saveScene } = sceneFormat(person);
 const look = (sex) => ({ sex, character: { ...generate(sex), outfit: underwear(sex) } });
 const people = [
   { name: 'Jan', x: 1.234, z: -2, yaw: Math.PI / 2, look: look('male') },

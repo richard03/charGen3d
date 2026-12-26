@@ -143,14 +143,15 @@ window.compareClothes = async (who, mode) => {
     const person = readDescription(text, who).character;
     setCharacter(person);
     await refresh();
-    while (jobs.size) await new Promise(resolve => setTimeout(resolve, 10));
+    while (simplify.pending) await new Promise(resolve => setTimeout(resolve, 10));
     if (body?.sex !== who || !body.wardrobe.parts.size) throw Error(statusEl.textContent);
     body.root.rotation.set(0,0,0);
     body.rig.apply(new Map(i === 3 ? [['thigh_l.flex', 60]] : []));
     for (let frame = 0; frame < 12; frame++) body.wardrobe.animate(1/60);
     const target = new THREE.Vector3(0,body.shape.metrics.height/2,0);
     if (${outer} && i===2) {
-      const {exportBody} = await import('./export.js');
+      const {exportBody} = await import('@chargen/character/export');
+      const {GLTFLoader} = await import('three/addons/loaders/GLTFLoader.js');
       const glb = await exportBody(body, colors[who]);
       const exported = await new GLTFLoader().parseAsync(glb,'');
       for (const mesh of body.wardrobe.parts.values()) {
@@ -168,9 +169,9 @@ window.compareClothes = async (who, mode) => {
   return sheet.toDataURL();
 };
 window.compareNoses = async (who) => {
-  const { readOps } = await import('./character/read.js');
-  const { sampleIn } = await import('./regions.js');
-  const { FACE } = await import('./face/face.js');
+  const { readOps } = await import('/packages/character/src/text/read.js');
+  const { sampleIn } = await import('/packages/character/src/regions.js');
+  const { FACE } = await import('/packages/character/src/face/face.js');
   const nose = FACE.find(f => f.title === 'Nos');
   const keys = nose.params.map(([key]) => key);
   const words = [...nose.words, ...nose.more].filter(text => readOps(text).ops.some(op => op.is));

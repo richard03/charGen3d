@@ -1,0 +1,14 @@
+{
+  "name": "@chargen/behavior",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chování a ovládání postavy: chůze, příkazy, nálada",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "@chargen/character": "0.1.0"
+  },
+  "peerDependencies": {
+    "three": "^0.187.0"
+  }
+}

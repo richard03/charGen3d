@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { simplify } from '../src/simplify.js';
-import { countRegions } from '../src/triangles.js';
-import { findCrossings } from '../src/layers.js';
-import { latest, reduceCover } from '../src/cover.js';
+import { simplify } from '../packages/character/src/simplify.js';
+import { countRegions } from '../packages/character/src/triangles.js';
+import { findCrossings } from '../packages/character/src/layers.js';
+import { latest, reduceCover } from '../packages/character/src/cover.js';
 
 // Oba kraje UV švu musí mít přesně stejnou polohu, jinak je koule pro zjednodušení rozstřižená.
 const sphere = (x = 0) => {

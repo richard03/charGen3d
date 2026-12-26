@@ -4,21 +4,20 @@ import { Box3 } from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BodyShape } from '../src/shape/shape.js';
-import { prepareCorrectives } from '../src/shape/correct.js';
-import { Flesh } from '../src/shape/flesh.js';
-import { Wardrobe } from '../src/clothes/linen.js';
-import { bodyPart, cuttingMap, fieldOf, landmarks, seamRadii } from '../src/clothes/shell.js';
-import { tuckAt } from '../src/clothes/tuck.js';
-import { GARMENTS, WEARABLE, underwear, piece, randomOutfit } from '../src/clothes/outfit.js';
-import { readDescription, toggleTag } from '../src/character/describe.js';
-import { loadText, loadConfig, saveText } from '../src/character/studio.js';
+import { BodyShape } from '../packages/character/src/shape/shape.js';
+import { prepareCorrectives } from '../packages/character/src/shape/correct.js';
+import { Flesh } from '../packages/character/src/shape/flesh.js';
+import { Wardrobe } from '../packages/clothes/src/linen.js';
+import { bodyPart, cuttingMap, fieldOf, landmarks, seamRadii } from '../packages/clothes/src/shell.js';
+import { tuckAt } from '../packages/clothes/src/tuck.js';
+import { GARMENTS, WEARABLE, underwear, piece, randomOutfit } from '../packages/clothes/src/outfit.js';
+import { toggleTag } from '../packages/character/src/text/describe.js';
+import { loadText, loadConfig, readDescription, saveText } from '../src/person.js';
 
-globalThis.document ??= { querySelector: () => null };
-const { Rig } = await import('../src/rig.js');
+const { Rig } = await import('../packages/character/src/rig.js');
 
 for (const sex of ['male','female']) for (const lod of [0,1]) {
-  const bytes = fs.readFileSync(new URL(`../public/models/body_${sex}_lod${lod}.glb`, import.meta.url));
+  const bytes = fs.readFileSync(new URL(`../packages/character/models/body_${sex}_lod${lod}.glb`, import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   const meshes = [];
   scene.traverse(m => { if (m.isSkinnedMesh) meshes.push(m); });
@@ -558,7 +557,7 @@ console.log('Střihy, oděv a ukládání v pořádku');
 
 // Přepnutí pohlaví: vousy zůstanou muži, culík ženě; ostatní se přenese.
 {
-  const { carryGroom, emptyGroom } = await import('../src/hair/styles.js');
+  const { carryGroom, emptyGroom } = await import('../packages/character/src/hair/styles.js');
   const man = { ...emptyGroom(), beard: { ...emptyGroom().beard, chin: 0.6 }, color: '#111111' };
   const woman = { ...emptyGroom(), hair: { ...emptyGroom().hair, tie: 'ponytail' } };
   const toWoman = carryGroom('female', man, woman);

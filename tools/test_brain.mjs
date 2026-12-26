@@ -3,23 +3,22 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { loadConfig, saveConfig } from '../src/character/studio.js';
-import { armContacts } from '../src/contacts.js';
-import { Brain } from '../src/brain/brain.js';
-import { parseCommand } from '../src/brain/commands.js';
-import { BodyShape, SHAPE_RANGES } from '../src/shape/shape.js';
-import { SHAPE_MENU } from '../src/shape/adjectives.js';
-import { FACE, FACE_KEYS } from '../src/face/face.js';
-import { COLOR_MENU } from '../src/color/colors.js';
-import { GROOM_MENU, groomFor, groomSex } from '../src/hair/styles.js';
-import { describe, difference, hasTag, newCharacter, readDescription, tagSex, toggleTag } from '../src/character/describe.js';
-import { GROOM_ROWS } from '../src/character/numbers.js';
+import { loadConfig, newCharacter, readDescription, saveConfig } from '../src/person.js';
+import { armContacts } from '../packages/character/src/contacts.js';
+import { Brain } from '../packages/behavior/src/brain.js';
+import { parseCommand } from '../packages/behavior/src/commands.js';
+import { BodyShape, SHAPE_RANGES } from '../packages/character/src/shape/shape.js';
+import { SHAPE_MENU } from '../packages/character/src/shape/adjectives.js';
+import { FACE, FACE_KEYS } from '../packages/character/src/face/face.js';
+import { COLOR_MENU } from '../packages/character/src/color/colors.js';
+import { GROOM_MENU, groomFor, groomSex } from '../packages/character/src/hair/styles.js';
+import { describe, difference, hasTag, tagSex, toggleTag } from '../packages/character/src/text/describe.js';
+import { GROOM_ROWS } from '../packages/character/src/text/numbers.js';
 
-globalThis.document ??= { querySelector: () => null };
-const { Rig } = await import('../src/rig.js');
+const { Rig } = await import('../packages/character/src/rig.js');
 
 function loadRig(sex) {
-  const buf = fs.readFileSync(new URL(`../public/models/body_${sex}_lod0.glb`, import.meta.url));
+  const buf = fs.readFileSync(new URL(`../packages/character/models/body_${sex}_lod0.glb`, import.meta.url));
   const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)));
   const nodes = json.nodes.map((n) => {
     const o = new THREE.Bone();

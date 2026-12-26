@@ -6,6 +6,10 @@ Lokální editor 3D postav v Three.js. Vzhled určuje český popis a posuvníky
 
 V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte přes `npm test`. Produkční verzi vytvoří `npm run build` a místní náhled spustí `npm run preview`.
 
+## Moduly
+
+Postava, oblečení, chování a scéna jsou samostatné balíčky v `packages/`, které jde použít i v jiných projektech. Uživatelské rozhraní je v `src/`. Závislosti a ukázky použití popisuje [packages/README.md](packages/README.md).
+
 ## Scéna
 
 Aplikace se otevře na záložce **Scéna**. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
@@ -84,7 +88,7 @@ Záložka **Chování** určuje, náladu (výraz tváře, držení těla, tempo 
 
 > Starý nervózní muž, kulhá na levou nohu. Ruce za zády.
 
-V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou výchozí chování. Co je nastavené výslovně, má přednost před náladou. Vlastnosti a jejich slova jsou v `src/brain/behavior.js`, číselné hodnoty pro ladění v `src/brain/manners.js`.
+V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou výchozí chování. Co je nastavené výslovně, má přednost před náladou. Vlastnosti a jejich slova jsou v `packages/behavior/src/behavior.js`, číselné hodnoty pro ladění v `packages/behavior/src/manners.js`.
 
 ## Pohyb a kolize
 
@@ -98,7 +102,7 @@ Testy pokrývají zpětné čtení popisů, historii, mrkání, kontakt vlasů a
 
 Pohyb nohou při běhu vychází z veřejných měření běžců (Fukuchi, Fukuchi a Duarte 2017, https://doi.org/10.6084/m9.figshare.4543435).
 
-Původ a licence modelů jsou v [public/models/LICENSE.txt](public/models/LICENSE.txt).
+Původ a licence modelů jsou v [packages/character/models/LICENSE.txt](packages/character/models/LICENSE.txt).
 
 
 ### Vizuální kontrola obličejů

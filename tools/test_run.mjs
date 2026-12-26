@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { Rig } from '../src/rig.js';
-import { BodyShape } from '../src/shape/shape.js';
-import { Brain } from '../src/brain/brain.js';
+import { Rig } from '../packages/character/src/rig.js';
+import { BodyShape } from '../packages/character/src/shape/shape.js';
+import { Brain } from '../packages/behavior/src/brain.js';
 
 const DT = 1 / 60;
 const SHAPES = {
@@ -14,7 +14,7 @@ const SHAPES = {
 };
 
 function loadRig(sex) {
-  const buf = fs.readFileSync(new URL(`../public/models/body_${sex}_lod0.glb`, import.meta.url));
+  const buf = fs.readFileSync(new URL(`../packages/character/models/body_${sex}_lod0.glb`, import.meta.url));
   const data = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)));
   const nodes = data.nodes.map((n) => {
     const o = new THREE.Bone();

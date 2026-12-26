@@ -1,7 +1,7 @@
-import { separate } from '../src/hair/separate.js';
+import { separate } from '../packages/character/src/hair/separate.js';
 import assert from 'node:assert/strict';
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
-import { BodyField } from '../src/hair/collide.js';
+import { BodyField } from '../packages/character/src/hair/collide.js';
 
 const attribute = (values) => new BufferAttribute(new Float32Array(values), 3);
 const identity = new Matrix4();

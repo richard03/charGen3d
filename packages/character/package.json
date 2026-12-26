@@ -1,0 +1,17 @@
+{
+  "name": "@chargen/character",
+  "version": "0.1.0",
+  "private": true,
+  "description": "3D model postavy bez oblečení, slovní popis, JSON a barvy",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./export": "./export.js"
+  },
+  "dependencies": {
+    "meshoptimizer": "^1.3.0"
+  },
+  "peerDependencies": {
+    "three": "^0.187.0"
+  }
+}

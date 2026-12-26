@@ -1,35 +1,23 @@
-import { Wardrobe } from './clothes/linen.js';
-import { GARMENTS, WEARABLE, headCover, clothesIn, materialsFor, fabrics, colorWord, linen, piece, randomOutfit, underwear, groupOf, dressGroup, randomGroup, recolorOutfit } from './clothes/outfit.js';
-import { download, generate, historyOf, individualize, loadConfig, loadText, newSeed, randomDescription, randomFace, saveConfig, saveText } from './character/studio.js';
-import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SkinnedLines, Rig, createPosing } from './rig.js';
-import { Brain } from './brain/brain.js';
-import { parseCommand } from './brain/commands.js';
-import { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, lame, randomBehavior } from './brain/behavior.js';
-import { BodyShape, PARAMS, COLOR_PARAMS, HAIR_PARAMS } from './shape/shape.js';
-import { ageOf, appearance, AUTOMATIC, oldness, yearsOf } from './shape/age.js';
-import { FACE, FACE_KEYS } from './face/face.js';
-import { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, paintedColors, naturalLips } from './color/colors.js';
-import { Eyes, KEY_LIGHT } from './face/eyes.js';
-import { correctiveShader, prepareCorrectives } from './shape/correct.js';
-import { tuckShader } from './clothes/tuck.js';
-import { Flesh } from './shape/flesh.js';
-import { prepareBlood } from './face/skin.js';
-import { HIDDEN, difference, readDescription, tagColor, tagSex } from './character/describe.js';
-import { PICK_MENU, PICK_TAGS, pick, pickLabel, picked } from './character/menu.js';
-import { GROOM_ROWS } from './character/numbers.js';
-import { Hair } from './hair/hair.js';
-import { GROOM_MENU, carryGroom, emptyGroom, groomFor, hasBeard } from './hair/styles.js';
+import {
+  AUTOMATIC, COLOR_MENU, COLOR_PARAMS, DEFAULT_COLORS, DEFAULT_HAIR, FACE, FACE_KEYS, GROOM_MENU, GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT,
+  NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, ageOf, appearance, carryGroom, countRegions, createBodyLoader, createSimplifier, difference,
+  emptyGroom, groomFor, hasBeard, individualize, naturalLips, newSeed, paintedColors, pick, pickLabel, picked, randomDescription, randomFace,
+  tagColor, tagSex, yearsOf,
+} from '@chargen/character';
+import {
+  GARMENTS, WEARABLE, addWardrobe, clothesIn, colorWord, dressGroup, fabrics, groupOf, hairCover, headCover, linen, materialsFor, piece,
+  randomGroup, randomOutfit, recolorOutfit, tuckShader, underwear,
+} from '@chargen/clothes';
+import { BEHAVIOR, Brain, DEFAULT_BEHAVIOR, behaviorIn, lame, parseCommand, randomBehavior } from '@chargen/behavior';
+import { download, historyOf } from './files.js';
+import { generate, loadConfig, loadText, newCharacter, person as format, readDescription, saveConfig, saveText } from './person.js';
+import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
-import { countRegions } from './triangles.js';
 
 const BASE = import.meta.env.BASE_URL;
-// Úroveň 0 má 23 336 a úroveň 1 86 856 trojúhelníků. Jemnější 2 a 3 leží v public/models, aplikace je nepotřebuje.
 // Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
 const LEVELS = [
   { body: 3000, face: 2000, hair: 4000, clothes: 6000 }, // Základ
@@ -40,8 +28,6 @@ const LEVELS = [
 // Rozsah posuvníků. Vlasy a oděvy jsou na pravém konci v plném detailu.
 const TRIS_RANGE = { body: [300, 18_000], face: [200, 12_000], hair: [300, 30_000], clothes: [300, 80_000] };
 const DEFAULT_TRIS = { ...LEVELS[1], hair: Infinity, clothes: Infinity };
-const EYE_SHARE = 0.13; // podíl jednoho oka na trojúhelnících hlavy
-const EYE_TRIS = 1088;
 const MIDDLE = 0.86;
 const NAMES = { male: 'Muž', female: 'Žena' };
 const WHOM = { male: 'muže', female: 'ženu' };
@@ -97,92 +83,14 @@ grid.position.y = 0.001;
 Object.assign(grid.material, { transparent: true, opacity: 0.6, depthWrite: false });
 scene.add(floor, grid);
 
-function checkerTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 1024;
-  const g = c.getContext('2d');
-  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
-    g.fillStyle = `hsl(${(x >> 2) * 45} 45% ${(x + y) % 2 ? 72 - (y >> 2) * 3 : 42 - (y >> 2) * 2}%)`;
-    g.fillRect(x * 32, y * 32, 32, 32);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; // UV jsou v UDIM dlaždicích, tedy i mimo 0–1
-  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return t;
-}
+const simplify = createSimplifier();
+// Kůže schovaná v látce se nekreslí, o to se stará tuckShader z modulu oblečení.
+const bodies = createBodyLoader({ decoderPath: `${BASE}draco/`, simplify, patchSkin: tuckShader, anisotropy: renderer.capabilities.getMaxAnisotropy() });
+const { surfaces } = bodies;
 
-// Povrch odsuneme do hloubky, aby čáry sítě neproblikávaly.
-const offset = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-const surfaces = {
-  clay: new THREE.MeshStandardMaterial({ color: '#b98a70', roughness: 0.62, ...offset }),
-  normal: new THREE.MeshNormalMaterial(offset),
-  uv: new THREE.MeshStandardMaterial({ map: checkerTexture(), roughness: 0.8, ...offset }),
-};
-// Korekce kloubů platí pro všechny povrchy, jinak by se tvar při přepnutí povrchu změnil.
-for (const key of ['normal', 'uv']) surfaces[key].onBeforeCompile = (shader) => {
-  shader.vertexShader = correctiveShader(shader.vertexShader);
-  tuckShader(shader); // kůže v látce
-};
-// Stín kůže: kůže schovaná v látce stín nevrhá, jinak by ho vrhala na látku a kůži těsně nad sebou.
-const skinDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-skinDepth.onBeforeCompile = tuckShader;
-const wireMaterial = new THREE.LineBasicMaterial({ color: '#14181b', transparent: true, opacity: 0.7 });
-
-const gltf = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${BASE}draco/`));
-
-async function loadEdges(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  return new Uint32Array(await res.arrayBuffer());
-}
-
-function makeWire(mesh, edges) {
-  const geo = new THREE.BufferGeometry();
-  for (const name of ['position', 'skinIndex', 'skinWeight']) geo.setAttribute(name, mesh.geometry.attributes[name]);
-  geo.setIndex(new THREE.BufferAttribute(edges, 1));
-  return new SkinnedLines(geo, wireMaterial, mesh);
-}
-
+// Model postavy s oblečením.
 async function loadBody(sex, lod, { wire = true, onCount = showCount } = {}) {
-  const file = `${BASE}models/body_${sex}_lod${lod}`;
-  const [{ scene: root }, edges] = await Promise.all([
-    gltf.loadAsync(`${file}.glb`),
-    wire ? loadEdges(`${file}.edges.bin`) : null,
-  ]);
-  const body = { sex, root, meshes: [], skins: [], wire: null, quadWire: null, reduced: null, rig: null };
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    o.castShadow = o.receiveShadow = true;
-    o.frustumCulled = false; // obálka platí jen pro klidovou pózu
-    body.meshes.push({ mesh: o, full: o.geometry });
-    // Názvy meshů se mezi postavami liší, oči spolehlivě poznáme podle velikosti.
-    if (o.geometry.index.count / 3 !== EYE_TRIS) {
-      body.skins.push(o);
-      o.customDepthMaterial = skinDepth;
-    }
-  });
-  if (edges) {
-    body.quadWire = body.wire = makeWire(body.skins[0], edges);
-    body.skins[0].add(body.wire);
-  }
-  body.rig = new Rig(root, body.skins[0]);
-  body.correctives = body.skins.map(prepareCorrectives);
-  for (const skin of body.skins) {
-    prepareBlood(skin);
-  }
-  body.shape = new BodyShape(body.rig, body.meshes.map((m) => m.mesh));
-  body.life = new FaceMotion();
-  body.eyes = new Eyes(body.shape, body.life);
-  body.hair = new Hair(body, surfaces.clay, simplifyParts, onCount);
-  body.flesh = new Flesh(body);
-  body.wardrobe = new Wardrobe(body, simplifyParts, onCount);
-  const paint = body.hair.skinMaterial.onBeforeCompile;
-  body.hair.skinMaterial.onBeforeCompile = (shader, renderer) => {
-    paint(shader, renderer);
-    body.flesh.patch(shader);
-  };
-  return body;
+  return addWardrobe(await bodies.load(sex, lod, { wire, onCount }), onCount);
 }
 
 const cache = new Map();
@@ -196,102 +104,18 @@ function getBody(sex, lod) {
   return cache.get(id);
 }
 
-const worker = new Worker(new URL('./simplify.worker.js', import.meta.url), { type: 'module' });
-const jobs = new Map();
-let jobId = 0;
-worker.onmessage = ({ data }) => {
-  const job = jobs.get(data.id);
-  jobs.delete(data.id);
-  if (data.error) job.reject(new Error(data.error));
-  else job.resolve(data.result);
-};
-worker.onerror = (e) => {
-  for (const job of jobs.values()) job.reject(new Error(e.message));
-  jobs.clear();
-};
-
-// Vrátí nové indexy pro jednotlivé meshe.
-function simplifyBody(body, target) {
-  const eye = Math.min(EYE_TRIS, Math.round(target.face * EYE_SHARE));
-  const targets = [target.body, target.face - 2 * eye];
-  const parts = body.meshes.map(({ mesh, full }) => ({
-    index: new Uint32Array(full.index.array),
-    ...body.wardrobe.skinSource(mesh, target.body + target.face),
-    uv: full.attributes.uv.array,
-    ...(body.skins.includes(mesh) ? { region: body.shape.regions, targets } : { triangles: eye }),
-  }));
-  return simplifyParts(parts);
-}
-
-function simplifyParts(parts) {
-  return new Promise((resolve, reject) => {
-    const id = ++jobId;
-    jobs.set(id, { resolve, reject });
-    worker.postMessage({ id, parts }, parts.map((p) => p.index.buffer));
-  });
-}
-
-function triangleEdges(index) {
-  const seen = new Set();
-  const out = [];
-  for (let i = 0; i < index.length; i += 3) {
-    for (let k = 0; k < 3; k++) {
-      const a = index[i + k];
-      const b = index[i + ((k + 1) % 3)];
-      const id = Math.min(a, b) * 2 ** 26 + Math.max(a, b);
-      if (!seen.has(id)) { seen.add(id); out.push(a, b); }
-    }
-  }
-  return new Uint32Array(out);
-}
-
-// Zjednodušená síť sdílí vrcholy s původní, liší se jen indexy.
-function withIndex(full, index) {
-  const geo = new THREE.BufferGeometry();
-  for (const [name, attr] of Object.entries(full.attributes)) geo.setAttribute(name, attr);
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
-  geo.boundingSphere = full.boundingSphere;
-  return geo;
-}
-
-function applyIndices(body, indices) {
-  body.wardrobe.unmask();
-  // dispose() uvolní i sdílené vrcholy; three.js je při dalším vykreslení nahraje znovu.
-  if (body.reduced) for (const g of body.reduced) g.dispose();
-  if (body.wire) {
-    body.wire.removeFromParent();
-    if (body.wire !== body.quadWire) body.wire.geometry.dispose();
-  }
-  body.reduced = indices && indices.map((index, i) => withIndex(body.meshes[i].full, index));
-  body.wire = indices ? null : body.quadWire;
-  body.meshes.forEach((m, i) => {
-    m.mesh.geometry = body.reduced ? body.reduced[i] : m.full;
-    if (body.reduced && body.skins.includes(m.mesh)) {
-      body.wire = makeWire(m.mesh, triangleEdges(indices[i]));
-      m.mesh.add(body.wire);
-    }
-  });
-  if (body.wire === body.quadWire && body.wire) body.skins[0].add(body.wire);
-}
-
 // Upravuje se vždy jen jedna postava, muž, nebo žena. Ta druhá si své nastavení pamatuje na později.
 let sex = 'male';
 let body = null; // zobrazený model; po přepnutí pohlaví chvíli ještě ten starý, než se nový načte
 
 // Tvar patří postavě, ne modelu, takže platí pro všechny úrovně detailu.
 const shapes = { male: {}, female: {} };
-function applyBodyShape(model, shape) {
-  model.shape.apply({ ...shape, ...appearance(shape, model.sex) });
-  model.life.fitLids(model.shape);
-  model.flesh.setShape(model.shape.params);
-  for (const update of model.correctives) update(model.shape.params);
-}
-
 function reshape() {
   if (!body || body.shapeUsed === shapes[body.sex]) return;
   const position = body.shape.skin.position.array;
   const before = position.slice();
-  applyBodyShape(body, shapes[body.sex]);
+  const used = body.shapeUsed;
+  body.applyShape(shapes[body.sex]);
   // Vlasy vyrůstají z pokožky a oděvy ji obalují. Znovu se postaví, jen když se kůže pohnula v jejich výšce:
   // nos nepřestaví kalhoty, boky nepřestaví krátké vlasy.
   let low = Infinity;
@@ -303,14 +127,13 @@ function reshape() {
   }
   const MARGIN = 0.05;
   if (high > body.hair.bottom - MARGIN) body.groomUsed = null;
-  if (body.wardrobe.shape === body.shapeUsed && low > body.wardrobe.top + MARGIN) body.wardrobe.shape = shapes[body.sex];
-  body.shapeUsed = shapes[body.sex];
+  if (body.wardrobe.shape === used && low > body.wardrobe.top + MARGIN) body.wardrobe.shape = shapes[body.sex];
   brain?.setRig(body.rig);
 }
 
 // Účes a vousy patří postavě stejně jako tvar.
 const outfits = { male: underwear('male'), female: underwear('female') };
-// Chování: jak plní příkazy a co dělá bez nich (viz brain/behavior.js).
+// Chování: jak plní příkazy a co dělá bez nich (viz modul chování).
 const behaviors = { male: { ...DEFAULT_BEHAVIOR }, female: { ...DEFAULT_BEHAVIOR } };
 const grooms = { male: emptyGroom(), female: emptyGroom() };
 const setGroom = (who, groom) => { grooms[who] = groomFor(who, groom); };
@@ -321,7 +144,7 @@ function regroom() {
   const age = body.hair.hairAge.value;
   if (body.groomUsed === grooms[body.sex] && body.coveredHead === covered && age.x === silver && age.y === thinning) return;
   body.coveredHead = covered;
-  body.hair.build(grooms[body.sex], body.shape.params, covered);
+  body.hair.build(grooms[body.sex], body.shape.params, hairCover(body.shape, covered));
   body.groomUsed = grooms[body.sex];
 }
 
@@ -417,10 +240,7 @@ function applyLook() {
   const surface = new FormData(detail).get('surface');
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
-  body.hair.detail.value.set(shapes[body.sex].freckles ?? 0, body.shape.params.creases, oldness(body.shape.params.age), body.shape.params.character);
-  body.hair.flush.value = shapes[body.sex].flush ?? 0;
-  body.eyes.color.value.set(colorFor(body.sex, 'eyes'));
-  body.hair.setColors(colorFor(body.sex, 'skin'), colorFor(body.sex, 'lips'), colors[body.sex]);
+  body.paint({ shape: shapes[body.sex], colors: colors[body.sex] });
   body.hair.show(surface === 'normal' ? surfaces.normal : null);
 }
 
@@ -454,9 +274,9 @@ async function refresh() {
   try {
     const b = await getBody(who, lod);
     if (id !== request) return; // mezitím byla zvolena jiná varianta
-    const index = await simplifyBody(b, target);
+    const indices = await b.reduce(target);
     if (id !== request) return;
-    applyIndices(b, index);
+    b.setIndices(indices);
     stage.clear();
     ensureBrain(who);
     b.root.position.set(brain.body.x, 0, brain.body.z);
@@ -1367,7 +1187,7 @@ $('#exportGlb').onclick = async () => {
   const button = $('#exportGlb');
   button.disabled = true;
   try {
-    const { exportBody } = await import('./export.js');
+    const { exportBody } = await import('@chargen/character/export');
     if (!body || body.sex !== sex || shapeQueued) throw new Error('Počkejte na načtení postavy.');
     const glb = await exportBody(body, colors[sex]);
     download(glb, 'postava.glb', 'model/gltf-binary');
@@ -1378,17 +1198,8 @@ $('#exportGlb').onclick = async () => {
 
 // Model postavy pro scénu.
 async function createStageCharacter({ sex, character: { shape, groom, colors, outfit } }) {
-  // Každé načtení má vlastní kostru i geometrii, i když jde o stejný soubor.
   const model = await loadBody(sex, 0, { wire: false, onCount: () => {} });
-  applyBodyShape(model, shape);
-  model.shapeUsed = shape;
-  const covered = headCover(outfit);
-  model.hair.build(groom, model.shape.params, covered);
-  model.hair.detail.value.set(shape.freckles ?? 0, model.shape.params.creases, oldness(model.shape.params.age), model.shape.params.character);
-  model.hair.flush.value = shape.flush ?? 0;
-  model.eyes.color.value.set(colors.eyes);
-  model.hair.setColors(colors.skin, colors.lips ?? naturalLips(colors.skin), colors);
-  for (const mesh of model.skins) mesh.material = model.hair.skinMaterial;
+  model.setLook({ shape, groom, colors }, hairCover(model.shape, headCover(outfit)));
   model.wardrobe.update(outfit);
   return model;
 }
@@ -1403,7 +1214,7 @@ const sessions = new WeakMap(); // postava → { look, state, remember }
 let stage3d = null;
 let edited = null;
 
-const newLook = () => ({ sex: 'male', character: { shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS }, outfit: underwear('male'), behavior: { ...DEFAULT_BEHAVIOR } } });
+const newLook = () => ({ sex: 'male', character: newCharacter('male') });
 
 function editPerson(person) {
   edited = person;
@@ -1465,6 +1276,7 @@ async function openStage() {
   try {
     const { createStage } = await import('./stage.js');
     stage3d = createStage(stageView, {
+      format,
       createCharacter: createStageCharacter,
       newLook,
       onSelect(person) {
@@ -1562,10 +1374,8 @@ renderer.setAnimationLoop((now) => {
     moveFollow(brain.body.x, brain.body.z);
   }
   // I při ručním pózování musí vlasy reagovat na novou polohu kostí.
-  body?.life.update(timer.getDelta(), brain, manual, $('#expression').value === 'mood' ? brain?.face ?? 0 : Number($('#expression').value));
-  body?.hair.update(timer.getDelta());
-  body?.flesh.update(timer.getDelta());
-  body?.wardrobe.animate(timer.getDelta());
+  const expression = $('#expression').value;
+  body?.update(timer.getDelta(), { mind: brain, still: manual, face: expression === 'mood' ? brain?.face ?? 0 : Number(expression) });
   controls.update();
   aimZoom();
   posing.update();

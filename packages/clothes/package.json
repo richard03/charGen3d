@@ -1,0 +1,14 @@
+{
+  "name": "@chargen/clothes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Oblečení postavy včetně barev, slovního popisu a JSON",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "@chargen/character": "0.1.0"
+  },
+  "peerDependencies": {
+    "three": "^0.187.0"
+  }
+}
