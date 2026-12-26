@@ -66,7 +66,7 @@ const BUILD_LEAN = { 'svalnatá': [3, 0.7], 'statná': [2.5, 1], 'atletická': [
   'štíhlá': [0.7, 3], 'malá': [0.5, 1.5], 'vysoká': [1.5, 0.8], 'hubená': [1, 1.5], 'baculatá': [0.8, 1.3] };
 // Rysy, které u jednoho pohlaví bývají častější: ten druhý je dostane jen zřídka.
 const MANLY = /^(široká ramena|mohutný hrudník|hranatý obličej|drsný obličej|výrazné nadočnicové|široká čelist|hranatá brada|výrazná brada|silný krk|býčí krk|orlí nos|velký nos|široký nos|úzké rty|krátký krk|velká hlava|propadlé tváře)/;
-const WOMANLY = /^(úzká ramena|široké boky|úzký hrudník|srdčitý obličej|oválný obličej|jemný obličej|dětský obličej|jemné nadočnicové|plné rty|malý nos|zdvižený nos|velké oči|mandlové oči|výrazné lícní kosti|úzká čelist|špičatá brada|malá brada|labutí krk|dlouhý krk|tenký krk|malá ústa|malá hlava|koutky nahoru)/;
+const WOMANLY = /^(úzká ramena|široké boky|úzký hrudník|srdčitý obličej|oválný obličej|jemný obličej|dětský obličej|jemné nadočnicové|plné rty|malý nos|zdvižený nos|velké oči|mandlové oči|výrazné lícní kosti|vysoké lícní kosti|úzká čelist|špičatá brada|malá brada|labutí krk|dlouhý krk|tenký krk|malá ústa|malá hlava|koutky nahoru)/;
 const lean = (text, at) => (MANLY.test(text) ? [1.6, 0.25] : WOMANLY.test(text) ? [0.25, 1.6] : [1, 1])[at];
 
 export function generate(sex, random = Math.random) {

@@ -1,0 +1,58 @@
+// Šířka čela, výška lícních kostí a zkušební ženský obličej na obou sítích používaných v prohlížeči.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FACE_TRIAL } from '../packages/character/src/face/face.js';
+import { Rig } from '../packages/character/src/rig.js';
+import { appearance } from '../packages/character/src/shape/age.js';
+import { BodyShape } from '../packages/character/src/shape/shape.js';
+import { describe, readDescription } from '../packages/character/src/text/describe.js';
+
+assert.equal(describe(readDescription('Diamantový obličej.', 'female').character), 'Diamantový obličej.');
+
+for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
+  const data = await fs.readFile(new URL(`../packages/character/models/body_${sex}_lod${lod}.glb`, import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '');
+  const meshes = [];
+  scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
+  const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000);
+  const body = new BodyShape(new Rig(scene, skin), meshes, sex);
+  const { position, position0 } = body.skin;
+  const { y } = body.face.eye;
+  // Nejbližší vrchol na původním povrchu, souřadnice v mm vůči výšce očí.
+  const landmark = (x, u, z) => {
+    let best = Infinity;
+    let index;
+    for (let i = 0; i < position0.length; i += 3) {
+      const d = Math.hypot(position0[i] * 1000 - x, (position0[i + 1] - y) * 1000 - u, position0[i + 2] * 1000 - z);
+      if (d < best) { best = d; index = i / 3; }
+    }
+    return index;
+  };
+  const cheek = landmark(52, -30, 112);
+  const temple = landmark(55, 42, 100);
+  const nose = landmark(0, -32, 167);
+  const apply = (text) => {
+    const { shape } = readDescription(text, sex).character;
+    body.apply({ ...shape, ...appearance(shape, sex) });
+    for (const mesh of body.meshes) assert.ok(mesh.position.array.every(Number.isFinite), text);
+  };
+  apply('');
+  const base = position.array.slice();
+  apply('vysoké lícní kosti');
+  assert.ok(position.getY(cheek) > base[cheek * 3 + 1] + 0.002);
+  assert.ok(Math.abs(position.getX(cheek) - base[cheek * 3]) < 1e-6);
+  apply('široké čelo');
+  assert.ok(position.getX(temple) > base[temple * 3] + 0.002);
+  assert.ok(Math.abs(position.getX(cheek) - base[cheek * 3]) < 1e-6);
+  // Zkušební obličej mění jen ženu a po vypnutí nezanechá stopu.
+  FACE_TRIAL.codex = true;
+  apply('');
+  assert.equal(position.array.some((v, i) => v !== base[i]), sex === 'female');
+  if (sex === 'female') assert.ok(position.getZ(nose) < position0[nose * 3 + 2]);
+  apply('velký nos, velké mandlové oči, plné rty');
+  FACE_TRIAL.codex = false;
+  apply('');
+  assert.ok(position.array.every((v, i) => v === base[i]));
+}
+console.log('Obličej v pořádku');

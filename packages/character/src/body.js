@@ -107,7 +107,7 @@ export class Body {
     this.rig = new Rig(root, this.skins[0]);
     this.correctives = this.skins.map(prepareCorrectives);
     for (const skin of this.skins) prepareBlood(skin);
-    this.shape = new BodyShape(this.rig, this.meshes.map((m) => m.mesh));
+    this.shape = new BodyShape(this.rig, this.meshes.map((m) => m.mesh), sex);
     this.shapeUsed = undefined; // parametry, podle kterých je tělo právě vytvarované
     this.source = new SkinSource(this);
     this.life = new FaceMotion();

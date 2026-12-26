@@ -436,7 +436,8 @@ console.log('Popis, historie a mimika v pořádku');
     const sex = i % 2 ? 'female' : 'male';
     const text = randomDescription(sex, random);
     const sentences = text.split('. ');
-    assert.ok(sentences.length >= 2 && sentences.length <= 10, text);
+    // „Stařena.“ řekne pohlaví i věk jedním slovem, jinak má popis aspoň dvě věty.
+    assert.ok(sentences.length <= 10 && (sentences.length >= 2 || !/^(Muž|Žena)\.$/.test(text)), text);
     const { sex: found, unknown, unseen, dropped } = readDescription(text, sex === 'male' ? 'female' : 'male');
     assert.equal(found, sex, text);
     assert.deepEqual([unknown, unseen, dropped], [[], [], []], text);

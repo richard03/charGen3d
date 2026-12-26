@@ -9,7 +9,7 @@ export { KEY_LIGHT } from './src/face/eyes.js';
 // Vlastnosti postavy
 export { COLOR_PARAMS, HAIR_PARAMS, PARAMS, SHAPE_RANGES } from './src/shape/shape.js';
 export { AUTOMATIC, ageOf, appearance, yearsOf } from './src/shape/age.js';
-export { FACE, FACE_KEYS } from './src/face/face.js';
+export { FACE, FACE_KEYS, FACE_TRIAL } from './src/face/face.js';
 export { GROOM_MENU, carryGroom, emptyGroom, groomFor, hasBeard } from './src/hair/styles.js';
 export { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, naturalLips, paintedColors } from './src/color/colors.js';
 

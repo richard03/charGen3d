@@ -65,6 +65,9 @@ shape('vysoká a štíhlá', { height: 0.7, fat: -0.5, belly: -0.5, hips: -0.1 }
 shape('trochu malá postava s velkým břichem', { height: -0.4, belly: 0.7 });
 shape('nejmenší', { height: -1 });
 shape('velké oči a uši', { eyeSize: 0.8, earSize: 0.9 });
+shape('široké čelo', { foreheadWidth: 0.8 });
+shape('vysoko posazené výrazné lícní kosti', { cheekHeight: 0.9, cheekbones: 0.9 });
+shape('nízko posazené lícní kosti', { cheekHeight: -0.9 });
 shape('oči blízko u sebe', { eyeSpacing: -0.9 });
 shape('muž 190 cm', { height: 0.73 }); // vůči průměrnému muži
 shape('není tlustý a nemá velký nos', {});

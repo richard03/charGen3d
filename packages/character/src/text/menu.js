@@ -27,10 +27,11 @@ const FACE_ROWS = {
   'Tvar hlavy': [
     ['Charakter rysů', 'automaticky', ['výrazně femininní obličej', 'femininní obličej', 'androgynní obličej', 'maskulinní obličej', 'výrazně maskulinní obličej']],
     ['Vrásky', 'podle věku', ['hladká pleť', 'jemné vrásky', 'vrásky', 'hluboké vrásky']],
-    ['Obličej', 'průměrný', ['kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej']],
+    ['Obličej', 'průměrný', ['kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'diamantový obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej']],
   ],
   Čelo: [
     ['Výška', 'průměrná', ['vysoké čelo', 'nízké čelo']],
+    ['Šířka', 'průměrná', ['široké čelo', 'úzké čelo']],
     ['Tvar', 'rovné', ['vyklenuté čelo', 'ustupující čelo']],
     ['Nadočnicové oblouky', 'průměrné', ['výrazné nadočnicové oblouky', 'jemné nadočnicové oblouky']],
   ],
@@ -56,6 +57,7 @@ const FACE_ROWS = {
   ],
   Líce: [
     ['Lícní kosti', 'průměrné', ['výrazné lícní kosti', 'jemné lícní kosti']],
+    ['Výška lícních kostí', 'průměrná', ['vysoké lícní kosti', 'nízké lícní kosti']],
     ['Tváře', 'průměrné', ['plné tváře', 'propadlé tváře']],
   ],
   'Čelist a brada': [

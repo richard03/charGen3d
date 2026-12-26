@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  AUTOMATIC, COLOR_MENU, COLOR_PARAMS, DEFAULT_COLORS, DEFAULT_HAIR, FACE, FACE_KEYS, GROOM_MENU, GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT,
+  AUTOMATIC, COLOR_MENU, COLOR_PARAMS, DEFAULT_COLORS, DEFAULT_HAIR, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU, GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT,
   NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, ageOf, appearance, carryGroom, countRegions, createBodyLoader, createSimplifier, difference,
   emptyGroom, groomFor, hasBeard, individualize, naturalLips, newSeed, paintedColors, pick, pickLabel, picked, randomDescription, randomFace,
   tagColor, tagSex, yearsOf,
@@ -535,6 +535,13 @@ for (const input of document.querySelectorAll('input[name=look]')) {
   input.addEventListener('change', syncRenderStyle);
 }
 syncRenderStyle();
+// Zkouška: ženský obličej z větve Codex, k porovnání se současným.
+$('#codexFace').checked = false;
+$('#codexFace').addEventListener('change', async (e) => {
+  FACE_TRIAL.codex = e.target.checked;
+  for (const b of await Promise.all(cache.values())) b.shapeUsed = undefined;
+  queueShape();
+});
 addEventListener('resize', resize);
 
 const posing = createPosing({ scene, camera, canvas });

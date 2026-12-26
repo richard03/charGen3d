@@ -120,7 +120,7 @@ function bonePlan(name, p) {
 // Přetvaruje jednu postavu: posune klouby kostry a podle stejných vah i povrch.
 // Rotace kostí v klidu se nemění, takže všechny pózy a pohyby platí dál.
 export class BodyShape {
-  constructor(rig, meshes) {
+  constructor(rig, meshes, sex) {
     this.rig = rig;
     this.params = Object.fromEntries(Array.from(SHAPE_RANGES.keys(), (k) => [k, 0]));
     const { bones } = rig.skin.skeleton;
@@ -146,7 +146,7 @@ export class BodyShape {
     this.ankle = this.byName.get('foot_l').pos.y;
     this.meshes = meshes.map((mesh) => this.prepare(mesh));
     this.skin = this.meshes.find((m) => m.mesh === rig.skin);
-    this.face = this.skin ? measureFace(this.skin, this.meshes.filter((m) => m !== this.skin)) : null; // testy jsou bez sítě
+    this.face = this.skin ? measureFace(this.skin, this.meshes.filter((m) => m !== this.skin), sex) : null; // testy jsou bez sítě
     if (this.skin) {
       this.face.sculpt(this.skin.position0);
       this.skin.weld = weldMap(this.skin.position0);
