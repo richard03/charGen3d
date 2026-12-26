@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const DEPENDS = { character: [], clothes: ['character'], scene: ['character'] };
+const DEPENDS = { common: [], character: ['common'], clothes: ['character', 'common'], scene: ['character'] };
 const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') && !f.includes('node_modules')).map((f) => join(dir, f));
 const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]);
 

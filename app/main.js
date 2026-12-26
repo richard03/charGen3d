@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   AUTOMATIC, BEHAVIOR, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
   GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT, NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, Brain, ageOf, appearance, behaviorIn,
-  carryGroom, countRegions, createBodyLoader, createSimplifier, difference, emptyGroom, groomFor, hasBeard, individualize, lame,
+  carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard, individualize, lame,
   naturalLips, newSeed, paintedColors, parseCommand, pick, pickLabel, picked, randomBehavior, randomDescription, randomFace, tagColor,
   tagSex, yearsOf,
 } from '@chargen/character';
@@ -12,6 +12,7 @@ import {
   GARMENTS, WEARABLE, addWardrobe, clothesIn, colorWord, dressGroup, fabrics, groupOf, hairCover, headCover, linen, materialsFor, piece,
   randomGroup, randomOutfit, recolorOutfit, tuckShader, underwear,
 } from '@chargen/clothes';
+import { countRegions, createSimplifier } from '@chargen/common';
 import { download, historyOf } from './files.js';
 import { generate, loadConfig, loadText, newCharacter, person as format, readDescription, saveConfig, saveText } from './person.js';
 import { createPosing } from './posing.js';

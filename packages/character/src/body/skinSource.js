@@ -1,4 +1,4 @@
-import { BENT, bent } from './cover.js';
+import { BENT, bent } from '@chargen/common';
 
 // Zkušební pózy: ruce před tělem v předklonu a běh s rozpažením. V kloubech se kůže i to, co na ní leží, musí ohnout stejně.
 const POSES = [

@@ -4,13 +4,14 @@
 import { COLOR_NOUNS, COLOR_WORDS, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, paintedColors, colorOf, impliedPart } from '../colors.js';
 import { FACE_KEYS } from '../face/face.js';
 import { FACE_TOPICS } from '../face/words.js';
-import { LITTLE, VERY, graded, gradeOf, normalize, wordGrade, wordTable } from '../grades.js';
+import { normalize } from '@chargen/common';
+import { LITTLE, VERY, graded, gradeOf, wordGrade, wordTable } from './grades.js';
 import { emptyGroom } from '../hair/styles.js';
 import { BARE_GROOM, GROOM_NOUNS, NO_GROOM, STYLE_WORDS, groomWord, paintGroom, takeStyles } from '../hair/words.js';
 import { BODY_KEYS, SHAPE_TOPICS } from '../body/adjectives.js';
 import { ageOf, AUTOMATIC } from '../body/age.js';
 import { takeNumbers } from './numbers.js';
-import { inside } from '../regions.js';
+import { inside } from './regions.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';
 
 // parts: doplňky postavy z jiných modulů, viz person.js.

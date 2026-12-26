@@ -1,4 +1,4 @@
-import { latest, reduceCover } from '../cover.js';
+import { latest, reduceCover } from '@chargen/common';
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { correctiveShader } from '../body/correct.js';

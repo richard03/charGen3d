@@ -6,7 +6,7 @@ import { historyOf } from '../app/files.js';
 import { HIDDEN, describe, difference, hasTag, ladder, toggleTag } from '../packages/character/src/text/describe.js';
 import { PICK_MENU, pick, picked } from '../packages/character/src/text/menu.js';
 import { readOps } from '../packages/character/src/text/read.js';
-import { inside, sampleIn } from '../packages/character/src/regions.js';
+import { inside, sampleIn } from '../packages/character/src/text/regions.js';
 import { detailWeight, shapeValue } from '../packages/character/src/body/shape.js';
 import { FACE, FaceShape, FACE_PARAMS, FACE_KEYS } from '../packages/character/src/face/face.js';
 import { SHAPE_MENU } from '../packages/character/src/body/adjectives.js';

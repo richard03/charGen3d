@@ -1,4 +1,4 @@
-import { normalize } from '@chargen/character';
+import { normalize } from '@chargen/common';
 
 // Katalog oblečení. Každý druh je podstatné jméno („kalhoty“) s vlastnostmi, které se vybírají zvlášť.
 // Pořadí je pořadí vrstev zevnitř ven a pořadí v popisu.

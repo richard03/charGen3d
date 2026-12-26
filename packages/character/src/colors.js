@@ -1,4 +1,4 @@
-import { normalize } from './grades.js';
+import { normalize } from '@chargen/common';
 
 // Barvy postavy: kůže, vlasy (s vousy a obočím), oči a rty. Text čte text/read.js, bez závislosti na scéně.
 export const DEFAULT_COLORS = { skin: '#b98a70', eyes: '#5d3a1d', lips: null, shadow: null, shadowStrength: 65 }; // stejné pro obě postavy

@@ -2,7 +2,6 @@
 
 // 3D model
 export { Body, createBodyLoader } from './src/body/body.js';
-export { createSimplifier } from './src/simplifier.js';
 export { Rig } from './src/skeleton/rig.js';
 export { KEY_LIGHT } from './src/face/eyes.js';
 
@@ -27,12 +26,8 @@ export { generate, individualize, loadConfig, loadText, newSeed, randomDescripti
 export { newCharacter } from './src/text/read.js';
 export { PICK_MENU, PICK_TAGS, pick, pickLabel, picked } from './src/text/menu.js';
 export { GROOM_ROWS } from './src/text/numbers.js';
-export { normalize } from './src/grades.js';
 
-// Pro moduly, které na postavu něco přidávají (oblečení, pohyb)
-export { trunkCapsules } from './src/skeleton/contacts.js';
+// Pro moduly, které na postavu něco přidávají (oblečení)
 export { correctiveShader } from './src/body/correct.js';
 export { breathe } from './src/face/life.js';
-export { SkinSource } from './src/source.js';
-export { bent, latest, reduceCover, swapIndex } from './src/cover.js';
-export { countRegions } from './src/triangles.js';
+export { SkinSource } from './src/body/skinSource.js';

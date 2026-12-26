@@ -11,7 +11,7 @@ import { appearance, oldness } from './age.js';
 import { correctiveShader, prepareCorrectives } from './correct.js';
 import { Flesh } from './flesh.js';
 import { BodyShape } from './shape.js';
-import { SkinSource } from '../source.js';
+import { SkinSource } from './skinSource.js';
 
 // Úroveň 0 má 23 336 a úroveň 1 86 856 trojúhelníků. Jemnější 2 a 3 leží v models, nic je nepotřebuje.
 const MODELS = {
@@ -197,7 +197,7 @@ export class Body {
 }
 
 // Načítání modelů. Každé načtení má vlastní kostru i geometrii, i když jde o stejný soubor.
-// decoderPath: adresář s dekodérem Draco, bez něj platí ten z three.js. simplify: viz createSimplifier.
+// decoderPath: adresář s dekodérem Draco, bez něj platí ten z three.js. simplify: viz createSimplifier z @chargen/common.
 // patchSkin(shader): úprava shaderu kůže zvenku, společná pro všechny postavy.
 export function createBodyLoader({ decoderPath, simplify, patchSkin, anisotropy = 1 } = {}) {
   const draco = new DRACOLoader();

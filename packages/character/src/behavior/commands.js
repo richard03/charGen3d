@@ -1,7 +1,7 @@
 // Překlad českého textu na úkoly pro mozek. Čistá funkce bez závislosti na scéně.
 // Nové klíčové slovo = nový řádek v RULES (a případně nový pohyb v actions.js).
 
-const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+import { normalize } from '@chargen/common';
 
 const NUMBERS = { jeden: 1, jednu: 1, jedna: 1, dva: 2, dve: 2, tri: 3, ctyri: 4, pet: 5, sest: 6, sedm: 7, osm: 8, devet: 9, deset: 10,
   jednou: 1, dvakrat: 2, trikrat: 3, ctyrikrat: 4, petkrat: 5, desetkrat: 10 };

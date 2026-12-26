@@ -1,11 +1,12 @@
 # Moduly
 
-Aplikace se skládá ze čtyř částí. Tři jsou samostatné balíčky, které jde použít i v jiném projektu, čtvrtá je aplikace sama.
+Aplikace se skládá ze pěti částí. Čtyři jsou samostatné balíčky, které jde použít i v jiném projektu, pátá je aplikace sama.
 
 | Modul | Obsah | Potřebuje |
 |---|---|---|
-| `@chargen/character` | 3D model postavy bez oblečení (tělo, obličej, vlasy, kostra), pohyb, příkazy, nálada a povaha, pózy, slovní popis, JSON, barvy postavy, export GLB, soubory modelů | – |
-| `@chargen/clothes` | Šatník, střihy, simulace látky, barvy a materiály oblečení, jeho popis a JSON | character |
+| `@chargen/common` | Společné nástroje, které o postavě nic nevědí: zjednodušování sítí na daný počet trojúhelníků, text bez diakritiky | – |
+| `@chargen/character` | 3D model postavy bez oblečení (tělo, obličej, vlasy, kostra), pohyb, příkazy, nálada a povaha, pózy, slovní popis, JSON, barvy postavy, export GLB, soubory modelů | common |
+| `@chargen/clothes` | Šatník, střihy, simulace látky, barvy a materiály oblečení, jeho popis a JSON | character, common |
 | `@chargen/scene` | 3D scéna s postavami, výběr a chůze klikáním, popis scény v JSON | character |
 | `app/` | Uživatelské rozhraní: panely, historie, ukládání souborů, ruční pózování, kreslený styl | všechny |
 
@@ -30,7 +31,7 @@ character/
     colors.js    ← barvy postavy
 ```
 
-Zbylé soubory přímo v `src/` jsou společné: stupňování slov (`grades.js`, `regions.js`) a zjednodušování sítí.
+Do `common` patří jen to, co potřebuje víc modulů a co o postavě nic neví. Kód závislý na těle nebo kostře zůstává v `character`.
 
 ## Použití v jiném projektu
 
@@ -39,7 +40,7 @@ Zkopírujte potřebné složky z `packages/` (i s moduly, na kterých závisí) 
 ```json
 {
   "workspaces": ["packages/*"],
-  "dependencies": { "@chargen/character": "0.1.0", "three": "^0.187.0" }
+  "dependencies": { "@chargen/character": "0.1.0", "@chargen/common": "0.1.0", "three": "^0.187.0" }
 }
 ```
 
@@ -64,7 +65,8 @@ body.update(dt);
 ### S oblečením a chováním
 
 ```js
-import { Brain, behaviorPart, createBodyLoader, createSimplifier, parseCommand, personWith } from '@chargen/character';
+import { createSimplifier } from '@chargen/common';
+import { Brain, behaviorPart, createBodyLoader, parseCommand, personWith } from '@chargen/character';
 import { addWardrobe, hairCover, headCover, outfitPart, tuckShader } from '@chargen/clothes';
 
 const person = personWith([outfitPart, behaviorPart]); // popis a JSON včetně doplňků

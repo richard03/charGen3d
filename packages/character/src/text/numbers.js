@@ -1,6 +1,6 @@
 // Číselné hodnoty postavy: posuvníky, interní nastavení a čtení starších popisů s čísly.
 import { FACE } from '../face/face.js';
-import { normalize } from '../grades.js';
+import { normalize } from '@chargen/common';
 import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardLengthOf, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';
 import { PARAMS, COLOR_PARAMS, HAIR_PARAMS } from '../body/shape.js';
 

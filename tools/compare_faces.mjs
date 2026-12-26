@@ -170,7 +170,7 @@ window.compareClothes = async (who, mode) => {
 };
 window.compareNoses = async (who) => {
   const { readOps } = await import('/packages/character/src/text/read.js');
-  const { sampleIn } = await import('/packages/character/src/regions.js');
+  const { sampleIn } = await import('/packages/character/src/text/regions.js');
   const { FACE } = await import('/packages/character/src/face/face.js');
   const nose = FACE.find(f => f.title === 'Nos');
   const keys = nose.params.map(([key]) => key);

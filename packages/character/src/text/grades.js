@@ -1,10 +1,9 @@
-import { SHAPE_RANGES } from './body/shape.js';
+import { SHAPE_RANGES } from '../body/shape.js';
 
 // Míra vlastnosti a tvary přídavných jmen, společné pro celou postavu. Všechna slova znamenají konkrétní hodnotu,
 // nikdy změnu té současné. Stupně dělí rozsah rovnoměrně: od nuly k hodnotě slova po třetinách
 // („nepatrně velký“ je třetina „velkého“, „trochu velký“ i „větší“ dvě třetiny) a od ní k dorazu
 // zase po třetinách („dost“, „velmi“, „extrémně“ = doraz). „Velký“ tak nikdy není menší než „trochu velký“.
-export const normalize = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export const LITTLE = 2 / 3;
 export const QUITE = 4 / 3; // třetina cesty od hodnoty slova k dorazu

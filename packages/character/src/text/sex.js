@@ -1,6 +1,6 @@
 // Muž, nebo žena? Rozhodují slova, která to říkají přímo („stařenka“, „rytíř“), a slovesa v minulém čase („měla“).
 // Text je tu bez diakritiky a malými písmeny. Rod přídavných jmen („vysoká“) a účes zváží až describe.js.
-import { normalize } from '../grades.js';
+import { normalize } from '@chargen/common';
 
 const words = (list) => new RegExp(`(?<![a-z])(?:${list.join('|')})(?![a-z])`, 'g');
 

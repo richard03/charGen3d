@@ -15,6 +15,7 @@
   "dependencies": {
     "@chargen/character": "0.1.0",
     "@chargen/clothes": "0.1.0",
+    "@chargen/common": "0.1.0",
     "@chargen/scene": "0.1.0",
     "three": "^0.187.0"
   },

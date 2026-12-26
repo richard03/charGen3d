@@ -1,7 +1,7 @@
 // Česká slova pro účes, vousy a obočí. Podstatné jméno určuje tvar (cop, dredy, plnovous), přídavné jméno míru vlastnosti.
 // Každé slovo znamená konkrétní hodnotu: „delší“ je půl cesty mezi obyčejnou délkou a „dlouhým“.
 // Nové slovo = nový kmen v některé z tabulek. Pravidla se zkouší shora dolů, delší spojení proto patří výš.
-import { wordTable } from '../grades.js';
+import { wordTable } from '../text/grades.js';
 import { BEARD, BROWS, HAIR, NO_BEARD, NO_HAIR, beardSizes, emptyGroom, hasBeard, hasHair, resizeBeard } from './styles.js';
 
 export const GROOM_NOUNS = {

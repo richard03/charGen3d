@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SkinSource, breathe, correctiveShader, countRegions, bent, latest, reduceCover, swapIndex } from '@chargen/character';
+import { SkinSource, breathe, correctiveShader } from '@chargen/character';
+import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/common';
 import { Cape } from './cape.js';
 import { Cloth } from './cloth.js';
 import { articulate, rigidGear, gearMaterial } from './gear.js';
