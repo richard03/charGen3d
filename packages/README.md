@@ -12,6 +12,8 @@ Aplikace se skládá z pěti částí. Čtyři jsou samostatné balíčky, kter�
 
 Každý balíček má veřejné rozhraní v `index.js`, ostatní soubory jsou vnitřní. Hranice hlídá `node tools/test_modules.mjs`.
 
+Složka `character/tools` obsahuje skripty pro Python a Blender, kterými se vyrábějí soubory v `character/models` (kostra, váhy, rozsahy kloubů). Za běhu se nepoužívají, rozsahy kloubů jsou uložené přímo v modelech.
+
 ## Použití v jiném projektu
 
 Zkopírujte potřebné složky z `packages/` (i s moduly, na kterých závisí) do složky `packages/` nového projektu a přidejte je do jeho `package.json`:

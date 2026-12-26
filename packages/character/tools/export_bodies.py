@@ -1,7 +1,7 @@
 """Narigování a export realistických těl z Blender Studio Human Base Meshes (CC0) do GLB.
 
   pip install bpy scipy numpy
-  python tools/export_bodies.py <human_base_meshes_bundle.blend> <base.obj z MPFB> <pracovní složka> <výstup>
+  python packages/character/tools/export_bodies.py <human_base_meshes_bundle.blend> <base.obj z MPFB> <pracovní složka> <výstup>
 
 Vytvoří body_{male,female}_lod{0..3}.glb; 0 = základní síť, 3 = plný sculpt. Všechny úrovně mají
 stejnou kostru. Rozsahy kloubů jsou v "extras" kostí jako JSON v klíči "dof".
