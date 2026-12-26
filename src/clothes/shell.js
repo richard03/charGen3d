@@ -120,7 +120,7 @@ const top = (v, L, drop, sleeves, hem) => {
 // u spodního lemu mírně odstávají. Stejné pole řídí střih i viditelnost.
 function outerTop(v, L, o) {
   const vest = o.item === 'vest';
-  const hem = vest ? L.waist - 0.055 : o.item === 'coat' && o.length !== 'hip' ? L.waist - 0.055 : L.hip - 0.055;
+  const hem = o.item === 'coat' && o.length === 'hip' ? L.hip - 0.055 : L.waist - 0.055;
   const cut = top(v, L, vest ? 0.055 : 0.022, vest ? 'none' : 'long', hem);
   const x = Math.abs(v.x);
   const opening = o.closure === 'open' ? 0.046 + Math.max(0, L.waist - v.y) * 0.2 : 0;
@@ -143,8 +143,13 @@ function outerProfile(v, L, o) {
 const outer = { gap: 0.006, smooth: 0.85, field: outerTop, widen: outerProfile,
   drape: (L, o) => [{ part: 'trunk', start: L.chest, slope: o.item === 'vest' ? 0.14 : 0.045, flare: 0, bottom: L.crotch }] };
 
+// Šosy prošívanice a kroužkové košile. Slupka těla by lem stáhla do rozkroku, volná trubice má lem rovný.
+const armorSkirt = (L, o) => o.length === 'waist' ? null : { top: L.waist + 0.015,
+  bottom: { hip: L.crotch - 0.02, thigh: lerp(L.crotch, L.knee, 0.45), knee: L.knee + 0.04 }[o.length],
+  flare: { hip: 0.004, thigh: 0.02, knee: 0.035 }[o.length], gap: 0.002, reserve: 0.004, settle: 0.1 };
+
 export const SHELLS = {
-  vest: outer, gambeson: outer, mail: { ...outer, field: (v,L) => top(v,L,0.036,'elbow',L.hip-0.09) },
+  vest: outer, gambeson: { ...outer, tube: armorSkirt }, mail: { ...outer, field: (v,L) => top(v,L,0.036,'elbow',L.waist-0.055), tube: armorSkirt },
   coat: { ...outer, tube: (L,o) => o.length === 'hip' ? null : {
     top: L.waist + 0.015, bottom: legEnd(L,o.length), flare:0.065, gap:0.011 } },
   cape: { tube: (L, o) => ({ top: L.neck, bottom: legEnd(L, o.length) }) },
@@ -687,7 +692,8 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
   const pos = posAttr.array;
   const map = cuttingMap(shape);
   const L = landmarks(shape, true);
-  const { top, bottom, flare, gap } = spec(L, options);
+  // reserve: vůle nad spodní vrstvou, settle: na jaké délce šosy přejdou ze švu živůtku do volného pádu (m)
+  const { top, bottom, flare, gap, reserve = 0.012, settle = 0.06 } = spec(L, options);
   const scale = shape.metrics.size;
   const M = options.segments ?? 48, N = Math.max(12, Math.round((top - bottom) / (0.02 * 48 / M)) + 1); // prstenec po 2 cm
   const open = options.closure === 'open';
@@ -707,6 +713,7 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     const k = Math.round((top - y) / step);
     if (k >= 0 && k < N) radius[k][bin] = Math.max(radius[k][bin], r);
   }
+  const lowest = spec(L, options).settle ? [] : null; // povrch vrstvy pod šosy
   for (let k = 0; k < N; k++) {
     const r = radius[k];
     // Prázdné směry (mezi nohama) doplní sousedé, pak se obrys vyklene jako napnutá látka.
@@ -717,13 +724,14 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     for (let pass = 0; pass < 6; pass++) for (let m = 0; m < M; m++) {
       r[m] = Math.max(r[m], 0.5 * (r[(m + 1) % M] + r[(m + M - 1) % M]) * 1.002);
     }
+    lowest?.push(r.slice());
     if (k) for (let m = 0; m < M; m++) r[m] = Math.max(r[m], radius[k - 1][m]);
   }
   // Svisle bez vlnek: prohlubně mezi prstenci se vyplní (jen ven), boky přecházejí do pádu plynule.
   for (let pass = 0; pass < 10; pass++) for (let k = 1; k < N - 1; k++) for (let m = 0; m < M; m++) {
     radius[k][m] = Math.max(radius[k][m], 0.5 * (radius[k - 1][m] + radius[k + 1][m]));
   }
-  for (const r of radius) for (let m = 0; m < M; m++) r[m] += (0.012 + 0.005 * Math.max(0, shape.params.fat)) * scale; // rezerva nad košilí
+  for (const r of radius) for (let m = 0; m < M; m++) r[m] += (reserve + 0.005 * Math.max(0, shape.params.fat)) * scale; // rezerva nad košilí
   const skeleton = mesh.skeleton.bones;
   const bone = (name) => Math.max(0, skeleton.findIndex((b) => b.name === name));
   const [pelvis, thighL, thighR, calfL, calfR] = ['pelvis', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r'].map(bone);
@@ -770,7 +778,8 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
         const fitted = waist[bin] + 0.012 * scale;
         r = lerp(r, Math.min(r, fitted), (1 - waistBlend) * waistFit);
       }
-      if (seam?.[bin]) r = lerp(seam[bin] - 0.001 * scale, r, smoothstep(top - heights[k], 0, 0.060 * scale));
+      if (seam?.[bin]) r = lerp(seam[bin] - 0.001 * scale, r, smoothstep(top - heights[k], 0, settle * scale));
+      if (lowest) r = Math.max(r, lowest[k][bin] + 0.001 * scale);
       const p = [Math.sin(angle) * r, heights[k] + 0.0025 * scale * fold * down ** 3, cz + Math.cos(angle) * r];
       outer[k][bin] = r;
       const left = smoothstep(Math.sin(angle) * L.side, -0.45, 0.45);

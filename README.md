@@ -64,11 +64,15 @@ Příklady popisu postavy
 - Muž. Hnědé široké kalhoty ke kolenům. Černé rukavice bez prstů.
 - Žena. Dlouhý rozepnutý zelený kabát s kožešinovým límcem. Košile. Kalhoty. Vysoké boty.
 - Muž. Opasek s měšcem. Přilba. Plátová zbroj. Modrá prošívanice. Kalhoty. Vysoké boty.
+- Muž. Krátká prošívanice. Plátová zbroj bez plátů na nohou. Kalhoty. Boty.
+- Žena. Prošívanice ke kolenům. Kroužková košile do půli stehen. Kroužková kukla. Kalhoty.
 - Červený plášť. Kroužková košile. Černý klobouk se širokou krempou.
 
 Výčet svrchních kusů ponechá výchozí prádlo. Vynechat ho lze slovy „bez spodního prádla“. Pro prázdný šatník použijte „bez oblečení“.
 
-Pořadí vrstev určuje typ oděvu. Pod rozepnutou vestou nebo kabátem je vidět spodní vrstva. V **Detailech** lze u kabátu zvolit délku, zapínání a límec. Plátová zbroj má pevný kyrys a volitelné pohyblivé nárameníky. Na hlavě může být buď klobouk, nebo přilba. Po sejmutí pokrývky hlavy se obnoví původní účes.
+Pořadí vrstev určuje typ oděvu. Pod rozepnutou vestou nebo kabátem je vidět spodní vrstva. V **Detailech** lze u kabátu zvolit délku, zapínání a límec. Prošívanice a kroužková košile mají délku do pasu, přes boky, do půli stehen, nebo ke kolenům. Na hlavě může být buď klobouk, nebo přilba. Přilba je otevřená, nebo jako kroužková kukla, která schová vlasy a nechá volný obličej.
+
+Plátová zbroj se skládá z tuhých plátů, které se měří podle těla i vrstev pod nimi. Díly na ramenou, loktech, kolenou a v pase se při pohybu otáčejí jako celek, ohbí kloubů zůstává volné. **Rozsah** určuje, jestli zbroj kryje celé tělo, trup a paže, nebo jen trup. Nárameníky mohou být běžné, mohutné, nebo žádné. Dlouhou košili zbroj zkrátí, aby nekoukala zpod šorcu.  Po sejmutí pokrývky hlavy se obnoví původní účes.
 
 JSON ukládá do seznamu `outfit` jednotlivé kusy, jejich materiál, přesnou barvu a volby střihu. Starší soubory bez seznamu dostanou výchozí prádlo, prázdné pole zůstane prázdné. GLB zachová geometrii oděvů, barvy a vazbu na kostru. Simulace látky a detaily materiálu vykreslované shaderem zůstávají v editoru.
 

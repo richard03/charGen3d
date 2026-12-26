@@ -1,5 +1,6 @@
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { crossings } from './cloth_intersections.mjs';
+import { Box3 } from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -317,6 +318,69 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   wardrobe.update([shirt]);
   assert.equal(wardrobe.parts.get('shirt').geometry.index,originalIndex);
 
+  // Délky prošívanice a kroužkové košile: každá další sahá níž a lem šosů je v klidu rovný.
+  for (const item of ['gambeson', 'mail']) {
+    let last = Infinity;
+    for (const length of Object.keys(GARMENTS[item].options.length.values)) {
+      wardrobe.update([piece(item, undefined, { length })]);
+      const tube = wardrobe.parts.get(item + ':tube');
+      assert.equal(!!tube, length !== 'waist', `${item} ${length}: šosy`);
+      const { restPosition } = (tube ?? wardrobe.parts.get(item)).geometry.attributes;
+      const low = restPosition.array.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), Infinity);
+      assert.ok(low < last - 0.03, `${item} ${length}: lem ${low} není níž než ${last}`);
+      last = low;
+      if (!tube) continue;
+      const { M } = tube.cloth, hem = Array.from({ length: M }, (_, m) => restPosition.getY(restPosition.count - 1 - m));
+      assert.ok(Math.max(...hem) - Math.min(...hem) < 0.01, `${item} ${length}: křivý lem`);
+    }
+  }
+  // Šosy prošívanice pod stejně dlouhou kroužkovou košilí se nestaví, z delších zůstane jen spodní kus.
+  wardrobe.update([piece('gambeson'), piece('mail')]);
+  assert.ok(!wardrobe.parts.has('gambeson:tube'));
+  wardrobe.update([piece('gambeson', undefined, { length: 'knee' }), piece('mail')]);
+  const under = wardrobe.parts.get('gambeson:tube');
+  assert.ok(under.geometry.index.count > 0 && under.geometry.index.count < under.fullIndex.count);
+  wardrobe.update([piece('gambeson', undefined, { length: 'knee' })]);
+  assert.equal(wardrobe.parts.get('gambeson:tube').geometry.index.count, wardrobe.parts.get('gambeson:tube').fullIndex.count, 'Bez kroužkové košile jsou šosy celé');
+
+  // Kukla obepne hlavu a nechá volný obličej.
+  wardrobe.update([piece('helmet', undefined, { type: 'coif' })]);
+  {
+    const { position: p, skinWeight: w, skinIndex } = wardrobe.parts.get('helmet').geometry.attributes;
+    assert.ok(p.array.every(Number.isFinite));
+    for (let i = 0; i < p.count; i++) assert.ok(Math.abs([0, 1, 2, 3].reduce((n, k) => n + w.getComponent(i, k), 0) - 1) < 1e-4);
+    const eyes = new Box3().setFromBufferAttribute(shape.meshes.find((m) => m !== shape.skin).position);
+    const face = Array.from({ length: p.count }, (_, i) => i).filter((i) => Math.abs(p.getX(i)) < 0.04 && p.getZ(i) > eyes.min.z && p.getY(i) < eyes.max.y && p.getY(i) > eyes.min.y - 0.05);
+    assert.equal(face.length, 0, 'Kukla zakrývá obličej');
+    let through = 0;
+    crossings(skin, wardrobe.parts.get('helmet'), (i) => { if (bodyPart(cuttingMap(shape).share, i) === 'head') through++; });
+    assert.equal(through, 0, `${sex} ${lod}: hlava prochází kuklou`);
+  }
+
+  // Rozsah zbroje: celá má i nohy, menší jen trup s pažemi nebo jen trup.
+  const sizes = ['full', 'arms', 'body'].map((extent) => {
+    wardrobe.update([piece('armor', undefined, { extent })]);
+    assert.equal(wardrobe.parts.has('armor:legs'), extent === 'full');
+    return wardrobe.parts.get('armor').geometry.index.count;
+  });
+  assert.ok(sizes[0] === sizes[1] && sizes[1] > sizes[2]);
+  // Po ohnutí kloubů zůstane každý díl u těla.
+  for (const params of [{}, { fat: 1, belly: 1, hips: 1 }, { fat: -1, legs: -1, shoulders: -1 }]) {
+    shape.apply(params);
+    update(shape.params);
+    body.shapeUsed = params;
+    wardrobe.update([piece('trousers'), piece('shoes'), piece('armor')]);
+    for (const [name, pose] of Object.entries(poses)) {
+      rig.apply(new Map(Object.entries(pose)));
+      wardrobe.animate(1 / 60);
+      for (const key of ['armor', 'armor:legs']) assert.ok(wardrobe.parts.get(key).geometry.attributes.position.array.every((v) => Math.abs(v) < 3), `${sex} ${name} ${key}`);
+    }
+    rig.apply(new Map());
+  }
+  shape.apply({});
+  update(shape.params);
+  body.shapeUsed = {};
+
   wardrobe.update([piece('gambeson'),piece('armor'),piece('helmet')]);
   const armor = wardrobe.parts.get('armor');
   const plate = armor.articulation.parts[0];
@@ -442,6 +506,10 @@ assert.throws(()=>loadText('Žena. Ocelová košile.'));
 assert.equal(loadText('Žena. Ocelová plátová zbroj s mohutnými nárameníky.').character.outfit.at(-1).shoulders,'large');
 assert.deepEqual(loadText('Muž. Dlouhý rozepnutý vlněný kabát s kožešinovým límcem.').character.outfit.at(-1),
   piece('coat',undefined,{length:'calf',closure:'open',collar:'fur'}));
+assert.deepEqual(loadText('Muž. Krátká prošívanice, kroužková zbroj do půli stehen a kroužková kukla.').character.outfit,
+  [piece('braies'), piece('gambeson', undefined, { length: 'waist' }), piece('mail', undefined, { length: 'thigh' }), piece('helmet', undefined, { type: 'coif' })]);
+assert.equal(loadText('Muž. Kyrys.').character.outfit.at(-1).extent, 'body');
+assert.throws(() => loadText('Muž. Klobouk a kroužková kukla.'));
 assert.equal(loadText('Žena. Červená sukně.').character.outfit.at(-1).item, 'skirt');
 assert.equal(loadText('Muž. Dlouhá tunika.').character.outfit.at(-1).item, 'tunic');
 for (const sex of ['male','female']) for (let i = 0; i < 200; i++) {

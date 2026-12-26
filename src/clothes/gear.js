@@ -36,7 +36,6 @@ export function compressHair(p, fit) {
 // pásky a přesahy plátů, barevné detaily přežijí i export do GLB.
 class Rings {
   constructor(shape) {
-    this.lames = [];
     this.bones = shape.skin.mesh.skeleton.bones;
     this.pos = []; this.uv = []; this.ids = []; this.weights = []; this.color = []; this.idx = [];
   }
@@ -90,74 +89,22 @@ function crown(rings, shape, g) {
   }
 }
 
-function plate(rings, shape, under, g) {
-  const L = landmarks(shape, true), s = shape.metrics.size;
-  const { position: p } = shape.skin, { share } = cuttingMap(shape);
-  const bottom = L.waist + 0.012*s, top = L.neck - 0.055*s;
-  const levels = [0,0.025,0.06,0.19,0.34,0.51,0.68,0.78,0.88,0.97,1];
-  const rows = levels.map(t => {
-    const y = lerp(bottom,top,t);
-    let half = 0, front = -Infinity, back = Infinity;
-    for (let i = 0; i < p.count; i++) {
-      if (share[4*i] < 0.55 || Math.abs(p.getY(i)-y) > s*0.037) continue;
-      const gap = (0.017 + under[i])*s;
-      half = Math.max(half, Math.abs(p.getX(i))+gap);
-      front = Math.max(front,p.getZ(i)+gap);
-      back = Math.min(back,p.getZ(i)-gap);
-    }
-    const width = Math.min(half, (Math.abs(shape.byName.get('upperarm_l').next.x)+0.01*s)) *
-      (1-0.34*smoothstep(t,0.63,1));
-    return {y, width, front, back, t};
-  });
-  rings.add('spine_03',rows,({y,width,front,back,t},a) => {
-    const x = Math.sin(a), z = Math.cos(a);
-    const rim = t < 0.03 || t > 0.96;
-    const curve = v => Math.sign(v)*Math.abs(v)**0.78;
-    return [width*curve(x),y, (front+back)/2 + curve(z)*(front-back)/2 +
-      Math.max(0,z)**12 * (0.011 + 0.016*Math.sin(t*Math.PI))*s, rim ? 0.48 : 1];
-  });
-  if (g.shoulders === 'none') return;
-  for (const side of ['l','r']) {
-    const name = 'upperarm_'+side;
-    const shoulder = shape.byName.get(name).next;
-    const sign = Math.sign(shoulder.x);
-    const radius = s*(g.shoulders === 'large' ? 0.139 : 0.112) * (1+0.15*Math.max(0,shape.params.fat));
-    for (let i=0;i<3;i++) {
-      const rows = i === 0 ? [[0,1],[0.06,1],[0.45,0.91],[0.72,0.64],[0.85,0.001]] :
-        [[0,0.94],[0.06,0.94],[0.53,0.87]];
-      const start = rings.pos.length / 3;
-      rings.add(name, rows, ([t,r],a) => {
-        const down = i*0.33-t;
-        return [shoulder.x+radius*(sign*(0.1+down*0.36)+Math.sin(a)*r*(1-i*0.05)),
-          shoulder.y-radius*down,shoulder.z+radius*Math.cos(a)*r, t===0?0.3:1];
-      },24);
-      rings.lames.push({start,end:rings.pos.length/3,center:shoulder.clone(),arm:rings.bones.findIndex(b=>b.name===name),
-        chest:rings.bones.findIndex(b=>b.name==='spine_03'),part:i,radius});
-
-    }
-  }
-}
-
-// Pláty závisejí na úhlu mezi paží a hrudníkem. Každý se otočí a posune
-// jako celek. Doraz omezuje rozevření, aby zůstalo překrytí sousedních dílů.
+// Díly u kloubů se otáčejí jako celek o podíl natočení druhé kosti kolem středu kloubu, plech se neohýbá.
 export function articulate(mesh) {
   const { position, normal } = mesh.geometry.attributes;
   const { parts, rest, normals } = mesh.articulation;
   const bones = mesh.skeleton.boneMatrices;
-  const matrix = new THREE.Matrix4(), inverse = new THREE.Quaternion(), q = new THREE.Quaternion();
+  const matrix = new THREE.Matrix4(), inverse = new THREE.Quaternion(), q = new THREE.Quaternion(), still = new THREE.Quaternion();
   const temp = new THREE.Vector3();
-  for (const {start,end,center,arm,chest,part,radius} of parts) {
-    inverse.setFromRotationMatrix(matrix.fromArray(bones,arm*16)).normalize().invert();
-    q.setFromRotationMatrix(matrix.fromArray(bones,chest*16)).normalize().premultiply(inverse);
-    const angle = 2*Math.acos(Math.min(1,Math.abs(q.w)));
-    const lift = smoothstep(angle,0.12,1.9);
-    q.slerp(new THREE.Quaternion(),1-Math.min(0.52,0.68/Math.max(0.01,angle))*(1-part*0.47));
-    for (let j=start;j<end;j++) {
-      temp.fromArray(rest,j*3).sub(center).applyQuaternion(q).add(center);
-      temp.y += lift*radius*(0.14+part*0.04);
-      position.setXYZ(j,temp.x,temp.y,temp.z);
-      temp.fromArray(normals,j*3).applyQuaternion(q);
-      normal.setXYZ(j,temp.x,temp.y,temp.z);
+  for (const { start, end, center, bone, other, share } of parts) {
+    inverse.setFromRotationMatrix(matrix.extractRotation(matrix.fromArray(bones, bone * 16))).invert();
+    q.setFromRotationMatrix(matrix.extractRotation(matrix.fromArray(bones, other * 16))).premultiply(inverse);
+    q.slerpQuaternions(still, q.clone(), share);
+    for (let j = start; j < end; j++) {
+      temp.fromArray(rest, j * 3).sub(center).applyQuaternion(q).add(center);
+      position.setXYZ(j, temp.x, temp.y, temp.z);
+      temp.fromArray(normals, j * 3).applyQuaternion(q);
+      normal.setXYZ(j, temp.x, temp.y, temp.z);
     }
   }
   position.needsUpdate = normal.needsUpdate = true;
@@ -237,14 +184,11 @@ function collar(rings, shape) {
 
 export function rigidGear(shape, g, under, layers) {
   const rings = new Rings(shape);
-  if (g.item === 'armor') plate(rings,shape,under,g);
-  else if (g.item === 'belt') belt(rings,shape,g,layers);
+  if (g.item === 'belt') belt(rings,shape,g,layers);
   else if (g.item === 'collar') collar(rings,shape);
   else crown(rings,shape,g);
   const geometry = rings.finish();
-  const articulation = rings.lames.length ? {parts:rings.lames,rest:geometry.attributes.position.array.slice(),
-    normals:geometry.attributes.normal.array.slice()} : null;
-  return {geometry, articulation, pattern:{covered:()=>false}, height:0};
+  return {geometry, pattern:{covered:()=>false}, height:0};
 }
 
 export function gearMaterial(g) {

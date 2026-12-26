@@ -9,6 +9,7 @@ const v = () => new Vector3();
 const fabrics = {
   linen:   { density:0.6, stretch:0.000035, shear:6, bend:18, damping:6, friction:0.18 },
   wool:    { density:1,   stretch:0.00008,  shear:4, bend:12, damping:8, friction:0.28 },
+  steel:   { density:2.4, stretch:0.000009, shear:8, bend:30, damping:9, friction:0.22 },
   leather: { density:1.4, stretch:0.000009, shear:3, bend:7, damping:11, friction:0.36 },
 };
 
@@ -55,6 +56,7 @@ export class Cloth {
       }
     }
     for (let i = 0; i < this.points.length; i++) this.points[i].support = this.support[i % M];
+    this.hidden = 0; // jaký podíl délky shora zakrývají jiné šosy (nic neodtlačuje)
     this.hipRadius = 0;
     for (const a of this.points) if (a.down < 0.28) this.hipRadius = Math.max(this.hipRadius, Math.abs(a.rest.x) / this.scale);
     // Každý uzel nese čtvrtinu sousedních polí. Váhy normalizujeme
@@ -214,7 +216,7 @@ export class Cloth {
       if (list) list.push(a);
       else cells.set(id,[a]);
     };
-    for (const layer of layers) for (const a of layer.points) add(a);
+    for (const layer of layers) for (const a of layer.points) if (!(a.down < layer.hidden)) add(a);
     for (const a of this.points) {
       const p = a.p;
       if (!a.fixed) {

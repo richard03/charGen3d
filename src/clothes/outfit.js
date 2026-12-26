@@ -19,6 +19,10 @@ const SLEEVES = {
   forearm: ['s rukávy do půli předloktí', 's? rukav\\w* do pul\\w* predlokt\\w*', 'after'],
   long: ['s dlouhými rukávy', 's? dlouh\\w* rukav\\w*', 'after'],
 };
+// Prošívanice a kroužková košile: krátká končí v pase, delší mají volné šosy.
+const LENGTH_ARMOR = { label: 'Délka', default: 'hip', values: {
+  waist: ['krátká', 'kratk\\w*', 'before'], hip: ['přes boky', 'pres bok\\w*', 'after'],
+  thigh: ['do půli stehen', 'do pul\\w* stehen', 'after'], knee: LENGTH_LEG.knee } };
 const closure = (fem) => ({ label: 'Zapínání', default: 'closed', values: {
   closed: [fem ? 'zapnutá' : 'zapnutý', 'zapnut\\w*', 'before'],
   open: [fem ? 'rozepnutá' : 'rozepnutý', 'rozepnut\\w*|rozevren\\w*', 'before'],
@@ -64,9 +68,9 @@ export const GARMENTS = {
   vest: { label: 'Vesta', name: 'vesta', form: 'fem', material: 'leather', color: '#78533e',
     nouns: ['vest(?:a|u|e|y|ou)'], options: { closure: closure(true) } },
   gambeson: { label: 'Prošívanice', name: 'prošívanice', form: 'fem', material: 'linen', color: '#e8e0cf',
-    nouns: ['prosivanic[ei]', 'gambeson(?:u|em)?'], options: {} },
+    nouns: ['prosivanic(?:e|i)', 'gambeson(?:u|em)?'], options: { length: LENGTH_ARMOR } },
   mail: { label:'Kroužková košile',name:'kroužková košile',form:'fem',material:'steel',color:'#878585',
-    nouns:['krouzkov\\w* (?:kosil[ei]|zbroj(?:e|i)?)'],options:{} },
+    nouns:['krouzkov\\w* (?:kosil[ei]|zbroj(?:e|i)?)'],options:{ length: LENGTH_ARMOR } },
   coat: { label: 'Kabát', name: 'kabát', form: 'masc', material: 'wool', color: '#47688a',
     nouns: ['kabat(?:u|em|e)?'], options: { closure: closure(false),
       collar:{label:'Límec',default:'plain',values:{
@@ -85,6 +89,11 @@ export const GARMENTS = {
         normal:['s nárameníky','s narameniky','after'],
         large:['s mohutnými nárameníky','s mohutn\\w* narameniky','after'],
       } },
+      extent: {label:'Rozsah', default:'full', values:{
+        full:['na celé tělo','na cele telo','after'],
+        arms:['bez plátů na nohou','bez platu na nohou','after','trup a paže'],
+        body:['jen na trup','jen na trup','after','jen trup'],
+      } },
     } },
   hat: { label:'Klobouk', name:'klobouk', form:'masc', rigid:true, head:true, material:'wool', color:'#3b2a20',
     nouns:['klobouk(?:u|em)?'], options:{
@@ -94,7 +103,12 @@ export const GARMENTS = {
       }},
     } },
   helmet: {label:'Přilba',name:'přilba',form:'fem',rigid:true,head:true,material:'steel',color:'#878585',
-    nouns:['(?:otevren\\w* )?(?:prilb|helm)[auye]'],options:{}},
+    nouns:['(?:otevren\\w* )?(?:prilb|helm)[auye]','(?:krouzkov\\w* )?kukl(?:a|u|y|e|ou)'],
+    // Kukla má v popisu vlastní jméno, proto k ní nepatří žádné slovo navíc.
+    options:{type:{label:'Typ',default:'open',values:{
+      open:['','(?!)','after','otevřená přilba'],coif:['','(?!)','after','kroužková kukla'],
+    }}},
+    names:{type:{coif:'kroužková kukla'}}},
   belt: { label:'Opasek',name:'opasek',form:'masc',rigid:true,material:'leather',color:'#3b2a20',
     nouns:['opas(?:ek|ku|kem)'],options:{pouch:{label:'Měšec',default:'no',values:{
       no:['bez měšce','bez mesce','after'],yes:['s měšcem','s mescem','after'],
@@ -180,11 +194,19 @@ const aliases = {
   trousers: { kratk: 'above', dlouh: 'ankle' },
   tunic: { kratk: 'hip', dlouh: 'ankle' },
   shirt: { dlouh: 'hip' },
+  gambeson: { dlouh: 'knee' },
+  mail: { dlouh: 'knee' },
 };
 // Podstatné jméno samo nese vlastnost: „tričko“ je košile s krátkými rukávy. Výslovná vlastnost má přednost.
-const implied = { shirt: [['trick', { sleeves: 'short' }]] };
+const implied = { shirt: [['trick', { sleeves: 'short' }]], armor: [['kyr[ay]s', { extent: 'body' }]],
+  helmet: [['(?:krouzkov\\w* )?kukl', { type: 'coif' }]] };
 const NOUNS = Object.entries(GARMENTS).filter(([, g]) => !g.off).flatMap(([item, g]) => g.nouns.map((re) => [item, re]));
 const pattern = new RegExp(`(^|[^a-z])(?:(bez) +)?(?:ve? +)?((?:(?:${BEFORE}) +)*)(${[...NOUNS.map(([, re]) => re), 'spodni(?:m|ho)? pradl[oaeu]', 'obleceni', 'nahy', 'naha'].join('|')})((?: +(?:${AFTER}))*)(?![a-z])`, 'g');
+// Co má postava na hlavě: '' nic, 'hat' klobouk nebo přilbu, 'coif' kuklu, která schová všechny vlasy.
+export const headCover = (outfit) => {
+  const head = outfit.find((g) => GARMENTS[g.item].head);
+  return !head ? '' : head.type === 'coif' ? 'coif' : 'hat';
+};
 const itemOf = (noun) => NOUNS.find(([, re]) => new RegExp(`^(?:${re})$`).test(noun))?.[0];
 
 // Vlastnosti kusu z okolních slov. Slovo podstatného jména samo může nést vlastnost („holínky“ jsou vysoké).
@@ -276,6 +298,7 @@ export function garmentWords(g) {
   const before = [], after = [];
   for (const [key, option] of Object.entries(spec.options)) {
     if (g[key] === option.default) continue;
+    if (spec.names?.[key]?.[g[key]]) continue;
     const [words, , place] = option.values[g[key]];
     (place === 'before' ? before : after).push(words);
   }
@@ -283,7 +306,8 @@ export function garmentWords(g) {
     const word = fabricWords[g.material];
     before.push(colorWord(g.item, [null, word.replace(/ý$/, 'é'), word]));
   }
-  const name = spec.name.replace(/^lněn\S+ /, '');
+  const own = Object.entries(spec.names ?? {}).map(([key, names]) => names[g[key]]).find(Boolean);
+  const name = own ?? spec.name.replace(/^lněn\S+ /, '');
   return sentence([colorWord(g.item, closest(g.color)), ...before, name, ...after].join(' '));
 }
 
@@ -352,8 +376,8 @@ export function randomOutfit(sex, random = Math.random) {
   if (roll < 0.13) add('vest', {}, hide());
   else if (roll < 0.24) add('coat', loose ? {length:'hip'} : {});
   else if (roll < 0.32) {
-    add('gambeson');
-    outfit.push(piece('armor',undefined,{shoulders:choose(['normal','large'])}));
+    add('gambeson', { length: 'waist' });
+    outfit.push(piece('armor',undefined,{shoulders:choose(['normal','large']),extent:loose?'arms':choose(['full','arms'])}));
     if (chance(0.7)) outfit.push(piece('helmet'));
   } else if (roll < 0.38 && !loose) add('cape');
   if (!outfit.some(g=>g.item==='helmet') && chance(0.16)) add('hat',{},hide());
@@ -393,14 +417,17 @@ export function randomUnderwear(sex, random = Math.random) {
 // Zbroj: prošívanice samotná, pod kroužkovou košilí nebo pod plátovou zbrojí; často přilba.
 export function randomArmor(random = Math.random) {
   const choose = (list) => list[Math.floor(random() * list.length)];
-  const armor = [piece('gambeson', choose(['#e8e0cf', '#e8e0cf', '#78533e', '#8d3932', '#47688a', '#292728']))];
+  const color = choose(['#e8e0cf', '#e8e0cf', '#78533e', '#8d3932', '#47688a', '#292728']);
   const roll = random();
+  // Pod pláty je prošívanice krátká, jinak by dlouhé šosy zakryly nohy. Kroužková košile ji nepřesáhne.
+  const armor = [piece('gambeson', color, { length: roll < 0.45 ? 'waist' : choose(['hip', 'thigh', 'knee']) })];
   if (roll < 0.45) armor.push(piece('armor', undefined, {
+    extent: choose(['full', 'full', 'arms', 'body']),
     shoulders: choose(Object.keys(GARMENTS.armor.options.shoulders.values)),
     ...(random() < 0.2 ? { material: 'leather', color: hideColor(random) } : {}),
   }));
-  else if (roll < 0.8) armor.push(piece('mail'));
-  if (random() < 0.65) armor.push(piece('helmet'));
+  else if (roll < 0.8) armor.push(piece('mail', undefined, { length: armor[0].length === 'knee' ? choose(['hip', 'thigh']) : 'hip' }));
+  if (random() < 0.65) armor.push(piece('helmet', undefined, { type: random() < 0.35 ? 'coif' : 'open' }));
   return armor.filter((g) => WEARABLE.includes(g.item));
 }
 

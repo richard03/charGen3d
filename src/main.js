@@ -1,5 +1,5 @@
 import { Wardrobe } from './clothes/linen.js';
-import { GARMENTS, WEARABLE, clothesIn, materialsFor, fabrics, colorWord, linen, piece, randomOutfit, underwear, groupOf, dressGroup, randomGroup, recolorOutfit } from './clothes/outfit.js';
+import { GARMENTS, WEARABLE, headCover, clothesIn, materialsFor, fabrics, colorWord, linen, piece, randomOutfit, underwear, groupOf, dressGroup, randomGroup, recolorOutfit } from './clothes/outfit.js';
 import { download, generate, historyOf, individualize, loadConfig, loadText, newSeed, randomDescription, randomFace, saveConfig, saveText } from './character/studio.js';
 import { FaceMotion } from './face/life.js';
 import * as THREE from 'three';
@@ -316,7 +316,7 @@ const grooms = { male: emptyGroom(), female: emptyGroom() };
 const setGroom = (who, groom) => { grooms[who] = groomFor(who, groom); };
 function regroom() {
   if (!body) return;
-  const covered = outfits[body.sex].some(g => GARMENTS[g.item].head);
+  const covered = headCover(outfits[body.sex]);
   const { silver, thinning } = body.shape.params;
   const age = body.hair.hairAge.value;
   if (body.groomUsed === grooms[body.sex] && body.coveredHead === covered && age.x === silver && age.y === thinning) return;
@@ -1382,7 +1382,7 @@ async function createStageCharacter({ sex, character: { shape, groom, colors, ou
   const model = await loadBody(sex, 0, { wire: false, onCount: () => {} });
   applyBodyShape(model, shape);
   model.shapeUsed = shape;
-  const covered = outfit.some(({ item }) => GARMENTS[item].head);
+  const covered = headCover(outfit);
   model.hair.build(groom, model.shape.params, covered);
   model.hair.detail.value.set(shape.freckles ?? 0, model.shape.params.creases, oldness(model.shape.params.age), model.shape.params.character);
   model.hair.flush.value = shape.flush ?? 0;

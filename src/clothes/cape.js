@@ -61,7 +61,7 @@ export class Cape {
     for (let i = 0; i < position.count; i += stride) {
       if (position.getY(i) > top + 0.13 * this.scale) continue;
       const plate = armor && position.getY(i) > shape.byName.get('pelvis').next.y ? 0.045 : 0;
-      this.samples.push({ i, padding: this.scale * (0.024 + Math.max(plate, Math.min(under[i], 0.055))) });
+      this.samples.push({ i, padding: this.scale * (0.024 + Math.max(plate, Math.min(under[i], armor ? 0.08 : 0.055))) });
     }
     const n = (this.rows + 1) * (COLUMNS + 1);
     const geometry = new THREE.BufferGeometry();

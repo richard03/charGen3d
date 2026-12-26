@@ -618,7 +618,8 @@ export class Hair {
     this.surface.update();
     this.builder = new Builder();
     this.hairColor = new THREE.Color(groom.color);
-    if (hairLength(hair.length) > 0.006) this.growHair(hair);
+    // Pod kroužkovou kuklou nejsou vlasy vidět, vousy vyčnívají otvorem pro obličej.
+    if (hairLength(hair.length) > 0.006 && covered !== 'coif') this.growHair(hair);
     if (hasBeard(beard)) this.growBeard(beard);
     if (this.builder.index.length) {
       const geo = this.builder.geometry(this.headBone, this.spineBone);
