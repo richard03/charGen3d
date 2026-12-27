@@ -357,7 +357,7 @@ assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
 }
 // Úvodní věta: stavba, muž nebo žena a nejnápadnější rysy; zbytek v podrobnostech.
 const said = (text, sex = 'male') => { const r = readDescription(text, sex); return saveText(r.sex, r.character); };
-assert.equal(said('Mohutný muž s holou hlavou a plnovousem.'), 'Statný muž s holou hlavou a plnovousem. V lněném spodním prádle.');
+assert.equal(said('Mohutný muž s holou hlavou a plnovousem.'), 'Mohutný muž s holou hlavou a plnovousem. V lněném spodním prádle.');
 assert.equal(said('Hubený vysoký muž, býčí krk.'), 'Vysoký hubený muž s býčím krkem. V lněném spodním prádle.');
 assert.equal(said('Muž, dlouhé zrzavé vlasy, velmi velká hlava.'), 'Muž s velmi velkou hlavou a dlouhými rezavými vlasy. V lněném spodním prádle.');
 assert.equal(said('Žena, ploché břicho.', 'female'), 'Žena. Ploché břicho. V lněném spodním prádle.');

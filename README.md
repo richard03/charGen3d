@@ -92,7 +92,7 @@ V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou vý
 
 ## Pohyb a kolize
 
-V kartě Kostra lze nastavit pózu ručně. V ostatních kartách pohyb řídí příkazy, například „3 dřepy a pak mávni“. Paže se při kontaktu s trupem, stehny nebo druhým předloktím odtahují podle zjednodušeného modelu z kapslí. Poloha kostry se proto může mírně lišit od zadaného úhlu.
+V kartě Kostra lze nastavit pózu ručně. V ostatních kartách pohyb řídí příkazy, například „3 dřepy a pak mávni“. Paže se při kontaktu s trupem, stehny nebo druhým předloktím odtahují podle zjednodušeného obrysu těla (trup z elips, nohy z kapslí). Poloha kostry se proto může mírně lišit od zadaného úhlu.
 
 Vlasy používají vodicí body a trojúhelníky kůže v aktuální póze. Samostatné pružné prameny se od sebe odtlačují. Souvislý plášť rozpuštěných vlasů se řeší jako celek. Rychlá změna pózy nebo překrytí více částí těla může vést k průniku mezi kontrolními body.
 
@@ -108,3 +108,5 @@ Původ a licence modelů jsou v [packages/character/src/body/models/LICENSE.txt]
 ### Vizuální kontrola obličejů
 
 Po sestavení projektu spustí `node tools/compare_faces.mjs` lokální Vite a Chrome bez okna. Cestu k prohlížeči lze nastavit proměnnou `CHROME`. Skript ověří posuvníky a uloží do `dist/faces` srovnávací obrázky pro oba modely zepředu, ze tří čtvrtin a z profilu. Varianta `age` ukazuje pleť bez vlasů, `hair` přidává účes, `clay` ukazuje samotný tvar při stárnutí a `character` porovnává charakter rysů. Volitelný první argument určuje jinou výstupní složku.
+
+`node tools/compare_faces.mjs --body` uloží do `dist/bodies` celé postavy různé stavby a s různou polohou rukou. Vlastní popisy zadáte jako `"--body=Mohutná postava|Ruce za zády"`, volba `--close` přiblíží trup a paže.

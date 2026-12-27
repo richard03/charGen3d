@@ -81,39 +81,39 @@ function bonePlan(name, p) {
   const limb = (f, fMinus, m, length = 1) => ({
     // Nejširší část předloktí a lýtka leží blíž lokti a kolenu.
     peak: base === 'calf' || base === 'lowerarm' ? 0.34 : base === 'thigh' ? 0.41 : 0.5,
-    length, radius: [0, 1, 2].map((i) => Math.max(0.5, 1 + pick(fat, f[i], fMinus[i]) + pick(muscle, m[i], m[i] * 0.6))),
+    length, radius: [0, 1, 2].map((i) => Math.max(0.5, 1 + pick(fat, f[i], fMinus[i]) + pick(muscle, m[i], m[i] * 0.5))),
   });
   const trunk = (x, z) => ({ trunk: [Math.max(0.6, x), Math.max(0.6, z)] });
   const legLength = 1 + p.legs * 0.14;
   const armLength = 1 + p.arms * 0.14;
   switch (base) {
-    case 'pelvis': return trunk(1 + pick(fat, 0.24, 0.08) + hips * 0.16, 1 + pick(fat, 0.3, 0.1) + hips * 0.08);
-    case 'spine_01': return trunk(1 + pick(fat, 0.38, 0.12) + hips * 0.06 + waist * 0.12, 1 + pick(fat, 0.42, 0.13) + waist * 0.1);
-    case 'spine_02': return trunk(1 + pick(fat, 0.38, 0.12) + waist * 0.13 + muscle * 0.03, 1 + pick(fat, 0.4, 0.13) + waist * 0.1 + muscle * 0.03);
-    case 'spine_03': return trunk(1 + pick(fat, 0.2, 0.09) + pick(muscle, 0.11, 0.07) + chest * 0.1 + shoulders * 0.09,
-      1 + pick(fat, 0.26, 0.1) + pick(muscle, 0.14, 0.08) + chest * 0.2);
+    case 'pelvis': return trunk(1 + pick(fat, 0.24, 0.12) + pick(muscle, 0.04, 0) + hips * 0.16, 1 + pick(fat, 0.3, 0.15) + pick(muscle, 0.05, 0) + hips * 0.08);
+    case 'spine_01': return trunk(1 + pick(fat, 0.38, 0.17) + pick(muscle, 0.07, 0) + hips * 0.06 + waist * 0.12, 1 + pick(fat, 0.42, 0.18) + pick(muscle, 0.07, 0) + waist * 0.1);
+    case 'spine_02': return trunk(1 + pick(fat, 0.38, 0.17) + waist * 0.13 + pick(muscle, 0.1, 0.03), 1 + pick(fat, 0.4, 0.18) + waist * 0.1 + pick(muscle, 0.1, 0.03));
+    case 'spine_03': return trunk(1 + pick(fat, 0.2, 0.13) + pick(muscle, 0.17, 0.07) + chest * 0.1 + shoulders * 0.09,
+      1 + pick(fat, 0.26, 0.15) + pick(muscle, 0.2, 0.08) + chest * 0.2);
     case 'neck_01': {
       // Delší krk než o pětinu už nevypadá lidsky (dřívějších +60 je teď doraz).
-      const plan = limb([0.3, 0.32, 0.22], [0.1, 0.13, 0.08], [0.2, 0.2, 0.1], 1 + pick(p.neckLength, 0.21, 0.25));
+      const plan = limb([0.3, 0.32, 0.22], [0.14, 0.18, 0.12], [0.32, 0.32, 0.18], 1 + pick(p.neckLength, 0.21, 0.25));
       for (const i of [0, 1, 2]) plan.radius[i] += pick(p.neckWidth, [0.3, 0.42, 0.3][i], [0.1, 0.26, 0.2][i]);
       return plan;
     }
     // Rozměry hlavy dospělých (délka, šířka, výška) mají směrodatnou odchylku jen asi 3,5 %;
     // ±8 % pokrývá zhruba 1. až 99. percentil, tedy skutečně malou i velkou hlavu.
     case 'head': return { uniform: 1 + p.head * 0.08 };
-    case 'clavicle': return limb([0.22, 0.28, 0.32], [0.08, 0.1, 0.14], [0.14, 0.2, 0.22], 1 + shoulders * 0.2 + pick(muscle, 0.06, 0.03));
-    case 'upperarm': return limb([0.36, 0.46, 0.24], [0.16, 0.2, 0.08], [0.22, 0.32, 0.1], armLength);
-    case 'lowerarm': return limb([0.24, 0.28, 0.08], [0.08, 0.14, 0.05], [0.12, 0.22, 0.03], armLength);
+    case 'clavicle': return limb([0.22, 0.28, 0.32], [0.11, 0.15, 0.2], [0.2, 0.3, 0.34], 1 + shoulders * 0.2 + pick(muscle, 0.06, 0.03));
+    case 'upperarm': return limb([0.36, 0.46, 0.24], [0.25, 0.31, 0.14], [0.34, 0.5, 0.18], armLength);
+    case 'lowerarm': return limb([0.24, 0.28, 0.08], [0.14, 0.23, 0.1], [0.2, 0.36, 0.1], armLength);
     case 'thigh': {
-      const plan = limb([0.36, 0.4, 0.2], [0.14, 0.18, 0.07], [0.15, 0.2, 0.06], legLength);
+      const plan = limb([0.36, 0.4, 0.2], [0.2, 0.28, 0.13], [0.24, 0.33, 0.14], legLength);
       plan.radius[0] += hips * 0.12;
       plan.radius[1] += hips * 0.06;
       return plan;
     }
-    case 'calf': return limb([0.2, 0.28, 0.1], [0.07, 0.15, 0.05], [0.06, 0.2, 0.03], legLength);
+    case 'calf': return limb([0.2, 0.28, 0.1], [0.12, 0.23, 0.09], [0.13, 0.32, 0.08], legLength);
     case 'foot': case 'ball': return { uniform: 1 + p.legs * 0.04 };
     case 'root': return { uniform: 1 };
-    default: return { uniform: 1 + pick(fat, 0.07, 0.04) + pick(muscle, 0.04, 0.02) }; // ruka a prsty
+    default: return { uniform: 1 + pick(fat, 0.07, 0.04) + pick(muscle, 0.09, 0.02) }; // ruka a prsty
   }
 }
 
@@ -122,6 +122,7 @@ function bonePlan(name, p) {
 export class BodyShape {
   constructor(rig, meshes, sex) {
     this.rig = rig;
+    this.sex = sex;
     this.params = Object.fromEntries(Array.from(SHAPE_RANGES.keys(), (k) => [k, 0]));
     const { bones } = rig.skin.skeleton;
     this.index = new Map(bones.map((b, i) => [b, i]));
@@ -305,10 +306,23 @@ export class BodyShape {
     const hip = Math.max(...widths, hipShift + thighGrowth);
     const shoulder = get('upperarm_l').next.x / size - get('upperarm_l').pos.x;
     const arm = 0.028 * (get('lowerarm_l').plan.radius[1] - 1) + 0.04 * (get('upperarm_l').plan.radius[1] - 1);
+    // Obrys trupu v úrovni kloubů, změřený na povrchu původních postav: poloviční šířka a vzdálenost osy k břichu
+    // a k zádům. Páteř leží těsně pod zády, proto je dopředu mnohem dál.
+    const { fat, belly } = this.params;
+    const bulge = Math.max(0, belly) * (0.082 - 0.026 * Math.max(0, fat)) + Math.max(0, fat) * 0.038;
+    const ring = (name, half, front, back, out) => {
+      const [x, z] = get(name).plan.trunk;
+      return { name, half: half * x, front: front * z + bulge * out, back: back * z };
+    };
     return {
+      trunk: this.sex === 'female' ? [
+        ring('pelvis', 0.16, 0.148, 0.072, 0.7), ring('spine_01', 0.142, 0.145, 0.044, 1),
+        ring('spine_02', 0.116, 0.122, 0.036, 0.8), ring('spine_03', 0.135, 0.165, 0.06, 0.1),
+      ] : [
+        ring('pelvis', 0.162, 0.156, 0.072, 0.7), ring('spine_01', 0.153, 0.162, 0.036, 1),
+        ring('spine_02', 0.147, 0.172, 0.04, 0.8), ring('spine_03', 0.168, 0.18, 0.06, 0.1),
+      ],
       radii: {
-        waist: 0.118 * get('spine_01').plan.trunk[0],
-        chest: 0.12 * get('spine_03').plan.trunk[0],
         thigh: 0.077 * thigh.plan.radius[1],
         arm: 0.038 * get('lowerarm_l').plan.radius[1],
       },
@@ -332,9 +346,9 @@ export class BodyShape {
     // Šíje: silný krk je vzadu osvalený (trapézový sval), prohlubeň mezi zády a týlem se vyplní,
     // takže záda přecházejí do hlavy skoro rovně. Nejvíc v nejhlubším místě šíje, kousek nad krční kostí.
     const neck = this.byName.get('neck_01').pos;
-    const nape = 0.052 * Math.max(0, p.neckWidth);
+    const nape = 0.052 * Math.min(1.3, Math.max(0, p.neckWidth) + 0.7 * Math.max(0, p.muscle - 0.3));
     const napeY = neck.y + 0.075;
-    const cheeks = pick(p.fat, 0.010 * (1 - 0.55 * Math.max(0, p.cheeks)), 0.004);
+    const cheeks = pick(p.fat, 0.010 * (1 - 0.55 * Math.max(0, p.cheeks)), 0.006);
     const lift = this.bones.map((b) => b.next.clone().divideScalar(size));
     const plans = this.bones.map((b) => b.plan);
 

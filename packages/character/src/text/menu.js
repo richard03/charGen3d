@@ -11,7 +11,7 @@ import { AGE_WORDS, ALL_AGE_WORDS, hasTag, ladder, saidTest, tagColor, tagTest, 
 const SHAPE_ROWS = {
   Postava: [
     ['Výška', 'průměrná', ['malá', 'vysoká', 'obrovská']],
-    ['Stavba', 'průměrná', ['vychrtlá', 'hubená', 'drobná', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní']],
+    ['Stavba', 'průměrná', ['vychrtlá', 'hubená', 'drobná', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'mohutná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní']],
   ],
   'Části těla': [
     ['Nohy', 'průměrné', ['dlouhé nohy', 'krátké nohy']],

@@ -88,7 +88,7 @@ function loadRig(sex) {
 const SHAPES = { původní: {}, obr: { height: 1, muscle: 1, shoulders: 1, chest: 1, legs: 1, arms: 1 }, zavalitý: { height: -1, fat: 1, belly: 1, hips: 1, legs: -1, arms: -1 }, hubený: { height: 1, fat: -1, muscle: -1, belly: -1, legs: 1, hips: -1 } };
 const make = (sex, behaviorOf, shape = {}, options = {}) => {
   const rig = loadRig(sex);
-  if (Object.keys(shape).length) new BodyShape(rig, []).apply(shape);
+  if (Object.keys(shape).length) new BodyShape(rig, [], sex).apply(shape);
   const brain = new Brain({ behavior: behaviorOf, ...options });
   brain.setRig(rig);
   return brain;

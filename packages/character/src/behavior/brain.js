@@ -872,6 +872,7 @@ export class Brain {
       }
       out[`upperarm_${f}.abduct`] += 60 * k * (1 - k); // cestou ruka obejde bok
     }
+    this.rig.armsResting = this.arms ? Math.min(...SIDES.map((f) => this.holds[f].x)) : 0;
   }
 
   // --- gesta ---

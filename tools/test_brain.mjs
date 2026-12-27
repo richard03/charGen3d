@@ -97,7 +97,7 @@ described('dlouhá bílá brada', 'Dlouhé vousy. Bílé vlasy.');
 described('vlasy sahající do pasu, zapletené do copu, barva kaštanová', 'Cop, vlasy po pas. Kaštanové vlasy.');
 described('zelený ork', 'Svalnatá postava. Drsný obličej, plochý nos, široká čelist, špičaté uši. Holá hlava. Zelená kůže.');
 described('Krásná černovlasá žena s modrýma očima jako nebe, tmavou pletí a smyslnými rty.', 'Jemný obličej, plné rty, výrazné lícní kosti. Tmavá kůže, modré oči, černé vlasy.');
-described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Statná nízká postava. Plochý nos, býčí krk. Dvoudenní strniště, husté vousy. Černé vlasy.');
+described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Mohutná nízká postava. Plochý nos, býčí krk. Dvoudenní strniště, husté vousy. Černé vlasy.');
 
 // Co popis nepobral, to ohlásí a k ničemu jinému nepřiřadí.
 const rest = (text) => { const { character, unknown, unseen, guessed } = readDescription(text, 'male'); return [describe(character), unknown, unseen, guessed.map(([typed]) => typed)]; };

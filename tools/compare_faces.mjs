@@ -13,7 +13,11 @@ const outer = process.argv.includes('--outer');
 const cartoon = outer || process.argv.includes('--toon');
 const clothes = process.argv.includes('--clothes');
 const noses = process.argv.includes('--nose');
-const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (outer ? 'dist/outer' : cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : noses ? 'dist/noses' : 'dist/faces');
+// --close přiblíží paže a trup. --body nebo --body="popis|popis": celé postavy v klidu, jak je drží mozek, zepředu, ze tří čtvrtin, z boku a zezadu.
+const bodyArg = process.argv.find(arg => arg === '--body' || arg.startsWith('--body='));
+const bodies = bodyArg && (bodyArg.slice(7) || ['', 'Mohutná postava', 'Hubená postava', 'Vychrtlá postava', 'Ruce v bok', 'Založené ruce', 'Ruce za zády',
+  'Mohutná postava. Ruce za zády', 'Mohutná postava. Založené ruce', 'Tlustá postava. Ruce v bok'].join('|')).split('|');
+const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (bodies ? 'dist/bodies' : outer ? 'dist/outer' : cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : noses ? 'dist/noses' : 'dist/faces');
 mkdirSync(output, { recursive: true });
 // Přístup ke scéně je součástí pouze tohoto testovacího serveru.
 const comparison = `
@@ -164,6 +168,48 @@ window.compareClothes = async (who, mode) => {
       camera.lookAt(target);
       toon.render(scene,camera);
       ctx.drawImage(canvas,i*w,row*h,w,h);
+    }
+  }
+  return sheet.toDataURL();
+};
+window.compareBodies = async (who) => {
+  const { Brain } = await import('/packages/character/src/behavior/brain.js');
+  sex = who;
+  setTris(LEVELS.at(-1));
+  const sets = ${JSON.stringify(bodies)};
+  const close = ${process.argv.includes('--close')};
+  const w = close ? 380 : 300, h = close ? 400 : 480;
+  const sheet = document.createElement('canvas');
+  sheet.width = sets.length * w;
+  sheet.height = 32 + h * 4;
+  const ctx = sheet.getContext('2d');
+  ctx.font = '14px sans-serif';
+  ctx.fillStyle = 'white';
+  ctx.textAlign = 'center';
+  renderer.setSize(w,h,false);
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  for (const [i,text] of sets.entries()) {
+    const person = readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + text + '. Krátké vlasy.', who).character;
+    setCharacter(person);
+    await refresh();
+    while (simplify.pending) await new Promise(resolve => setTimeout(resolve, 10));
+    if (body?.sex !== who) throw Error(statusEl.textContent);
+    // Vlastní mozek bez náhody, aby šly snímky porovnat.
+    const brain = new Brain({ behavior: person.behavior });
+    brain.setRig(body.rig);
+    for (let t = 0; t < 1.5; t += 1/60) brain.update(1/60);
+    body.root.rotation.set(0,0,0);
+    body.root.updateMatrixWorld(true);
+    for (let frame = 0; frame < 12; frame++) body.wardrobe.animate(1/60);
+    const target = new THREE.Vector3(body.root.position.x, close ? body.shape.metrics.height * 0.64 : 0.95, body.root.position.z);
+    const away = close ? 2.3 * body.shape.metrics.size : 4.6;
+    ctx.fillText(text || 'výchozí', (i+0.5)*w, 22);
+    for (const [row,angle] of [0,Math.PI/4,Math.PI/2,Math.PI].entries()) {
+      camera.position.set(Math.sin(angle)*away,0.1,Math.cos(angle)*away).add(target);
+      camera.lookAt(target);
+      toon.render(scene,camera);
+      ctx.drawImage(canvas,i*w,32+row*h,w,h);
     }
   }
   return sheet.toDataURL();
@@ -384,11 +430,11 @@ try {
     return r.result.value;
   };
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
-  if (!noses) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
+  if (!noses && !bodies) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
   if (outer) await evaluate('checkHeadwear()');
-  const modes = randomFaces ? ['random'] : eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
+  const modes = bodies ? ['body'] : randomFaces ? ['random'] : eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
   for (const sex of ['female', 'male']) for (const mode of modes) {
-    const png = await evaluate(`${randomFaces ? 'compareRandom' : noses ? 'compareNoses' : ['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
+    const png = await evaluate(`${bodies ? 'compareBodies' : randomFaces ? 'compareRandom' : noses ? 'compareNoses' : ['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');
     writeFileSync(path, Buffer.from(png.split(',')[1], 'base64'));
     console.log(path);
