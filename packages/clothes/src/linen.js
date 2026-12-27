@@ -1,3 +1,4 @@
+import { finish } from './finish.js';
 import * as THREE from 'three';
 import { SkinSource, breathe, correctiveShader } from '@chargen/character';
 import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/common';
@@ -270,6 +271,7 @@ function fabric(body, height, item, material) {
       }
       diffuseColor.rgb *= 0.86 + 0.14*smoothstep(0.009,0.012,hem) - stitch*0.22 + dot(thread,vec2(0.055));
       `);
+    finish(shader, material);
   };
   return mat;
 }
@@ -621,6 +623,10 @@ export class Wardrobe {
         mesh.fullIndex = mesh.cutIndex = mesh.geometry.index;
         // Volná látka a plášť se hýbou. Zjednodušujeme je v podobě, ve které byly ušité.
         mesh.still = mesh.cloth || key === 'cape:clasp' || mesh.articulation ? mesh.geometry.attributes.position.array.slice() : null;
+        // Na volné nohavici je podkladová noha užší. Vzor patří na hotový střih.
+        // Simulované díly už mají kopii počáteční polohy pro zjednodušování.
+        mesh.geometry.setAttribute('cutPoint', mesh.still
+          ? new THREE.BufferAttribute(mesh.still, 3) : mesh.geometry.attributes.position);
       }
       // Co kus zakrývá, to další vrstva obalí.
       if (mesh.thickness) layers.push({ key, item, mesh, cut: mesh.revision, thickness: mesh.thickness, solid: mesh.solid });

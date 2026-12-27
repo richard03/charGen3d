@@ -22,15 +22,6 @@ export const DEFAULT_BEHAVIOR = Object.freeze(Object.fromEntries(KEYS.map((k) =>
 // Bolavá noha má smysl jen u kulhání a belhání.
 export const lame = ({ trouble }) => trouble === 'limp' || trouble === 'hobble';
 
-export function randomBehavior(random = Math.random) {
-  // Výraznější rysy jsou vzácnější, aby každý druhý člověk nevrávoral.
-  const odds = { mood: 0.6, style: 0.5, pace: 0.5, trouble: 0.2, leg: 0.5, posture: 0.5, arms: 0.6, restlessness: 0.6, activity: 0.7 };
-  return Object.fromEntries(KEYS.map((k) => {
-    const [first, ...rest] = Object.keys(BEHAVIOR[k].values);
-    return [k, random() < odds[k] ? rest[Math.floor(random() * rest.length)] : first];
-  }));
-}
-
 // Vrátí úplné chování; chybějící vlastnosti jsou výchozí. Neplatnou vlastnost ohlásí přes invalid(cesta).
 export function loadBehavior(value, invalid) {
   if (value === undefined) return { ...DEFAULT_BEHAVIOR };

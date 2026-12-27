@@ -152,7 +152,7 @@ export const SHELLS = {
   vest: outer, gambeson: { ...outer, tube: armorSkirt }, mail: { ...outer, field: (v,L) => top(v,L,0.036,'elbow',L.waist-0.055), tube: armorSkirt },
   coat: { ...outer, tube: (L,o) => o.length === 'hip' ? null : {
     top: L.waist + 0.015, bottom: legEnd(L,o.length), flare:0.065, gap:0.011 } },
-  cape: { tube: (L, o) => ({ top: L.neck, bottom: legEnd(L, o.length) }) },
+  cape: { tube: (L, o) => ({ top: L.neck, bottom: legEnd(L, o.length), clasp: o.clasp }) },
   hose: { gap: 0.0012, smooth: 0.15, last: true, field: (v, L) => by(v, { trunk: L.waist - v.y, leg: L.waist - v.y }) },
   trousers: { gap: 0.003, smooth: 0.5,
     field: (v, L, o) => by(v, { trunk: L.waist - v.y, leg: Math.min(L.waist - v.y, v.y - legEnd(L, o.length)) }),
@@ -752,14 +752,23 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     return best;
   };
   const data = Object.fromEntries(Object.keys(SIZES).map((k) => [k, []]));
-  // Boky a břicho se v hlubokém dřepu rozšiřují. U plnějších tvarů ponecháme vůli původního střihu.
+  // Sukně kopíruje tělo i spodní vrstvy až ke kyčlím. Šířka střihu se projeví až pod nimi.
+  const skirt = options.item === 'skirt';
   const fullness = Math.max(shape.params.fat, shape.params.belly, shape.params.hips);
-  const waistFit = options.item === 'skirt' ? 0.67 * (1 - smoothstep(fullness, 0.25, 0.85)) : 0;
+  // Plnější břicho potřebuje u pasu vůli pro hluboký dřep.
+  const waistFit = skirt ? 1 - smoothstep(fullness, 0.4, 0.95) : 0;
+  const release = Math.min(N - 1, Math.ceil((top - L.crotch) / step));
+  const folds = (angle, down) => Math.sin(angle * 9 + down * 1.4) + 0.35 * Math.cos(angle * 5 - down * 3);
+  const ease = (down, fold) => scale * (gap * smoothstep(down, 0, 0.25) + flare * down ** 1.6
+    + down * (0.004 + flare * 0.04) * fold);
   const outer = heights.map(() => new Float32Array(M));
   for (let k = 0; k < N; k++) {
     const down = k / (N - 1);
-    const waistBlend = smoothstep(top - heights[k], 0, 0.065 * scale);
-    const waist = waistFit && waistBlend < 1 && waistRadii(shape, heights[k], cz, M, layers);
+    const depth = (top - heights[k]) / scale;
+    const fit = skirt ? lerp(waistFit, 1, smoothstep(depth, 0.04, 0.10)) : 0;
+    const sideFit = smoothstep(heights[k] - L.crotch, -0.085 * scale, 0.025 * scale);
+    const followBody = seam ? 1 : lerp(waistFit, 1, smoothstep(depth, 0, 0.07));
+    const waist = fit && sideFit && waistRadii(shape, heights[k], cz, M, layers);
     const bodyFront = 1 - smoothstep(down, 0.1, 0.65);
     // Vzadu jde sukně s hýžděmi až pod rozkrok (v dřepu se hýždě roztáhnou dozadu).
     const bodyBack = Math.max(bodyFront, 1 - smoothstep(L.crotch - heights[k], 0.04, 0.2));
@@ -767,16 +776,27 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
       const slit = open ? 0.32+0.19*down : 0;
       const angle = slit + (m / M) * (2 * Math.PI - 2*slit);
       const bin = Math.round(angle * M / (2*Math.PI)) % M;
-      const body = lerp(bodyFront, bodyBack, smoothstep(-Math.cos(angle), 0, 0.6)) * (seam ? 1 : smoothstep(top - heights[k], 0, 0.07 * scale));
+      const body = lerp(bodyFront, bodyBack, smoothstep(-Math.cos(angle), 0, 0.6)) * followBody;
       // Pod kolenem jde sukně s lýtky: v dřepu lem zůstane dole u kotníků a látka vede přes kolena.
       const shin = smoothstep(L.knee + 0.04 - heights[k], 0, 0.14);
       const leg = lerp(smoothstep(down, 0, 0.6) * (0.55 + 0.4 * Math.abs(Math.cos(angle))), 1, shin);
-      const fold = Math.sin(angle * 9 + down * 1.4) + 0.35 * Math.cos(angle * 5 - down * 3);
-      let r = radius[k][bin] + scale * (gap * smoothstep(down, 0, 0.25) + flare * down ** 1.6
-        + down * (0.004 + flare * 0.04) * fold);
+      const fold = folds(angle, down);
+      let r = radius[k][bin] + ease(down, fold);
       if (waist?.[bin]) {
-        const fitted = waist[bin] + 0.012 * scale;
-        r = lerp(r, Math.min(r, fitted), (1 - waistBlend) * waistFit);
+        // Na bocích látka přiléhá níž než mezi stehny.
+        const side = smoothstep(Math.abs(Math.sin(angle)), 0.65, 0.95);
+        const contact = fit * lerp(smoothstep(heights[k], L.crotch, L.hip), sideFit, side);
+        const fitted = waist[bin] + scale * lerp(0.011, 0.006, smoothstep(depth, 0.02, 0.08));
+        r = lerp(r, fitted, contact);
+      }
+      // Z břicha látka padá k přednímu okraji sukně bez prohlubně pod pasem.
+      if (skirt && k > 1 && k < release) {
+        const front = smoothstep(Math.cos(angle), 0.25, 0.85);
+        const fall = (k - 1) / (release - 1);
+        const at = release / (N - 1);
+        const end = radius[release][bin] + ease(at, folds(angle, at));
+        const line = lerp(outer[1][bin], end, fall);
+        r = lerp(r, Math.max(r, line), front);
       }
       if (seam?.[bin]) r = lerp(seam[bin] - 0.001 * scale, r, smoothstep(top - heights[k], 0, settle * scale));
       if (lowest) r = Math.max(r, lowest[k][bin] + 0.001 * scale);
@@ -833,7 +853,7 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     }
     thickness[i] = Math.max(0, (r - Math.hypot(x, z)) / scale) + 0.005;
   }
-  return { geometry: finish(data, triangles), thickness, grid: { M, N, open, full: options.item === 'skirt' } };
+  return { geometry: finish(data, triangles), thickness, grid: { M, N, open, full: skirt } };
 }
 
 export { SIZES };

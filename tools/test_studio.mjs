@@ -1,6 +1,6 @@
 import { ageOf, yearsOf, appearance } from '../packages/character/src/body/age.js';
 import assert from 'node:assert/strict';
-import { individualize, randomFace, randomDescription } from '../packages/character/src/text/studio.js';
+import { individualize, randomFace, randomDescription } from '@chargen/generators';
 import { generate, loadConfig, loadText, readDescription, saveConfig, saveText } from '../app/person.js';
 import { historyOf } from '../app/files.js';
 import { HIDDEN, describe, difference, hasTag, ladder, toggleTag } from '../packages/character/src/text/describe.js';

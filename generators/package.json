@@ -1,0 +1,12 @@
+{
+  "name": "@chargen/generators",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Náhodné generátory postavy, obličeje, vlasů, barev, líčení, oblečení a chování",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "@chargen/character": "0.1.0",
+    "@chargen/clothes": "0.1.0"
+  }
+}

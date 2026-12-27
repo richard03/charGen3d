@@ -4,5 +4,5 @@ export { hairCover } from './src/gear.js';
 export { tuckShader } from './src/tuck.js';
 export {
   CLOTHES_GROUPS, GARMENTS, WEARABLE, clothesIn, colorWord, dressGroup, fabrics, groupOf, headCover, linen, loadOutfit, materialsFor,
-  outfitPart, outfitWords, piece, randomGroup, randomOutfit, recolorOutfit, underwear,
+  ordered, outfitPart, outfitWords, piece, underwear,
 } from './src/outfit.js';

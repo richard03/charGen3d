@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "generators"
   ],
   "scripts": {
     "dev": "vite --open",
@@ -16,6 +17,7 @@
     "@chargen/character": "0.1.0",
     "@chargen/clothes": "0.1.0",
     "@chargen/common": "0.1.0",
+    "@chargen/generators": "0.1.0",
     "@chargen/scene": "0.1.0",
     "three": "^0.187.0"
   },

@@ -1,4 +1,4 @@
-import { latest, reduceCover } from '@chargen/common';
+import { latest, reduceCover, patchSurface } from '@chargen/common';
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
@@ -552,7 +552,9 @@ export class Hair {
         skinThin = max(skinThin, 0.46 * ala * smoothstep(0.08,0.11,vHead.z));
         float bloodAmount = vBlood + 0.4 * skinThin; // uši jsou prokrvené
         ${bloodTint}
-        float skinPores = grain * 0.00002 + wrinkle * 0.001;
+        // Pigment a póry i mimo obličej, pod barvou rtů a vousů.
+        diffuseColor.rgb *= 1.0 + texelDetail.r * vec3(0.10, 0.16, 0.18);
+        float skinPores = texelDetail.b * 0.000055 + grain * 0.00002 + wrinkle * 0.001;
         // Rty: obrys se srdíčkem nahoře a obloukem dole, koutky klesají.
         float lipMask = 0.0;
         if (vHead.z > 0.0) {
@@ -581,7 +583,8 @@ export class Hair {
             diffuseColor.rgb = mix(diffuseColor.rgb, brow.rgb, brow.a);
           }
         }`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor - sheen, 0.44, lipMask) + grain * 0.11, 0.32, 0.86);');
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor - sheen, 0.44, lipMask) + grain * 0.11 + texelDetail.b * 0.16, 0.32, 0.86);');
+      patchSurface(shader, 'vHead * 12.0');
       shader.fragmentShader = skinLighting(shader.fragmentShader)
         .replace('normal = skinBump(', 'skinThin = max(skinThin, smoothstep(70.0, 160.0, skinCurve) * step(0.17, length(vHead)));\n      normal = skinBump(');
     };

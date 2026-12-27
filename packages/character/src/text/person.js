@@ -1,6 +1,6 @@
 import { newCharacter } from './read.js';
 import { readDescription } from './describe.js';
-import { generate, loadConfig, loadText, saveConfig, saveText } from './studio.js';
+import { loadConfig, loadText, saveConfig, saveText } from './studio.js';
 
 // Postava sama je { shape, groom, colors }. Další moduly k ní přidávají doplňky, třeba oblečení (outfit) nebo chování
 // (behavior). personWith vrátí čtení a zápis postavy i se zadanými doplňky; personWith([]) je postava samotná.
@@ -15,11 +15,9 @@ import { generate, loadConfig, loadText, saveConfig, saveText } from './studio.j
 // }
 // V popisu a v JSON jdou doplňky v zadaném pořadí, z textu si berou věty od posledního.
 export function personWith(parts = []) {
-  const extras = (sex) => Object.fromEntries(parts.map((part) => [part.key, part.empty(sex)]));
   return {
     newCharacter: (sex) => newCharacter(sex, parts),
     readDescription: (text, sex) => readDescription(text, sex, parts),
-    generate: (sex, random) => ({ ...generate(sex, random), ...extras(sex) }),
     saveText: (sex, person) => saveText(sex, person, parts),
     loadText: (text) => loadText(text, parts),
     saveConfig,

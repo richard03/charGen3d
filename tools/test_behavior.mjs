@@ -9,7 +9,8 @@ import { Brain } from '../packages/character/src/behavior/brain.js';
 import { parseCommand } from '../packages/character/src/behavior/commands.js';
 import { solveArms } from '../packages/character/src/behavior/arms.js';
 import { mannerOf } from '../packages/character/src/behavior/manners.js';
-import { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, behaviorWords, loadBehavior, randomBehavior } from '../packages/character/src/behavior/behavior.js';
+import { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, behaviorWords, loadBehavior } from '../packages/character/src/behavior/behavior.js';
+import { randomBehavior } from '../generators/behavior.js';
 import { loadConfig, readDescription, saveConfig, saveText } from '../app/person.js';
 
 const DT = 1 / 60;

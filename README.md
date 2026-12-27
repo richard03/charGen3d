@@ -8,7 +8,7 @@ V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte př
 
 ## Moduly
 
-Postava (i s chováním), oblečení, scéna a jejich společné nástroje jsou samostatné balíčky v `packages/`, které jde použít i v jiných projektech. Uživatelské rozhraní je v `app/`. Závislosti a ukázky použití popisuje [packages/README.md](packages/README.md).
+Postava (i s chováním), oblečení, scéna a jejich společné nástroje jsou samostatné balíčky v `packages/`, které jde použít i v jiných projektech. Náhodné generátory jsou ve složce `generators/`, každý v samostatném souboru. Uživatelské rozhraní je v `app/`. Závislosti a ukázky použití popisuje [packages/README.md](packages/README.md).
 
 ## Scéna
 

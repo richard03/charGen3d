@@ -293,6 +293,7 @@ window.compareRandom = async (who) => {
   renderer.setSize(w,h,false);
   camera.aspect = w/h;
   camera.updateProjectionMatrix();
+  const { randomCharacter } = await import('@chargen/generators');
   const labels = ['Původní generátor obličeje', 'Náhodná postava', 'Nový generátor obličeje'];
   for (const [row,label] of labels.entries()) {
     let seed = 12345;
@@ -301,7 +302,7 @@ window.compareRandom = async (who) => {
     ctx.fillText(label,12,y+22);
     for (let col = 0; col < cols; col++) {
       let shape;
-      if (row === 0) shape = generate(who,random).shape;
+      if (row === 0) shape = randomCharacter(who,random).shape;
       if (row === 1) {
         const {character,ops} = readDescription(randomDescription(who,random),who);
         shape = individualize(character,who,ops,col).shape;
@@ -328,8 +329,7 @@ window.compareFaces = async (who, mode) => {
   const lids = mode === 'eyes';
   const pixelRatio = renderer.getPixelRatio();
   if (motion) renderer.setPixelRatio(who === 'male' ? 2 : 1);
-  const { individualize } = await import('/packages/character/src/text/studio.js');
-  const custom = ${JSON.stringify(faces ?? null)};
+    const custom = ${JSON.stringify(faces ?? null)};
   const labels = custom ?? (lids ? ['35 let', 'mandlové oči', 'kulaté oči', 'přivřené oči'] : motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
     : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let']);
   const w = lids ? 360 : 290, h = lids ? 180 : 352;

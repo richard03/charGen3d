@@ -17,12 +17,12 @@ export { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, naturalLips, 
 export { Brain } from './src/behavior/brain.js';
 export { parseCommand } from './src/behavior/commands.js';
 export { JOINT_GROUPS, POSES } from './src/behavior/poses.js';
-export { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, behaviorPart, behaviorWords, lame, loadBehavior, randomBehavior } from './src/behavior/behavior.js';
+export { BEHAVIOR, DEFAULT_BEHAVIOR, behaviorIn, behaviorPart, behaviorWords, lame, loadBehavior } from './src/behavior/behavior.js';
 
-// Popis, JSON a náhodné postavy
+// Popis a JSON
 export { personWith } from './src/text/person.js';
 export { HIDDEN, describe, difference, readDescription, tagColor, tagSex } from './src/text/describe.js';
-export { generate, individualize, loadConfig, loadText, newSeed, randomDescription, randomFace, saveConfig, saveText } from './src/text/studio.js';
+export { loadConfig, loadText, saveConfig, saveText } from './src/text/studio.js';
 export { newCharacter } from './src/text/read.js';
 export { PICK_MENU, PICK_TAGS, pick, pickLabel, picked } from './src/text/menu.js';
 export { GROOM_ROWS } from './src/text/numbers.js';
@@ -31,3 +31,9 @@ export { GROOM_ROWS } from './src/text/numbers.js';
 export { correctiveShader } from './src/body/correct.js';
 export { breathe } from './src/face/life.js';
 export { SkinSource } from './src/body/skinSource.js';
+
+// Pro náhodné generátory (složka generators): slova z nabídek a jejich význam
+export { SHAPE_MENU } from './src/body/adjectives.js';
+export { ladder } from './src/text/describe.js';
+export { applyOps, readOps } from './src/text/read.js';
+export { sexIn } from './src/text/sex.js';

@@ -28,7 +28,7 @@ export class Cloth {
     this.scale = shape.metrics.size;
     this.fabric = fabrics[material];
     const attr = mesh.geometry.attributes;
-    const {centerZ} = landmarks(shape,true);
+    const { centerZ, waist, hip, crotch } = landmarks(shape, true);
     this.points = Array.from({ length: M * N }, (_, i) => {
       const row = Math.floor(i / M);
       const index = row * (segments+1) + i%M;
@@ -39,11 +39,16 @@ export class Cloth {
         if (w) bones.push([attr.skinIndex.getComponent(index, j), w]);
       }
       const angle = Math.atan2(rest.x,rest.z - centerZ);
-      return { panel:this, index, rest, bones, base: v(), outward: new Vector3(Math.sin(angle), 0, Math.cos(angle)), dir: v(), target: v(), prev: v(), p: v(), inverse: new Matrix4(),
+      const outward = new Vector3(Math.sin(angle), 0, Math.cos(angle));
+      const fitted = full ? smoothstep(rest.y, crotch - 0.10 * this.scale, crotch + 0.02 * this.scale) : 0;
+      const front = full && rest.y < crotch && outward.z > 0.4 ? v() : null;
+      // Při ohnutí potřebuje látka nejvíc místa vpředu přes stehno a koleno.
+      // Rezerva nabíhá pod kyčlemi, aby se v pase nezměnil střih.
+      const clearance = full ? smoothstep(hip - rest.y, 0, hip - crotch) * (outward.z > 0.4 ? 0.016 : 0.008) : 0;
+      return { panel:this, index, rest, bones, clearance, fitted, base: v(), outward, dir: v(), front, target: v(), prev: v(), p: v(), inverse: new Matrix4(),
         mass: smoothstep(row, 0, N * 0.3), down: row / (N - 1) };
     });
     // Opěrné roviny břicha nad kyčlemi. Při dřepu se k nim zvednou i nižší prstence.
-    const { waist, hip } = landmarks(shape, true);
     const { share } = cuttingMap(shape);
     this.hipY = hip;
     this.support = new Float32Array(M);
@@ -59,6 +64,8 @@ export class Cloth {
     this.hidden = 0; // jaký podíl délky shora zakrývají jiné šosy (nic neodtlačuje)
     this.hipRadius = 0;
     for (const a of this.points) if (a.down < 0.28) this.hipRadius = Math.max(this.hipRadius, Math.abs(a.rest.x) / this.scale);
+    // Předloktí potřebují prostor i pro látku odtlačenou zvednutým stehnem.
+    if (full) this.hipRadius += 0.018;
     // Každý uzel nese čtvrtinu sousedních polí. Váhy normalizujeme
     // střední plochou kvůli měřítku a odlišným rozlišením panelů.
     const stride = full ? 1 : 2;
@@ -103,7 +110,7 @@ export class Cloth {
     for (const side of ['_l', '_r']) {
       const bone = name => shape.byName.get(name + side).bone;
       this.capsules.push(
-        { start: bone('thigh'), end: bone('calf'), r1: 0.138 * size, r2: 0.088 * size },
+        { thigh: true, start: bone('thigh'), end: bone('calf'), r1: 0.138 * size, r2: 0.088 * size },
         { start: bone('calf'), end: bone('foot'), r1: 0.087 * size, r2: 0.057 * size },
       );
     }
@@ -132,6 +139,7 @@ export class Cloth {
     }
     // Stejná lineární kombinace matic jako v shaderu, bez akumulace deformace.
     const bend = Math.max(capsules[0].bend, capsules[2].bend);
+    const flex = Math.min(1, bend * 2);
     const matrices = mesh.skeleton.boneMatrices;
     const matrix = new Matrix4();
     const pelvis = new Matrix4().fromArray(matrices, this.pelvis * 16);
@@ -144,6 +152,7 @@ export class Cloth {
       e.fill(0);
       for (const [id, w] of a.bones) for (let j = 0; j < 16; j++) e[j] += w * matrices[16 * id + j];
       a.target.copy(a.rest).applyMatrix4(matrix);
+      a.front?.copy(a.outward).transformDirection(matrix);
       a.fixed = !a.mass || Math.abs(matrix.determinant()) < 0.02;
       if (!a.fixed) a.inverse.copy(matrix).invert();
       if (!this.ready || a.fixed || a.p.distanceToSquared(a.target) > 0.25 * scale * scale) {
@@ -185,19 +194,28 @@ export class Cloth {
         // Stabilizace při skokové změně pózy. Korekce kontaktu má poslední slovo.
         delta.subVectors(a.p, a.target).clampLength(0, 0.115 * scale * a.mass);
         a.p.copy(a.target).add(delta);
+        const padding = a.clearance * flex;
         for (const c of capsules) {
           const t = clamp(delta.subVectors(a.p, c.a).dot(c.axis) / c.lengthSq, 0, 1);
           const d = delta.addScaledVector(c.axis, -t).length();
-          const radius = c.r1 + t * (c.r2 - c.r1) + scale * ((0.035 + (this.full ? 0 : 0.006)) * c.bend - 0.021 * (1 - bend)) * (1 - t);
-          if (d < radius && d > 1e-7) a.p.addScaledVector(delta, (radius - d) / d);
+          const radius = scale * padding + c.r1 + t * (c.r2 - c.r1) + scale * ((0.035 + (this.full ? 0 : 0.006)) * c.bend - 0.021 * (1 - bend)) * (1 - t);
+          if (d >= radius) continue;
+          // Při rychlém pokrčení může přední díl přeskočit osu stehna.
+          // V takovém případě ho vraťme ven ve směru, který určuje kostra.
+          if (a.front && c.thigh && c.bend > 0 && t > 0.25 && delta.dot(a.front) < 0) {
+            a.p.addScaledVector(a.front, radius - delta.dot(a.front));
+          } else if (d > 1e-7) a.p.addScaledVector(delta, (radius - d) / d);
         }
         // Kolem pasu nesmí kontakt s přednoženou nohou vtlačit sukni do břicha.
         const inward = Math.min(delta.subVectors(a.p, a.target).dot(a.dir),
           delta.subVectors(a.p, a.base).dot(a.dir) * (1 - smoothstep(a.down, 0.22, 0.4)));
         if (inward < 0) a.p.addScaledVector(a.dir, -inward * (1 - smoothstep(a.down, 0.1, 0.48)));
         const local = delta.subVectors(a.p, origin);
-        const overlap = a.support + scale * (0.003 + bend * 0.029) - local.dot(a.dir);
+        const overlap = a.support + scale * (0.003 + bend * (this.full && a.outward.z > 0.65 ? 0.032 : 0.029)) - local.dot(a.dir);
         if (overlap > 0) a.p.addScaledVector(a.dir, overlap * bend * smoothstep(local.dot(up) - this.hipY, -0.155 * scale, -0.055 * scale));
+        // V klidu je přesnější střih podle povrchu těla než hrubé kapsle stehen.
+        // Při zvednutí nohy postupně převezme tvarování kontakt s nohou.
+        if (a.fitted) a.p.lerp(a.target, a.fitted * (1 - flex));
         a.p.y = Math.max(0.006 * scale, a.p.y);
       }
     }

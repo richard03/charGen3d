@@ -1,0 +1,47 @@
+// Náhodný účes, vousy a obočí. Barvu vlasů losuje colors.js.
+import { HAIR_PARAMS, readDescription } from '@chargen/character';
+import { choose, weighted } from './random.js';
+
+// Váhy [muž, žena]. Účesy jen pro jedno pohlaví (culíky, kouty) mají u druhého nulu, protože by je čtení stejně odebralo.
+export const CUTS = {
+  'sestřih': [10, 1], 'ježek': [6, 0.3], 'podhol': [5, 0.7], 'patka': [4, 1], 'kouty': [4, 0], 'holá hlava': [4, 0],
+  'dlouhé vlasy': [2, 6], 'rozpuštěné vlasy': [1, 6], 'vlasy s ofinou': [1, 4], 'mikádo': [0.3, 4], 'pixie': [0.2, 2],
+  'shag': [1, 2], 'mulet': [2, 0.3], 'dredy': [1, 1], 'afro': [1.5, 1.5], 'číro': [0.4, 0.1],
+  'culík': [0, 5], 'dva culíky': [0, 1.5], 'cop': [0, 4], 'dva copy': [0, 3], 'drdol': [0, 4],
+};
+const BEARDS = {
+  'dvoudenní strniště': [5, 0], 'plnovous': [4, 0], 'kruhová bradka': [3, 0], 'kozí bradka': [2, 0], 'knír': [2, 0],
+  'mroží knír': [1, 0], 'licousy': [1, 0], 'kotlety': [1, 0], 'řídítka': [0.5, 0], 'vousy do copu': [0.5, 0],
+};
+const BROWS = { 'přirozené obočí': [3, 3], 'rovné obočí': [3, 1], 'obloukové obočí': [1, 4], 'zalomené obočí': [1.5, 1.5], 'srostlé obočí': [1, 0.2] };
+const BROW_TRAITS = { 'husté': [3, 1], 'řídké': [1, 1], 'tlusté': [2, 0.5], 'tenké': [0.5, 3], 'klenuté': [1, 3] };
+const TEXTURES = ['vlnité', 'kudrnaté', 'rovné', 'rozcuchané', 'husté', 'řídké'];
+// Běžné účesy, když text střih nejmenuje (holá hlava, číro nebo dredy by si pod „muž“ nikdo nepředstavil).
+export const COMMON_CUTS = {
+  male: ['sestřih', 'sestřih', 'sestřih', 'ježek', 'podhol', 'patka'],
+  female: ['dlouhé vlasy', 'dlouhé vlasy', 'rozpuštěné vlasy', 'vlasy s ofinou', 'mikádo', 'culík', 'cop', 'drdol', 'pixie'],
+};
+const KEYS = HAIR_PARAMS.map(([key]) => key);
+
+export const cutWord = (sex, random) => weighted(CUTS, sex, random);
+export const isBald = (cut) => cut === 'holá hlava';
+export const textureWord = (random) => `${choose(TEXTURES, random)} vlasy`;
+export const beardWord = (sex, random) => weighted(BEARDS, sex, random);
+export const browWord = (sex, random) => weighted(BROWS, sex, random);
+export const browTraitWord = (sex, random) => `${weighted(BROW_TRAITS, sex, random)} obočí`;
+
+export function hairWords(sex, random) {
+  const cut = cutWord(sex, random);
+  const words = [cut];
+  if (!isBald(cut) && random() < 0.4) words.push(textureWord(random));
+  if (sex === 'male' && random() < 0.55) words.push(beardWord(sex, random));
+  if (random() < 0.5) words.push(browWord(sex, random));
+  if (random() < 0.4) words.push(browTraitWord(sex, random));
+  return words;
+}
+
+// { groom: účes, vousy a obočí ve výchozí barvě, shape: řídnutí vlasů }
+export function randomHair(sex, random = Math.random) {
+  const { groom, shape } = readDescription(hairWords(sex, random).join('. '), sex).character;
+  return { groom, shape: Object.fromEntries(Object.entries(shape).filter(([key]) => KEYS.includes(key))) };
+}

@@ -1,3 +1,4 @@
+import { finish } from './finish.js';
 import * as THREE from 'three';
 import { cuttingMap, landmarks, waistRadii } from './shell.js';
 
@@ -206,5 +207,6 @@ export function gearMaterial(g) {
     mat.metalness = 0.88;
     mat.roughness = 0.21;
   }
+  mat.onBeforeCompile = shader => finish(shader, g.material);
   return mat;
 }

@@ -1,6 +1,6 @@
 # Moduly
 
-Aplikace se skládá ze pěti částí. Čtyři jsou samostatné balíčky, které jde použít i v jiném projektu, pátá je aplikace sama.
+Aplikace se skládá ze šesti částí. Pět je samostatných balíčků, které jde použít i v jiném projektu, šestá je aplikace sama.
 
 | Modul | Obsah | Potřebuje |
 |---|---|---|
@@ -8,6 +8,7 @@ Aplikace se skládá ze pěti částí. Čtyři jsou samostatné balíčky, kter
 | `@chargen/character` | 3D model postavy bez oblečení (tělo, obličej, vlasy, kostra), pohyb, příkazy, nálada a povaha, pózy, slovní popis, JSON, barvy postavy, export GLB, soubory modelů | common |
 | `@chargen/clothes` | Šatník, střihy, simulace látky, barvy a materiály oblečení, jeho popis a JSON | character, common |
 | `@chargen/scene` | 3D scéna s postavami, výběr a chůze klikáním, popis scény v JSON | character |
+| `@chargen/generators` | Náhodné generátory: celá postava, tělo, obličej, vlasy, barvy, líčení, oblečení, chování. Leží mimo `packages/`, ve složce `generators/` | character, clothes |
 | `app/` | Uživatelské rozhraní: panely, historie, ukládání souborů, ruční pózování, kreslený styl | všechny |
 
 Každý balíček má veřejné rozhraní v `index.js`, ostatní soubory jsou vnitřní. Hranice hlídá `node tools/test_modules.mjs`.
@@ -27,7 +28,7 @@ character/
     hair/        ← vlasy, vousy a obočí
     skeleton/    ← kostra a klouby (rig.js), dotyky paží s tělem
     behavior/    ← pohyb, příkazy, nálada, pózy
-    text/        ← slovní popis, JSON, náhodné postavy
+    text/        ← slovní popis, JSON
     colors.js    ← barvy postavy
 ```
 
@@ -35,7 +36,7 @@ Do `common` patří jen to, co potřebuje víc modulů a co o postavě nic neví
 
 ## Použití v jiném projektu
 
-Zkopírujte potřebné složky z `packages/` (i s moduly, na kterých závisí) do složky `packages/` nového projektu a přidejte je do jeho `package.json`:
+Zkopírujte potřebné složky z `packages/`, případně i složku `generators/` (vždy s moduly, na kterých závisí), do složky `packages/` nového projektu a přidejte je do jeho `package.json`:
 
 ```json
 {
@@ -49,7 +50,8 @@ Moduly jsou zdrojové soubory ES a počítají se sestavením přes Vite. Kvůli
 ### Samotná postava
 
 ```js
-import { createBodyLoader, individualize, newSeed, readDescription } from '@chargen/character';
+import { createBodyLoader, readDescription } from '@chargen/character';
+import { individualize, newSeed } from '@chargen/generators';
 
 const bodies = createBodyLoader();
 const { sex, character, ops } = readDescription('Vysoká žena. Zelené oči.', 'female');
@@ -61,6 +63,33 @@ body.update(dt);
 ```
 
 `saveConfig` a `loadConfig` převádějí postavu na JSON a zpět. Soubor s oblečením a chováním přečte i postava bez doplňků, jen je vynechá.
+
+### Náhodné generátory
+
+```js
+import { randomBody, randomColors, randomFace, randomHair } from '@chargen/generators';
+
+randomBody('female');        // parametry těla
+randomFace('female', shape); // shape s novým obličejem
+randomHair('female');        // { groom, shape }: účes, vousy a obočí
+randomColors('female');      // { colors, hair, shape }: kůže, oči, líčení, barva vlasů, pihy
+```
+
+Každý generátor je v souboru pojmenovaném podle toho, co losuje. Jako poslední parametr bere funkci `random` (výchozí je `Math.random`); s vlastní funkcí jde výsledek zopakovat.
+
+| Soubor | Generátory |
+|---|---|
+| `character.js` | `randomCharacter` (celá postava), `randomDescription` (její krátký popis) |
+| `individualize.js` | `individualize` doplní, co popis neříká; `newSeed` |
+| `body.js` | `randomBody` |
+| `face.js` | `randomFace` |
+| `hair.js` | `randomHair` |
+| `colors.js` | `randomColors` |
+| `makeup.js` | `randomMakeup` |
+| `clothes.js` | `randomOutfit`, `randomUnderwear`, `randomArmor`, `randomGroup`, `recolorOutfit` |
+| `behavior.js` | `randomBehavior` |
+
+Pomůcky: `random.js` (výběry ze seznamů), `words.js` (význam slov), `shape.js` (mírné odchylky tvaru).
 
 ### S oblečením a chováním
 

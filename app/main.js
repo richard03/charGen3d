@@ -4,17 +4,20 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   AUTOMATIC, BEHAVIOR, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
   GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT, NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, Brain, ageOf, appearance, behaviorIn,
-  carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard, individualize, lame,
-  naturalLips, newSeed, paintedColors, parseCommand, pick, pickLabel, picked, randomBehavior, randomDescription, randomFace, tagColor,
+  carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard, lame,
+  naturalLips, paintedColors, parseCommand, pick, pickLabel, picked, tagColor,
   tagSex, yearsOf,
 } from '@chargen/character';
 import {
   GARMENTS, WEARABLE, addWardrobe, clothesIn, colorWord, dressGroup, fabrics, groupOf, hairCover, headCover, linen, materialsFor, piece,
-  randomGroup, randomOutfit, recolorOutfit, tuckShader, underwear,
+  tuckShader, underwear,
 } from '@chargen/clothes';
+import {
+  individualize, newSeed, randomBehavior, randomBody, randomColors, randomDescription, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
+} from '@chargen/generators';
 import { countRegions, createSimplifier } from '@chargen/common';
 import { download, historyOf } from './files.js';
-import { generate, loadConfig, loadText, newCharacter, person as format, readDescription, saveConfig, saveText } from './person.js';
+import { loadConfig, loadText, newCharacter, person as format, readDescription, saveConfig, saveText } from './person.js';
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
 
@@ -1135,30 +1138,27 @@ RANDOM.character = () => {
 };
 // Náhodná jen jedna část postavy, ostatní zůstane: tělo, obličej, účes (bez barvy vlasů), nebo barvy.
 function randomPart(change) {
-  const fresh = generate(sex);
-  replacePerson(sex, { ...change(fresh), outfit: outfits[sex], behavior: behaviors[sex] });
+  replacePerson(sex, { ...character(), ...change });
   report('');
 }
-const current = () => ({ shape: shapes[sex], groom: grooms[sex], colors: colors[sex] });
 function replaceShapeKeys(fresh, keys) {
   const shape = { ...shapes[sex] };
   for (const key of keys) {
-    if (key in fresh.shape) shape[key] = fresh.shape[key];
+    if (key in fresh) shape[key] = fresh[key];
     else delete shape[key];
   }
   return shape;
 }
-RANDOM.Shape = () => randomPart((fresh) => ({ ...current(), shape: replaceShapeKeys(fresh, BODY_KEYS) }));
-RANDOM.Face = () => {
-  replacePerson(sex, { ...character(), shape: randomFace(sex, shapes[sex]) });
-  report('');
+RANDOM.Shape = () => randomPart({ shape: replaceShapeKeys(randomBody(sex), BODY_KEYS) });
+RANDOM.Face = () => randomPart({ shape: randomFace(sex, shapes[sex]) });
+RANDOM.Hair = () => {
+  const { groom, shape } = randomHair(sex);
+  randomPart({ shape: replaceShapeKeys(shape, HAIR_KEYS), groom: { ...groom, color: grooms[sex].color } });
 };
-RANDOM.Hair = () => randomPart((fresh) => ({
-  ...current(), shape: replaceShapeKeys(fresh, HAIR_KEYS), groom: { ...fresh.groom, color: grooms[sex].color },
-}));
-RANDOM.Color = () => randomPart((fresh) => ({
-  shape: replaceShapeKeys(fresh, COLOR_KEYS), colors: fresh.colors, groom: { ...grooms[sex], color: fresh.groom.color },
-}));
+RANDOM.Color = () => {
+  const { colors: fresh, hair, shape } = randomColors(sex);
+  randomPart({ shape: replaceShapeKeys(shape, COLOR_KEYS), colors: fresh, groom: { ...grooms[sex], color: hair } });
+};
 RANDOM.outfit = () => wearOutfit(randomOutfit(sex));
 RANDOM.behavior = () => {
   behaviors[sex] = randomBehavior();

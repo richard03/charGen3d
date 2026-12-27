@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const DEPENDS = { common: [], character: ['common'], clothes: ['character', 'common'], scene: ['character'] };
+const DEPENDS = { common: [], character: ['common'], clothes: ['character', 'common'], scene: ['character'], generators: ['character', 'clothes'] };
+const homeOf = (name) => join(root, name === 'generators' ? name : `packages/${name}`);
 const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') && !f.includes('node_modules')).map((f) => join(dir, f));
 const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]);
 
 for (const [name, allowed] of Object.entries(DEPENDS)) {
-  const home = join(root, 'packages', name);
+  const home = homeOf(name);
   const spec = JSON.parse(fs.readFileSync(join(home, 'package.json'), 'utf8'));
   const declared = { ...spec.dependencies, ...spec.peerDependencies };
   assert.deepEqual(Object.keys(declared).filter((d) => d.startsWith('@chargen/')), allowed.map((d) => `@chargen/${d}`), name);
@@ -39,4 +40,34 @@ assert.deepEqual(bare.loadConfig(person.saveConfig('female', full.character)).ch
 const { outfitPart } = await import('@chargen/clothes');
 const dressed = personWith([outfitPart]).loadText('Muž. Kalhoty.').character;
 assert.ok(dressed.outfit.some((g) => g.item === 'trousers') && !('behavior' in dressed));
+
+// Generátory: každý jde použít sám, stejná náhoda dá stejný výsledek a vrátí jen svou část postavy.
+const g = await import('@chargen/generators');
+const { BEHAVIOR, COLOR_PARAMS, FACE_KEYS, HAIR_PARAMS, PARAMS } = await import('@chargen/character');
+const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const only = (shape, keys) => assert.ok(Object.keys(shape).every((key) => keys.includes(key)), Object.keys(shape).join());
+const names = (params) => params.map(([key]) => key);
+for (const who of ['male', 'female']) {
+  const made = { hair: new Set(), eyes: new Set(), painted: 0, body: new Set() };
+  for (let i = 1; i <= 60; i++) {
+    const twice = (make) => { const result = make(rng(i * 7919)); assert.deepEqual(make(rng(i * 7919)), result); return result; };
+    const shape = twice((random) => g.randomBody(who, random));
+    only(shape, names(PARAMS));
+    const hair = twice((random) => g.randomHair(who, random));
+    only(hair.shape, names(HAIR_PARAMS));
+    const colors = twice((random) => g.randomColors(who, random));
+    only(colors.shape, names(COLOR_PARAMS));
+    only(twice((random) => g.randomFace(who, {}, random)), FACE_KEYS);
+    assert.deepEqual(Object.keys(twice((random) => g.randomBehavior(random))), Object.keys(BEHAVIOR));
+    const makeup = twice((random) => g.randomMakeup(who, colors.colors.skin, random));
+    if (who === 'male') assert.ok(!makeup.lips && !makeup.shadow && !colors.colors.lips && !colors.colors.shadow);
+    // Složená z jednotlivých částí je to platná postava.
+    const whole = { ...person.newCharacter(who), shape: { ...shape, ...hair.shape, ...colors.shape }, groom: { ...hair.groom, color: colors.hair }, colors: colors.colors };
+    assert.deepEqual(person.loadConfig(person.saveConfig(who, whole)).character.groom, whole.groom);
+    made.hair.add(JSON.stringify(hair.groom)); made.eyes.add(colors.colors.eyes); made.body.add(JSON.stringify(shape));
+    made.painted += makeup.shadow ? 1 : 0;
+  }
+  assert.ok(made.hair.size > 20 && made.eyes.size > 5 && made.body.size > 50, JSON.stringify([made.hair.size, made.eyes.size, made.body.size]));
+  if (who === 'female') assert.ok(made.painted > 35);
+}
 console.log('Moduly v pořádku');

@@ -7,3 +7,6 @@ export { countRegions } from './src/mesh/triangles.js';
 
 // Text
 export { normalize } from './src/words.js';
+
+// Textura pleti a oděvů
+export { patchSurface } from './src/surface.js';
