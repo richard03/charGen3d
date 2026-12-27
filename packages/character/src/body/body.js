@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { naturalLips } from '../colors.js';
 import { Eyes } from '../face/eyes.js';
 import { FaceMotion } from '../face/life.js';
 import { prepareBlood } from '../face/skin.js';
@@ -142,7 +141,7 @@ export class Body {
     this.hair.detail.value.set(shape.freckles ?? 0, params.creases, oldness(params.age), params.character);
     this.hair.flush.value = shape.flush ?? 0;
     this.eyes.color.value.set(colors.eyes);
-    this.hair.setColors(colors.skin, colors.lips ?? naturalLips(colors.skin), colors);
+    this.hair.setColors(colors);
   }
 
   // Celý vzhled postavy najednou. cover: pokrývka hlavy, viz Hair.build.

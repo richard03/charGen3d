@@ -1,6 +1,7 @@
 import { latest, reduceCover } from '@chargen/common';
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
+import { naturalLids, naturalLips } from '../colors.js';
 import { correctiveShader } from '../body/correct.js';
 import { animateSkin } from '../face/life.js';
 import * as THREE from 'three';
@@ -359,9 +360,10 @@ export class Hair {
     this.soft = this.hairMaterial('soft');
     this.browLine = { value: new Float32Array(17).fill(20) };
     this.eyeShadow = { value: new THREE.Vector4(0, 0, 0, 0) };
+    this.female = body.sex === 'female';
     this.lashes = LASHES[body.sex];
     this.eyeRim = { value: body.sex === 'male' ? new THREE.Vector2(3.6, -6.3) : new THREE.Vector2(5.35, -5.1) };
-    this.lips = { color: { value: new THREE.Color() }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
+    this.lips = { color: { value: new THREE.Color() }, strength: { value: 0.6 }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
     this.detail = { value: new THREE.Vector4() };
     this.flush = { value: 0 }; // ruměnec tváří 0–1
     this.paintSkin(skinMaterial, body.life);
@@ -490,13 +492,14 @@ export class Hair {
       shader.uniforms.lidScale = life.lidScale;
       shader.uniforms.eyeAt = { value: new THREE.Vector4(eye.x, eye.y, eye.z, this.lashes) };
       shader.uniforms.lipColor = this.lips.color;
+      shader.uniforms.lipStrength = this.lips.strength;
       shader.uniforms.lipShape = this.lips.shape;
       shader.uniforms.headCenter = { value: center0 };
       shader.vertexShader = `uniform vec3 lidCenters[2]; uniform vec2 lidScale;\nattribute vec3 restPosition;\nattribute float blood;\nuniform vec4 mood, motion, eyeAt, lipShape; uniform vec3 headCenter;\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${shader.vertexShader}`
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
       this.patchSkin?.(shader);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform float lipStrength;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
@@ -560,7 +563,7 @@ export class Hair {
           float inside = v > 0.0 ? lipShape.z * pow(curve, 0.8) * bow - v : lipShape.w * pow(curve, 0.7) + v;
           lipMask = smoothstep(-0.0014, 0.0015, inside) * smoothstep(0.0, 0.06, curve);
           // Barva je poloprůhledná, kůže pod ní prosvítá. Míchá se v odmocnině, tedy zhruba tak, jak světlost vnímá oko.
-          vec3 tint = mix(sqrt(diffuseColor.rgb), sqrt(lipColor), 0.48 - skinDetail.z * 0.18);
+          vec3 tint = mix(sqrt(diffuseColor.rgb), sqrt(lipColor), lipStrength - skinDetail.z * 0.18);
           float lines = skinNoise(vec2(vHead.x * (970.0 - v*8500.0), v*160.0));
           tint *= 1.0 + 0.07 * lines * (1.0 - smoothstep(0.5, 1.6, pixel)) - 0.055 * smoothstep(0.0,0.004,v);
           diffuseColor.rgb = mix(diffuseColor.rgb, tint * tint * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.0015, abs(v)))), lipMask);
@@ -703,11 +706,14 @@ export class Hair {
 
 
   // Barva kůže a rtů; vlasy a obočí mají barvu v popisu účesu.
-  setColors(skin, lips, { shadow, shadowStrength = 65 } = {}) {
-    const tint = new THREE.Color(shadow ?? 0);
-    this.eyeShadow.value.set(tint.r, tint.g, tint.b, shadow ? shadowStrength / 100 : 0);
+  // Nenalíčené oči a rty mají přirozený odstín podle kůže, u žen výraznější.
+  setColors({ skin, lips, shadow, shadowStrength = 65 }) {
+    const tint = new THREE.Color(shadow ?? naturalLids(skin));
+    const bare = this.female ? 0.34 : 0.26;
+    this.eyeShadow.value.set(tint.r, tint.g, tint.b, shadow ? Math.max(bare, shadowStrength / 100) : bare);
+    this.lips.strength.value = lips ? 0.8 : this.female ? 0.72 : 0.6;
     this.skinMaterial.color.set(skin);
-    this.lips.color.value.set(lips);
+    this.lips.color.value.set(lips ?? naturalLips(skin));
   }
 
   // Náhradní materiál pro zobrazení normál, null = skutečné vlasy.

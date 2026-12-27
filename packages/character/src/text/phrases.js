@@ -45,6 +45,7 @@ export const REWRITES = [
 // Přirovnání a slova, která v sobě mají část těla i vlastnost. Význam je zase popis.
 // Slovo před nimi („trochu nosatý“) mění míru celého významu.
 export const MEANINGS = [
+  ['bez (?:liceni|make ?up\\w*|make-up\\w*|makeup\\w*)|nenalicen\\w*|nenamalovan\\w*', 'žádné oční stíny, přirozené rty'],
   // ustálená spojení
   ['kost a kuze|jen kosti|jako (?:kostlivec|kostra|smrtka|lunt|nitka|tycka|tyc|sirka|trtina|chrt|vyzle|parat\\w*|raj\\w*)', 'vychrtlá postava'],
   ['(?:jako )?hrom(?:em)? do polic\\w*|jako (?:hora|skala|medved|byk|bejk|buvol|vul|tur|kun)|hora svalu|same svaly|(?:samy|plny|plna) sval\\w*|svalovec|svalovk\\w*', 'statná postava'],

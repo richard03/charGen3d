@@ -30,6 +30,8 @@ Věk od 18 do 90 let mění geometrii obličeje a krku, pleť, obočí a vlasy. 
 
 > Žena. 75 let. Jemné vrásky, femininní obličej. Hnědé vlasy bez šedin.
 
+Když popis ženy o líčení mlčí, dostane oční stíny a barvu rtů náhodně. Určit je lze slovy „modré oční stíny“ nebo „červené rty“, vypnout slovy „bez líčení“.
+
 Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a vlastní barvy převádí na nejbližší slovní výrazy. Výraz tváře, směr pohledu a póza jsou dočasné.
 
 - **Zpět a Znovu** procházejí až 80 stavů vzhledu. Mimo vstupní pole fungují také Ctrl/Cmd+Z a Ctrl/Cmd+Shift+Z.

@@ -13,6 +13,8 @@ const outer = process.argv.includes('--outer');
 const cartoon = outer || process.argv.includes('--toon');
 const clothes = process.argv.includes('--clothes');
 const noses = process.argv.includes('--nose');
+// --faces="popis|popis": portréty s dopočítaným líčením a barvami, jak je uvidí uživatel; s --toon kresleně.
+const faces = process.argv.find(arg => arg.startsWith('--faces='))?.slice(8).split('|');
 // --close přiblíží paže a trup. --body nebo --body="popis|popis": celé postavy v klidu, jak je drží mozek, zepředu, ze tří čtvrtin, z boku a zezadu.
 const bodyArg = process.argv.find(arg => arg === '--body' || arg.startsWith('--body='));
 const bodies = bodyArg && (bodyArg.slice(7) || ['', 'Mohutná postava', 'Hubená postava', 'Vychrtlá postava', 'Ruce v bok', 'Založené ruce', 'Ruce za zády',
@@ -326,8 +328,10 @@ window.compareFaces = async (who, mode) => {
   const lids = mode === 'eyes';
   const pixelRatio = renderer.getPixelRatio();
   if (motion) renderer.setPixelRatio(who === 'male' ? 2 : 1);
-  const labels = lids ? ['35 let', 'mandlové oči', 'kulaté oči', 'přivřené oči'] : motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
-    : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let'];
+  const { individualize } = await import('/packages/character/src/text/studio.js');
+  const custom = ${JSON.stringify(faces ?? null)};
+  const labels = custom ?? (lids ? ['35 let', 'mandlové oči', 'kulaté oči', 'přivřené oči'] : motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
+    : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let']);
   const w = lids ? 360 : 290, h = lids ? 180 : 352;
   const sheet = document.createElement('canvas');
   sheet.width = (motion ? 4 : labels.length) * w;
@@ -343,7 +347,8 @@ window.compareFaces = async (who, mode) => {
   camera.updateProjectionMatrix();
   for (const [i,label] of labels.entries()) {
     const cut = mode === 'hair' || toon.enabled ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
-    setCharacter(readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + label + '. ' + cut, who).character);
+    const read = readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + label + (custom ? '.' : '. ' + cut), who);
+    setCharacter(custom ? individualize(read.character, who, read.ops, i + 1) : read.character);
     await refresh();
     if (body?.sex !== who) throw Error(statusEl.textContent);
     body.life.motion.value.set(0,0,0,0);
@@ -430,9 +435,9 @@ try {
     return r.result.value;
   };
   while (!await evaluate('typeof compareFaces === "function"')) await new Promise(r => setTimeout(r, 200));
-  if (!noses && !bodies) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
+  if (!noses && !bodies && !faces) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
   if (outer) await evaluate('checkHeadwear()');
-  const modes = bodies ? ['body'] : randomFaces ? ['random'] : eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
+  const modes = faces ? [cartoon ? 'toon' : 'hair'] : bodies ? ['body'] : randomFaces ? ['random'] : eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : ['age', 'character', 'hair', 'clay'];
   for (const sex of ['female', 'male']) for (const mode of modes) {
     const png = await evaluate(`${bodies ? 'compareBodies' : randomFaces ? 'compareRandom' : noses ? 'compareNoses' : ['detail', 'low'].includes(mode) ? 'compareClothes' : 'compareFaces'}("${sex}", "${mode}")`);
     const path = join(output, sex + '-' + mode + '.png');

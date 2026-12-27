@@ -108,12 +108,15 @@ export function shade(hex, amount) {
   return `#${parts.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Rty bez vlastní barvy vycházejí z barvy kůže. Barva rtů se kreslí poloprůhledně, proto je tu o něco sytější.
+// Rty bez vlastní barvy vycházejí z barvy kůže. Jsou prokrvené, proto tmavší a červenější.
 export function naturalLips(skin) {
   const at = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const red = [0.9, 0.58, 0.56];
+  const red = [0.86, 0.45, 0.46];
   return `#${at(skin).map((c, i) => Math.round(c * red[i]).toString(16).padStart(2, '0')).join('')}`;
 }
+
+// Okolí očí bez líčení: tenčí a prokrvenější kůže víček je o něco tmavší než tvář.
+export const naturalLids = (skin) => shade(skin, -0.55);
 
 // Nabídka v panelu. Význam slovu dá podstatné jméno. more = další barvy, které umí použít popis postavy.
 export const COLOR_MENU = [

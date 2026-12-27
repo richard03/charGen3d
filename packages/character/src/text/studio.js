@@ -113,6 +113,8 @@ export function generate(sex, random = Math.random) {
   if (chance(0.5)) grooming.push(weighted(BROWS));
   if (chance(0.4)) grooming.push(`${weighted(BROW_TRAITS)} obočí`);
 
+  const skin = chance(0.85) ? choose(...NATURAL.skin) : '';
+  const makeup = /^(hnědá|tmavá)$/.test(skin) ? DARK_MAKEUP : MAKEUP;
   const traits = [
     male ? 'Muž' : 'Žena',
     ...words,
@@ -122,8 +124,9 @@ export function generate(sex, random = Math.random) {
     ...grooming,
     `${hairColor} ${bald ? 'obočí' : 'vlasy'}`,
     `${choose(...NATURAL.eyes)} oči`,
-    chance(0.85) ? `${choose(...NATURAL.skin)} kůže` : '',
-    !male && chance(0.4) ? `${choose(...NATURAL.lips)} rty` : '',
+    skin ? `${skin} kůže` : '',
+    !male && chance(0.85) ? `${choose(...makeup.lips)} rty` : '',
+    !male && chance(0.85) ? `${choose(...makeup.shadow)} oční stíny` : '',
     choose('', '', 'levá tvář výš', 'pravá tvář výš'),
   ];
   return readDescription(traits.filter(Boolean).join('. '), sex).character;
@@ -199,6 +202,14 @@ const VARIED = [...ranges.keys()].filter((key) => ranges.get(key).min === -1 && 
 const SPREAD = 0.15; // největší odchylka parametru
 const NARROW = { noseHump: 0.08, foreheadSlope: 0.1 }; // u nich už malá hodnota má vlastní slovo („rovný nos“)
 const MILD_SKIN = ['bledá', 'tělová', 'tělová', 'tělová', 'růžová'];
+// Líčení žen, když se o něm text nezmíní. Odstíny blízké pleti jsou častější než výrazné.
+const MAKEUP = {
+  shadow: ['hnědé', 'hnědé', 'bronzové', 'bronzové', 'růžové', 'švestkové', 'kouřové'],
+  lips: ['malinové', 'malinové', 'korálové', 'růžové', 'červené', 'vínové'],
+};
+// Na tmavé pleti by hnědé stíny nebyly vidět a světlé rty by působily nepatřičně.
+const DARK_MAKEUP = { shadow: ['zlaté', 'bronzové', 'bronzové', 'fialové'], lips: ['malinové', 'vínové', 'vínové', 'červené'] };
+const isDark = (skin) => [1, 3, 5].reduce((sum, i) => sum + parseInt(skin.slice(i, i + 2), 16), 0) < 270;
 // Běžné účesy, když text střih nejmenuje (holá hlava, číro nebo dredy by si pod „muž“ nikdo nepředstavil).
 const COMMON_CUTS = {
   male: ['sestřih', 'sestřih', 'sestřih', 'ježek', 'podhol', 'patka'],
@@ -273,6 +284,15 @@ export function individualize(character, sex, ops, seed) {
   const pick = (key, list) => list[Math.floor(seeded(seed, key)() * list.length)];
   if (!painted.has('eyes')) extra.push(`${pick('eyes', NATURAL.eyes)} oči`);
   if (!painted.has('skin')) extra.push(`${pick('skin', MILD_SKIN)} kůže`);
+  let { colors } = character;
+  if (sex === 'female') {
+    const makeup = painted.has('skin') && isDark(colors.skin) ? DARK_MAKEUP : MAKEUP;
+    if (!painted.has('lips')) extra.push(`${pick('lips', makeup.lips)} rty`);
+    if (!painted.has('shadow') && !painted.has('shadowStrength')) {
+      extra.push(`${pick('shadow', makeup.shadow)} oční stíny`);
+      colors = { ...colors, shadowStrength: 50 + 5 * Math.floor(seeded(seed, 'shadowStrength')() * 6) };
+    }
+  }
   // Střih: když ho text neurčí, nejdřív náhodný běžný a na něj, co text o vlasech říká (barva, vlny…).
   let { groom } = character;
   if (!ops.some(restyles)) {
@@ -281,7 +301,7 @@ export function individualize(character, sex, ops, seed) {
   }
   // Barva vlasů jen jako barva: slovo „vlasy“ by holé hlavě vrátilo vlasy.
   if (!ops.some(recolors)) groom = { ...groom, color: applyOps(newCharacter(), readOps(`${pick('hair', NATURAL.hair)} vlasy`).ops).groom.color };
-  const colored = applyOps({ ...character, shape, groom }, extra.flatMap((text) => readOps(text, sex).ops).filter((op) => op.paint));
+  const colored = applyOps({ ...character, shape, groom, colors }, extra.flatMap((text) => readOps(text, sex).ops).filter((op) => op.paint));
   return { ...colored, groom: groomFor(sex, colored.groom) };
 }
 

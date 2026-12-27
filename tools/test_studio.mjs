@@ -446,6 +446,15 @@ console.log('Popis, historie a mimika v pořádku');
 // Co text neurčí, doplní seed: mírně, stále stejně se stejným seedem a nezávisle na dalších slovech.
 {
   const make = (text, seed) => { const r = readDescription(text, 'female'); return individualize(r.character, r.sex, r.ops, seed); };
+  // Ženu bez zmínky o líčení nalíčí seed, výslovné přání platí a muž zůstane bez líčení.
+  const made = make('Žena.', 5).colors;
+  assert.ok(made.lips && made.shadow && made.shadowStrength >= 50);
+  for (const text of ['Žena bez líčení.', 'Nenalíčená žena.', 'Žena. Přirozené rty. Žádné oční stíny.']) {
+    const { lips, shadow } = make(text, 5).colors;
+    assert.deepEqual([lips, shadow], [null, null], text);
+  }
+  assert.equal(make('Žena. Modré oční stíny.', 5).colors.shadow, '#304878');
+  assert.deepEqual([make('Muž.', 5).colors.lips, make('Muž.', 5).colors.shadow], [null, null]);
   const plain = make('Žena.', 7);
   assert.deepEqual(make('Žena.', 7), plain);
   assert.notDeepEqual(make('Žena.', 8).shape, plain.shape);
@@ -458,8 +467,8 @@ console.log('Popis, historie a mimika v pořádku');
   for (let seed = 0; seed < 50; seed++) {
     const { shape } = make('Žena.', seed);
     for (const [key, value] of Object.entries(shape)) if (key !== 'age') assert.ok(Math.abs(value) <= 0.15, key);
-    // Odchylky jsou pod prahem slov: popis postavy je stejný jako bez nich (jen věk se liší).
-    const bare = 'Žena. Holá hlava. Tělová kůže. Hnědé oči. Hnědé obočí.';
+    // Odchylky jsou pod prahem slov: popis postavy je stejný jako bez nich (jen věk se liší), barvy a líčení určuje text.
+    const bare = 'Žena. Bez líčení. Holá hlava. Tělová kůže. Hnědé oči. Hnědé obočí.';
     const varied = make(bare, seed);
     assert.equal(describe({ ...varied, shape: { ...varied.shape, age: 0 } }, 'female'), describe(readDescription(bare, 'female').character, 'female'), String(seed));
   }
