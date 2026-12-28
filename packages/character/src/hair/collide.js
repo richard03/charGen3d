@@ -48,6 +48,7 @@ export class BodyField {
     this.world = new Float32Array(data.position.count * 3);
     this.worldNormal = new Float32Array(data.position.count * 3);
     this.normal = new Float32Array(triangles * 3);
+    this.box = new Float32Array(triangles * 6); // obálky trojúhelníků: nejmenší a největší x, y, z
     this.start = new Int32Array(BUCKETS);
     this.next = new Int32Array(triangles * 3);
     this.list = new Uint32Array(triangles * 3);
@@ -99,13 +100,17 @@ export class BodyField {
     }
     // Vložit do všech buněk obálky: u ramene může být těžiště daleko od hrany.
     const idx = data.index.array;
-    const { normal, start } = this;
+    const { normal, start, box } = this;
     start.fill(-1);
     let used = 0;
     for (let t = 0; t < idx.length / 3; t++) {
       const a = idx[t * 3] * 3; const b = idx[t * 3 + 1] * 3; const c = idx[t * 3 + 2] * 3;
-      const lo = (k) => Math.floor(Math.min(world[a + k], world[b + k], world[c + k]) / CELL);
-      const hi = (k) => Math.floor(Math.max(world[a + k], world[b + k], world[c + k]) / CELL);
+      for (let k = 0; k < 3; k++) {
+        box[t * 6 + k] = Math.min(world[a + k], world[b + k], world[c + k]);
+        box[t * 6 + 3 + k] = Math.max(world[a + k], world[b + k], world[c + k]);
+      }
+      const lo = (k) => Math.floor(box[t * 6 + k] / CELL);
+      const hi = (k) => Math.floor(box[t * 6 + 3 + k] / CELL);
       const x0 = lo(0), y0 = lo(1), z0 = lo(2), x1 = hi(0), y1 = hi(1), z1 = hi(2);
       for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         if (used === this.list.length) {
@@ -134,7 +139,8 @@ export class BodyField {
   // Vystrčí bod ve scéně ven z těla tak, aby byl alespoň gap nad kůží; za jedno volání nejvýš o limit, aby ho
   // chybné rozhodnutí (bod mezi dvěma částmi těla) nepřehodilo jinam. Kde je venku, řekne normála kůže.
   pushOut(point, gap, limit = 0.02) {
-    const { world, normal, start, list, near, next, seen } = this;
+    const { world, normal, start, list, near, next, seen, box } = this;
+    const { x, y, z } = point;
     const idx = this.data.index.array;
     const cx = Math.floor(point.x / CELL); const cy = Math.floor(point.y / CELL); const cz = Math.floor(point.z / CELL);
     // Shoda hashe sama o sobě neznamená blízkost. Omez i hloubku hledání uvnitř těla.
@@ -147,12 +153,22 @@ export class BodyField {
       this.query = 1;
     }
     const r = Math.ceil(reach / CELL);
+    // Vzdálenost od intervalu. Buňky a trojúhelníky, které nemohou být blíž než dosud nejbližší, se přeskočí.
+    const off = (v, lo, hi) => (v < lo ? lo - v : v > hi ? v - hi : 0);
     for (let dz = -r; dz <= r; dz++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const ex = off(x, (cx + dx) * CELL, (cx + dx + 1) * CELL);
+      const ey = off(y, (cy + dy) * CELL, (cy + dy + 1) * CELL);
+      const ez = off(z, (cz + dz) * CELL, (cz + dz + 1) * CELL);
+      if (ex * ex + ey * ey + ez * ez > best + 1e-9) continue;
       const bucket = hashOf(cx + dx, cy + dy, cz + dz);
       for (let i = start[bucket]; i !== -1; i = next[i]) {
         const t = list[i];
         if (seen[t] === this.query) continue;
         seen[t] = this.query;
+        const fx = off(x, box[t * 6], box[t * 6 + 3]);
+        const fy = off(y, box[t * 6 + 1], box[t * 6 + 4]);
+        const fz = off(z, box[t * 6 + 2], box[t * 6 + 5]);
+        if (fx * fx + fy * fy + fz * fz > best + 1e-9) continue;
         closest(point.x, point.y, point.z, world, idx[t * 3] * 3, idx[t * 3 + 1] * 3, idx[t * 3 + 2] * 3, near);
         const d = (point.x - near[0]) ** 2 + (point.y - near[1]) ** 2 + (point.z - near[2]) ** 2;
         if (d < best) { best = d; hit = t; bx = near[0]; by = near[1]; bz = near[2]; }

@@ -34,7 +34,7 @@ export const REWRITES = [
   ['tmavo(hned|modr|zelen|sed|sediv|ruzov|cerven|fialov|zlut|oranz|kastan|blond|rezav|zrzav|zlat|cern)(\\w*)', 'tmave $1$2'],
   ['vodove(?= modr)', 'svetle'], ['snive(?= modr| hned| zelen| sed| cern| svetle| tmave)', ''],
   // Vousy a jejich absence.
-  ['(?:lehk\\w* |jemn\\w* |slab\\w* )?chmyri\\w*(?: (?:nad|pod) (?:usty|rtem|horn\\w* rtem|nosem))?|knirek|knirk\\w*', 'kratky ridky knir'],
+  ['(?:lehk\\w* |jemn\\w* |slab\\w* )?chmyri\\w*(?: (?:nad|pod) (?:usty|rtem|horn\\w* rtem|nosem))?|(?<!tenk\\w* )(?<!tenounk\\w* )(?:knirek|knirk\\w*)', 'kratky ridky knir'],
   ['hol(?:a|e|ou|ych|ym) (?:tvar\\w*|lic\\w*|brad\\w*)|(?:hladce )?oholen\\w* (?:tvar\\w*|oblicej\\w*|brad\\w*|lic\\w*)|bezvous\\w*', 'bez vousu'],
   ['cup(?:ek|ky|cich)|copanek', 'cop'], ['cupk(?:u|em)', 'copu'],
   // Rty zvlášť: čtení zná jen jednoslovná podstatná jména.

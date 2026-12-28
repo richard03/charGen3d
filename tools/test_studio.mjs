@@ -145,6 +145,21 @@ assert.equal(yearsOf(person.shape.age), 65); // 65 let
 assert.match(describe(person), /Shag/);
 assert.equal(readDescription('Muž bez pih', 'female').character.shape.freckles ?? 0, 0);
 
+// Novější střihy a vousy: jiná slova pro totéž, a starší soubor bez vousů po čelisti.
+for (const [text, part, expected] of [
+  ['samurajský drdol', 'hair', { tie: 'topknot' }], ['napůl stažené vlasy', 'hair', { tie: 'half' }], ['copánky u hlavy', 'hair', { tie: 'cornrows' }],
+  ['dva copánky', 'hair', { tie: 'braids' }], ['vlasy ulízané dozadu', 'hair', { comb: 'back', tie: 'none' }], ['sestřih do ztracena', 'hair', { sides: 0.1 }],
+  ['tenký knírek', 'beard', { tip: 'thin' }], ['knírek', 'beard', { tip: 'none' }], ['vousy podél čelisti', 'beard', { strap: true }],
+]) {
+  const groom = readDescription(`${text}.`, part === 'beard' ? 'male' : 'female').character.groom[part];
+  for (const [key, value] of Object.entries(expected)) assert.equal(groom[key], value, `${text}: ${key}`);
+}
+{
+  const old = JSON.parse(saveConfig('male', readDescription('Muž. Plnovous.', 'male').character));
+  delete old.groom.beard.strap;
+  assert.equal(loadConfig(JSON.stringify(old)).character.groom.beard.strap, false);
+}
+
 // Knír a vousy se v levém panelu kombinují a délka nemění typ ani ostatní vlastnosti vousů.
 {
   const [mustache, style, length, density, curl] = PICK_MENU.hair.find((group) => group.key === 'beard').rows;

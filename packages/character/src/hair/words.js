@@ -23,6 +23,9 @@ const STYLES = [
   ['beard', '(?:zakroucen\\w*|nakroucen\\w*|natocen\\w*|kroucen\\w*|stacen\\w*|stoceny\\w*|navoskovan\\w*|husarsk\\w*) (?:knir\\w*|vous\\w*|fous\\w*)|knir\\w* (?:do spicky|do spicek|nahoru)|riditk\\w*', 'handlebar'],
   ['beard', '(?:mroz\\w*|morzov\\w*|hust\\w* sedlack\\w*|husty\\w* visic\\w*|povisl\\w*|svesen\\w*|visic\\w*) (?:knir\\w*|vous\\w*|fous\\w*)|mrozi(?:ho|m)?', 'walrus'],
   ['beard', 'brad(?:ka|ku|kou) s knir\\w*|(?:kruhov\\w*|spanelsk\\w*|musketyrsk\\w*) (?:brad\\w*|plnovous\\w*|vous\\w*|fous\\w*)', 'circle'],
+  ['beard', 'podkov\\w* (?:knir\\w*|vous\\w*)|knir\\w* (?:do podkovy|az na bradu)|motorkarsk\\w* knir\\w*', 'horseshoe'],
+  ['beard', 'tenk\\w* knir\\w*|tenounk\\w* knir\\w*', 'thin'],
+  ['beard', '(?:vous\\w*|fous\\w*) (?:po|podel|kolem) celist\\w*', 'strap'],
   ['beard', 'knir\\w*|(?:vous\\w*|fous\\w*|chmyri) pod nos\\w*', 'mustache'],
   ['beard', '(?:kozi(?:m|ho)? )?brad(?:ka|ku|kou|ky|ce|icka|icku|ickou)|kozi brad\\w*|kozich\\w*|kozl\\w* brad\\w*', 'goatee'],
   ['beard', 'licous\\w*|(?:vous\\w*|fous\\w*) na (?:tvar\\w*|lic\\w*)', 'chops'],
@@ -33,6 +36,14 @@ const STYLES = [
   ['beard', 'plnovous\\w*', 'full'],
   ['beard', '(?:hladce |ciste |cerstve )?(?:o|vy)holen\\w*(?: (?:tvar\\w*|brad\\w*|oblicej\\w*|vous\\w*))|(?:hladce|ciste|cerstve) (?:o|vy)holen\\w*|hladk\\w* (?:tvar(?:e|i|ich|emi)?|brad(?:a|y|u|ou)|oblicej\\w*)|holobrad\\w*|bezvous\\w*|holobradek', 'none'],
   // účesy
+  ['hair', '(?:sestrih\\w* |strih\\w* )?do ztracena|fade(?: sestrih\\w*)?', 'fade'],
+  ['hair', 'kratce dopredu|cesar\\w* (?:strih\\w*|sestrih\\w*|uces\\w*)|kratk\\w* strih\\w* dopredu', 'crop'],
+  ['hair', '(?:vlas\\w* )?(?:scesan\\w*|ucesan\\w*) (?:na stranu|na bok|do strany)', 'sidepart'],
+  ['hair', 'vikinsk\\w* (?:uces\\w*|vlas\\w*|strih\\w*)|vikingsk\\w* (?:uces\\w*|vlas\\w*|strih\\w*)', 'viking'],
+  ['hair', '(?:cop\\w*|spleten\\w*) (?:kolem|okolo) hlavy|korunk\\w* z copu|venec z copu', 'crownbraid'],
+  ['hair', '(?:zapleten\\w* )?copank\\w* (?:u|na|po) hlav\\w*|cornrows', 'cornrows'],
+  ['hair', '(?:drd(?:ol|u)\\w*|uzel) (?:na temeni|navrchu|na vrchu hlavy)|(?:samurajsk\\w*|muzsk\\w*) (?:drd(?:ol|u)\\w*|uzel)', 'topknot'],
+  ['hair', '(?:na ?pul|zpola|z poloviny|castecne) (?:stazen\\w*|sepnut\\w*|svazan\\w*)(?: vlas\\w*)?', 'half'],
   ['hair', 'zacinajic\\w* (?:ples\\w*|lysin\\w*)|zacin\\w* plesatet', 'receding'],
   ['hair', 'holohlav\\w*|lys(?:y|a|e|ou|eho|ym|ohlav\\w*)|(?:hol|lys|ples)\\w* (?:hlav\\w*|lebk\\w*|temen\\w*)|ples(?:i|e)?|skinhead\\w*|holo hlav\\w*|jako koleno', 'bald'],
   ['hair', '(?:mnissk\\w* )?tonzur\\w*', 'tonsure'],
@@ -51,7 +62,7 @@ const STYLES = [
   ['hair', 'mikad\\w*|bob(?:em|a|u)?|kare(?:m)?|(?:vlas\\w* )?po (?:bradu|celist)|na paze|pazeci strih\\w*', 'bob'],
   ['hair', 'cir(?:o|a|em|u)|irok(?:ez\\w*|y)|mohaw?k\\w*|pankac\\w*|punk\\w*|kohout(?:a|em)', 'mohawk'],
   ['hair', 'undercut\\w*|podhol(?:a|u|em|y)?|podholen\\w*(?: vlas\\w*)?|vyholen\\w* (?:stran\\w*|bok\\w*|spank\\w*|po stranach|na bocich|na stranach)', 'undercut'],
-  ['hair', 'patk\\w* dozadu|(?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu|(?:vlas\\w*|uces\\w*) (?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu', 'slick'],
+  ['hair', '(?:vlas\\w* )?(?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu|patk\\w* dozadu|(?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu|(?:vlas\\w*|uces\\w*) (?:ulizan\\w*|uhlazen\\w*|nagelovan\\w*) dozadu', 'slick'],
   ['hair', 'patk(?:a|u|ou|y)|elvis\\w*|quiff\\w*|lokn\\w* nad celem|kohoutk\\w*', 'quiff'],
   ['hair', 'mulet\\w*|mullet\\w*|na nemce|na ceko|deka', 'mullet'],
   ['hair', 'vlas\\w* s (?:(?:rovn|hust)\\w* )?ofin\\w*|ofinov\\w*(?: vlas\\w*| uces\\w*)?', 'fringe'],
@@ -75,7 +86,7 @@ export const STYLE_WORDS = STYLES.map(({ re }) => re.source);
 const isStyled = new RegExp(STYLES.map(({ re }) => re.source).join('|'));
 
 // Knír, kotlety a bradka se sčítají: „knír a kozí bradka“. Celé tvary vousů nahradí, co bylo předtím.
-const PARTIAL = new Set(['mustache', 'walrus', 'handlebar', 'goatee', 'burns', 'soul']);
+const PARTIAL = new Set(['mustache', 'walrus', 'handlebar', 'horseshoe', 'thin', 'goatee', 'burns', 'soul']);
 function combine(beard, name, together) {
   if (together && PARTIAL.has(name) && beard.jaw > 0 && beard.chin > 0) {
     // K plnovousu se přidá jen knír, zbytek už v něm je.
@@ -83,7 +94,9 @@ function combine(beard, name, together) {
   }
   if (!PARTIAL.has(name)) return { ...NO_BEARD, ...BEARD[name] };
   const alone = beard.jaw > 0 && beard.chin > 0 ? NO_BEARD : beard;
-  return { ...alone, ...BEARD[name] };
+  // Knír přidaný ke kruhové bradce ji smí jen zesílit, stejně jako u plnovousu.
+  const mustache = together && alone.join && BEARD[name].mustache ? { mustache: Math.max(alone.mustache, BEARD[name].mustache) } : {};
+  return { ...alone, ...BEARD[name], ...mustache };
 }
 const grow = (hair) => (hasHair(hair) ? hair : { ...NO_HAIR, ...HAIR.short });
 const growBeard = (beard) => (hasBeard(beard) ? beard : { ...NO_BEARD, ...BEARD.short });
@@ -106,7 +119,7 @@ export function takeStyles(text, put) {
     out = out.replace(re, () => {
       if (kind === 'hair') return put('hair', [hairStyle(value)], []);
       if (kind === 'detail') return put('hair', [detail(value)], 'fringe' in value && value.fringe ? [detail({ fringe: 0, comb: 'side' })] : []);
-      const without = { mustache: { mustache: 0, tip: 'none' }, goatee: { chin: 0, soul: 0 }, burns: { burns: 0 }, soul: { soul: 0 } }[{ walrus: 'mustache', handlebar: 'mustache' }[value] ?? value];
+      const without = { mustache: { mustache: 0, tip: 'none' }, goatee: { chin: 0, soul: 0 }, burns: { burns: 0 }, soul: { soul: 0 } }[{ walrus: 'mustache', handlebar: 'mustache', horseshoe: 'mustache', thin: 'mustache' }[value] ?? value];
       return put('beard', [beardStyle(value)], without ? [{ rank: 1.3, groom: (g) => ({ ...g, beard: { ...g.beard, ...without } }) }] : value === 'none' ? [] : [beardStyle('none')]);
     });
   }

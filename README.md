@@ -44,15 +44,20 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 
 ## Počet trojúhelníků
 
-V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Vedle něj je počet, který se právě zobrazuje. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo s obličejem dohromady 7 000 a vlasy a oblečení jsou v plném detailu.
+V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Vedle něj je počet, který se právě zobrazuje. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo s obličejem dohromady 7 000 vlasy s vousy nejvýš 15 000 a oblečení je v plném detailu.
 
 - **Tělo** platí pro neoblečenou postavu. Kůže zakrytá oděvem se nekreslí, proto bývá zobrazený počet nižší.
 - **Obličej** je celá hlava včetně očí.
 - **Oblečení** má jeden počet pro všechny kusy. Trojúhelníky ubývají nejdřív tam, kde to je nejméně vidět. Při velmi nízkém cíli se počet může zastavit o něco výš, aby se oděvy nerozpadly.
+- **Vlasy a vousy** se skládají ze základu a nadstavby (`packages/character/src/hair/detail.js`). Základ je plášť, jádro afra nebo číra a provazce dredů. Sám tvoří celý tvar a strukturu mu dává textura. Nadstavbou jsou prameny a kudrlinky. Při nižším počtu se jich kreslí méně, v pevném pořadí a rovnoměrně po celém účesu, zbylé jsou širší a základ světlejší. Provazce a prameny pak mají i méně článků. Pláty základu se zjednodušují, až když se nevejdou.
 - **Vrstvy k sobě:** kůže a oděvy se zjednodušují s ohledem na sebe i na ohnuté pózy. Kde by se po zjednodušení protnuly, zůstane původní společná síť. Od úrovně **Základ** výš to stačí, při cíli kolem 3 000 trojúhelníků pro celé oblečení už mohou vrstvy místy prosvítat.
 - Prázdné pole u vlasů a oblečení znamená plný detail.
 
 Nastavení platí pro záložku Postava a pro export GLB. Neukládá se do JSON a postavy na záložce Scéna ho nepoužívají.
+
+## Realistický styl
+
+Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.js`): studiové světlo se otáčí s posuvníkem **Světlo**, kouty a záhyby se zastiňují podle hloubky obrazu (GTAO) a stínová mapa se přizpůsobuje záběru. Oči mají tlumenější duhovku a bělmo. Kreslený styl a záložka Scéna mají původní světlo i oči.
 
 ## Kreslený styl
 
@@ -96,6 +101,8 @@ V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou vý
 
 V kartě Kostra lze nastavit pózu ručně. V ostatních kartách pohyb řídí příkazy, například „3 dřepy a pak mávni“. Paže se při kontaktu s trupem, stehny nebo druhým předloktím odtahují podle zjednodušeného obrysu těla (trup z elips, nohy z kapslí). Poloha kostry se proto může mírně lišit od zadaného úhlu.
 
+Vlasy a vousy tvoří tisíce úzkých pramenů (`packages/character/src/hair/strands.js`). Každý vyrůstá z kůže, jde ve směru česání, u svázaných vlasů k uzlu, a za vlasovou linií nebo pod čelistí visí. Pod vlasy je tenký tmavší plášť, který kryje kůži a vede pohyb. Kde vlasy a vousy rostou, určuje `areas.js`. Mezi střihy je i sestřih do ztracena, krátce dopředu, sčesané na stranu, ulízané dozadu, drdol na temeni, napůl stažené vlasy, vikingský účes, cop kolem hlavy a copánky u hlavy, mezi vousy podkovovitý knír, tenký knírek a vousy po čelisti.
+
 Vlasy používají vodicí body a trojúhelníky kůže v aktuální póze. Samostatné pružné prameny se od sebe odtlačují. Souvislý plášť rozpuštěných vlasů se řeší jako celek. Rychlá změna pózy nebo překrytí více částí těla může vést k průniku mezi kontrolními body.
 
 ## Ověření
@@ -109,6 +116,6 @@ Původ a licence modelů jsou v [packages/character/src/body/models/LICENSE.txt]
 
 ### Vizuální kontrola obličejů
 
-Po sestavení projektu spustí `node tools/compare_faces.mjs` lokální Vite a Chrome bez okna. Cestu k prohlížeči lze nastavit proměnnou `CHROME`. Skript ověří posuvníky a uloží do `dist/faces` srovnávací obrázky pro oba modely zepředu, ze tří čtvrtin a z profilu. Varianta `age` ukazuje pleť bez vlasů, `hair` přidává účes, `clay` ukazuje samotný tvar při stárnutí a `character` porovnává charakter rysů. Volitelný první argument určuje jinou výstupní složku.
+Po sestavení projektu spustí `node tools/compare_faces.mjs` lokální Vite a Chrome bez okna. Cestu k prohlížeči lze nastavit proměnnou `CHROME`. Skript ověří posuvníky a uloží do `dist/faces` srovnávací obrázky pro oba modely zepředu, ze tří čtvrtin a z profilu. Varianta `age` ukazuje pleť bez vlasů, `hair` přidává účes, `clay` ukazuje samotný tvar při stárnutí a `character` porovnává charakter rysů. Volitelný první argument určuje jinou výstupní složku. Volby `--hair` a `--beard` uloží do `dist/hair` všechny účesy nebo vousy z nabídky ze tří stran a vypíšou dobu stavby a počet trojúhelníků. Vlastní výběr se zapíše jako `--hair="mikádo|dlouhé kudrnaté vlasy"`, `--zoom` zdvojnásobí políčka, `--male` a `--female` omezí pohlaví.
 
 `node tools/compare_faces.mjs --body` uloží do `dist/bodies` celé postavy různé stavby a s různou polohou rukou. Vlastní popisy zadáte jako `"--body=Mohutná postava|Ruce za zády"`, volba `--close` přiblíží trup a paže.

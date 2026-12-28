@@ -4,22 +4,23 @@ import { choose, weighted } from './random.js';
 
 // Váhy [muž, žena]. Účesy jen pro jedno pohlaví (culíky, kouty) mají u druhého nulu, protože by je čtení stejně odebralo.
 export const CUTS = {
-  'sestřih': [10, 1], 'ježek': [6, 0.3], 'podhol': [5, 0.7], 'patka': [4, 1], 'kouty': [4, 0], 'holá hlava': [4, 0],
+  'sestřih': [8, 1], 'sestřih do ztracena': [5, 0.3], 'krátce dopředu': [3, 0.3], 'sčesané na stranu': [4, 0.5], 'ulízané dozadu': [2, 0.3], 'ježek': [6, 0.3], 'podhol': [5, 0.7], 'patka': [4, 1], 'kouty': [4, 0], 'holá hlava': [4, 0],
   'dlouhé vlasy': [2, 6], 'rozpuštěné vlasy': [1, 6], 'vlasy s ofinou': [1, 4], 'mikádo': [0.3, 4], 'pixie': [0.2, 2],
   'shag': [1, 2], 'mulet': [2, 0.3], 'dredy': [1, 1], 'afro': [1.5, 1.5], 'číro': [0.4, 0.1],
-  'culík': [0, 5], 'dva culíky': [0, 1.5], 'cop': [0, 4], 'dva copy': [0, 3], 'drdol': [0, 4],
+  'drdol na temeni': [1.5, 2], 'napůl stažené vlasy': [1, 4], 'vikingský účes': [0.8, 0.4], 'copánky u hlavy': [0.7, 0.7],
+  'culík': [0, 5], 'dva culíky': [0, 1.5], 'cop': [0, 4], 'dva copy': [0, 3], 'drdol': [0, 4], 'cop kolem hlavy': [0, 2],
 };
 const BEARDS = {
   'dvoudenní strniště': [5, 0], 'plnovous': [4, 0], 'kruhová bradka': [3, 0], 'kozí bradka': [2, 0], 'knír': [2, 0],
-  'mroží knír': [1, 0], 'licousy': [1, 0], 'kotlety': [1, 0], 'řídítka': [0.5, 0], 'vousy do copu': [0.5, 0],
+  'mroží knír': [1, 0], 'licousy': [1, 0], 'kotlety': [1, 0], 'řídítka': [0.5, 0], 'vousy do copu': [0.5, 0], 'vousy po čelisti': [1, 0], 'podkovovitý knír': [0.7, 0], 'tenký knírek': [0.7, 0],
 };
 const BROWS = { 'přirozené obočí': [3, 3], 'rovné obočí': [3, 1], 'obloukové obočí': [1, 4], 'zalomené obočí': [1.5, 1.5], 'srostlé obočí': [1, 0.2] };
 const BROW_TRAITS = { 'husté': [3, 1], 'řídké': [1, 1], 'tlusté': [2, 0.5], 'tenké': [0.5, 3], 'klenuté': [1, 3] };
 const TEXTURES = ['vlnité', 'kudrnaté', 'rovné', 'rozcuchané', 'husté', 'řídké'];
 // Běžné účesy, když text střih nejmenuje (holá hlava, číro nebo dredy by si pod „muž“ nikdo nepředstavil).
 export const COMMON_CUTS = {
-  male: ['sestřih', 'sestřih', 'sestřih', 'ježek', 'podhol', 'patka'],
-  female: ['dlouhé vlasy', 'dlouhé vlasy', 'rozpuštěné vlasy', 'vlasy s ofinou', 'mikádo', 'culík', 'cop', 'drdol', 'pixie'],
+  male: ['sestřih', 'sestřih', 'sestřih', 'sestřih do ztracena', 'sčesané na stranu', 'ježek', 'podhol', 'patka'],
+  female: ['dlouhé vlasy', 'dlouhé vlasy', 'rozpuštěné vlasy', 'vlasy s ofinou', 'mikádo', 'culík', 'cop', 'drdol', 'napůl stažené vlasy', 'pixie'],
 };
 const KEYS = HAIR_PARAMS.map(([key]) => key);
 

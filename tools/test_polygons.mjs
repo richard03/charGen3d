@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { simplify } from '../packages/common/src/mesh/simplify.js';
 import { countRegions } from '../packages/common/src/mesh/triangles.js';
 import { findCrossings } from '../packages/common/src/mesh/layers.js';
+import { addFaces, countFaces, planBase, planStrands } from '../packages/character/src/hair/detail.js';
 import { latest, reduceCover } from '../packages/common/src/mesh/reduceCover.js';
 
 // Oba kraje UV švu musí mít přesně stejnou polohu, jinak je koule pro zjednodušení rozstřižená.
@@ -86,3 +87,29 @@ const size = (geometry) => geometry.index.count / 3;
   assert.equal(runs, 2);
 }
 console.log('Počty trojúhelníků v pořádku');
+
+// Vlasy: základ a prameny se vejdou do počtu, menší výběr je podmnožinou většího a krok jen vynechává vrcholy.
+{
+  const parts = [];
+  let from = 0;
+  const add = (part) => { parts.push({ from, ...part }); from += part.rows * part.cols; };
+  for (let i = 0; i < 20; i++) add({ rows: 17, cols: 9, base: true });
+  for (let i = 0; i < 1000; i++) add({ rows: 7, cols: 2, coil: i % 2 === 0 });
+  for (const part of [parts[0], parts[20], { from: 0, rows: 6, cols: 3, cap: 18 }]) for (const step of [1, 2, 3, 4]) for (const around of [1, 2]) {
+    const out = [];
+    addFaces(out, part, step, around);
+    assert.equal(out.length / 3, countFaces(part, step, around));
+    assert.ok(out.every((v) => v === part.cap || (v >= part.from && v < part.from + part.rows * part.cols)));
+  }
+  const chosen = [];
+  for (const budget of [12000, 6000, 3000]) {
+    const { level, target } = planBase(parts, 800, budget);
+    const base = Math.min(800, target) + parts.filter((part) => part.base).reduce((sum, part) => sum + countFaces(part, ...level), 0);
+    assert.ok(base <= budget);
+    const { picked, widen, cover } = planStrands(parts, budget - base);
+    assert.ok(base + picked.reduce((sum, [part, step]) => sum + countFaces(part, step), 0) <= budget);
+    assert.ok(picked.length && widen >= 1 && cover <= 1);
+    chosen.push(new Set(picked.map(([part]) => part)));
+  }
+  assert.ok([...chosen[2]].every((part) => chosen[0].has(part)), 'nižší detail vlasů je podmnožinou vyššího');
+}

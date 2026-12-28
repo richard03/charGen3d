@@ -161,8 +161,10 @@ void main() {
 }`;
 
 export class Toon {
-  constructor(renderer) {
+  // plain: čím se kreslí, když je kreslený styl vypnutý.
+  constructor(renderer, plain = renderer) {
     this.renderer = renderer;
+    this.plain = plain;
     this.enabled = false;
     this.target = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
@@ -197,7 +199,7 @@ export class Toon {
 
   render(scene, camera) {
     const { renderer } = this;
-    if (!this.enabled) return renderer.render(scene, camera);
+    if (!this.enabled) return this.plain.render(scene, camera);
     renderer.getDrawingBufferSize(this.size);
     const { x: w, y: h } = this.size;
     this.target.setSize(w, h);

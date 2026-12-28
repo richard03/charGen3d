@@ -1,4 +1,4 @@
-import { latest, reduceCover, patchSurface } from '@chargen/common';
+import { latest, reduceCover, patchSurface, swapIndex } from '@chargen/common';
 import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
@@ -8,6 +8,9 @@ import * as THREE from 'three';
 import { separate } from './separate.js';
 import { BodyField } from './collide.js';
 import { HeadSurface, curve } from './surface.js';
+import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
+import { addFaces, planBase, planStrands } from './detail.js';
+import { growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache } from './strands.js';
 import { beardLength, hairLength, hasBeard, hasHair } from './styles.js';
 import { BROW_AREA, TIP, drawBrow, hairTextures, randomizer } from './textures.js';
 
@@ -19,81 +22,6 @@ import { BROW_AREA, TIP, drawBrow, hairTextures, randomizer } from './textures.j
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const { COLS, ROWS, THETA } = HeadSurface;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const bump = (x, width) => Math.exp(-((x / width) ** 2));
-
-// --- kde rostou vlasy a vousy ---
-// Souřadnice jsou vztažené k očím: x do strany, u nad očima, z dopředu. Azimut 0 = obličej, π = týl.
-const azimuth = (x, z) => Math.atan2(Math.abs(x), z - 0.045);
-// Za uchem linie hned klesá k ušnímu lalůčku a dál k týlu; jinak hlava nad ušima vypadá vyholená.
-// Nad uchem vede linie těsně nad jeho horním okrajem (ten leží asi u výšky očí, u mužů o 6 mm výš).
-const BEHIND_EAR = [[1.44, 0.009], [1.7, 0.008], [1.9, -0.028], [2.15, -0.05], [2.45, -0.062], [Math.PI, -0.07]];
-// Na spáncích vlasy sahají dopředu a dolů skoro k výšce očí; holý spánek působil jako vyholené místo nad uchem.
-const HAIRLINE = [[0, 0.073], [0.45, 0.074], [0.75, 0.062], [0.9, 0.042], [1.02, 0.014], [1.12, 0.0], [1.3, -0.006], ...BEHIND_EAR];
-const RECEDING = [[0, 0.086], [0.25, 0.09], [0.55, 0.102], [0.85, 0.085], [1.02, 0.04], [1.12, 0.0], [1.3, -0.006], ...BEHIND_EAR];
-const BALD_EDGE = [[0, -0.02], [0.95, 0.0], [1.3, 0.05], [2, 0.062], [Math.PI, 0.05]]; // horní okraj věnce vlasů
-const TOP_LINE = [[0, 0.06], [0.8, 0.056], [1.5, 0.055], [2.2, 0.05], [Math.PI, 0.035]]; // hranice vršku a stran
-const TONSURE = 0.094;
-const CHEEK = [[0.25, -0.062], [0.5, -0.055], [0.8, -0.043], [1.05, -0.026], [1.2, -0.004], [1.4, 0.002]];
-// Horní okraj plnovousu: od kníru pod nosem přes tváře ke spánku.
-const FULL_LINE = [[0, -0.0475], [0.24, -0.049], [0.36, -0.054], [0.55, -0.053], [0.8, -0.043], [1.05, -0.026], [1.2, -0.004], [1.4, 0.004]];
-const JAWLINE = [[0, -0.126], [0.8, -0.114], [1.15, -0.09], [1.42, -0.062]];
-const PART = { left: 0.032, right: -0.032, center: 0 }; // kde se vlasy dělí
-const TILE = 1.3; // opakování textury na radián kolem hlavy
-const TILE_AROUND = 8 / (Math.PI * 2); // celý počet opakování, aby textura v týlu navázala
-const FACE = 0.97; // azimut, od kterého dlouhé vlasy padají dolů; vpředu zůstává volný obličej
-const edge = (v, soft = 0.006) => smoothstep(v, -soft, soft);
-const hairlineOf = (hair) => (hair.crown === 'receding' ? RECEDING : HAIRLINE);
-
-// Nepravidelná hranice sdílená pláštěm a malbou u kořínků.
-function scalpLine(hair, phi) {
-  const az = Math.abs(phi);
-  const temple = 1 - smoothstep(az, 0.7, 1.35);
-  const uneven = 0.0014 * Math.sin(9 * phi) + 0.0007 * Math.sin(24 * phi + 1);
-  return curve(hairlineOf(hair), az) + temple * ((hair.thinning ?? 0) * (0.008 + 0.016 * bump(az - 0.66, 0.26)) + uneven - 0.0025 * bump(phi, 0.21));
-}
-
-function scalpMask(hair, x, u, z) {
-  const az = azimuth(x, z);
-  let m = edge(u - scalpLine(hair, Math.atan2(x, z - 0.045)), 0.008);
-  if (hair.crown === 'tonsure') m *= edge(TONSURE - u);
-  if (hair.crown === 'balding') m *= edge(curve(BALD_EDGE, az) - u, 0.012);
-  return m;
-}
-
-// Tvar vousů jako vzdálenost od okraje v metrech: kladná uvnitř, záporná na holé kůži. Podle jednoho popisu se
-// maluje kůže i staví objem, takže vousy tvoří jediný souvislý kus.
-const mouthGap = (ax, u) => (Math.hypot(ax / 0.034, (u + 0.0765) / 0.0135) - 1) * 0.0135;
-const oval = (ax, u, center, width, height) => (1 - Math.hypot(ax / width, (u - center) / height)) * height;
-const jawArea = (line, ax, u, az) => Math.min(curve(line, az) - u, u - curve(JAWLINE, az) + 0.006, (1.44 - az) * 0.08);
-const soulPatch = (ax, u) => Math.min(0.009 - ax, -0.0855 - u, u + 0.105);
-const BEARD_AREAS = {
-  full: (b, ax, u, az) => Math.min(jawArea(b.mustache ? FULL_LINE : CHEEK, ax, u, az), mouthGap(ax, u), b.mustache ? 1 : Math.max(ax - 0.038, -0.088 - u)),
-  circle: (b, ax, u) => Math.min(oval(ax, u, -0.083, 0.043, 0.036), -0.0475 - u, mouthGap(ax, u)),
-  goatee: (b, ax, u) => Math.max(Math.min(oval(ax, u, -0.113, 0.034, 0.027), -0.089 - u), b.soul ? soulPatch(ax, u) : -1),
-  chops: (b, ax, u, az) => Math.min(jawArea(CHEEK, ax, u, az), ax - 0.034),
-  burns: (b, ax, u, az) => Math.min((az - 1) * 0.08, (1.44 - az) * 0.08, u + 0.046, 0.008 - u),
-  soul: (b, ax, u) => soulPatch(ax, u),
-  mustache: (b, ax, u) => (b.tip === 'none' ? Math.min(0.027 - ax, -0.051 - ax * 0.38 - u, u + 0.065 + ax * 0.2) : Math.min(0.031 - ax, -0.049 - ax * 0.32 - u, u + 0.07 + ax * 0.15)),
-};
-// Které části vousů tvoří společný kus.
-function beardAreas(b) {
-  const areas = [];
-  if (b.jaw && b.chin) areas.push('full');
-  else if (b.join && b.mustache && b.chin) areas.push('circle');
-  else {
-    if (b.chin) areas.push('goatee');
-    if (b.jaw) areas.push('chops');
-    if (b.burns && !b.jaw) areas.push('burns');
-    if (b.soul && !b.chin) areas.push('soul');
-  }
-  if (b.mustache && !areas.includes('full') && !areas.includes('circle')) areas.push('mustache');
-  return areas;
-}
-function beardDistance(b, areas, x, u, z) {
-  if (z < 0.035 || u > 0.02) return -1;
-  const az = azimuth(x, z);
-  return Math.max(...areas.map((a) => BEARD_AREAS[a](b, Math.abs(x), u, az)));
-}
 
 // --- skládání sítě ---
 // Vyhlazení plátu: mezi každé dva sloupce a mezi každé dva body ve sloupci přibude bod na hladké křivce,
@@ -140,14 +68,16 @@ function smoothSheet(columns, uOf) {
 
 class Builder {
   constructor() {
-    Object.assign(this, { position: [], uv: [], color: [], spine: [], sway: [], fuzz: [], shell: [], root: [], card: [], index: [] });
+    Object.assign(this, { position: [], uv: [], color: [], spine: [], sway: [], fuzz: [], shell: [], root: [], card: [], wide: [], index: [], parts: [] });
     this.random = randomizer(29);
+    this.normal = new Map(); // normály zadané rovnou (prameny), ostatní se dopočítají ze sítě
   }
 
   get count() { return this.position.length / 3; }
 
-  vertex(p, u, v, color, tone, spine, sway, fuzz, shell, root, across = 0, fade = 1) {
+  vertex(p, u, v, color, tone, spine, sway, fuzz, shell, root, across = 0, fade = 1, wide = null) {
     this.position.push(p.x, p.y, p.z);
+    this.wide.push(wide?.x ?? 0, wide?.y ?? 0, wide?.z ?? 0); // kam se vrchol posune, když se pramen rozšíří na dvojnásobek
     this.card.push(across, fade);
     this.uv.push(u, v);
     this.color.push(color.r * tone, color.g * tone, color.b * tone);
@@ -156,6 +86,13 @@ class Builder {
     this.fuzz.push(fuzz);
     this.shell.push(shell);
     this.root.push(root);
+  }
+
+  // Pramen nebo provazec jako mřížka vrcholů, viz detail.js.
+  grid(part) {
+    const start = this.index.length;
+    addFaces(this.index, part);
+    this.parts.push({ ...part, start, end: this.index.length });
   }
 
   // Plát ze sloupců se stejným počtem bodů { p, tone, v, sway, root, hide }. root: 1 = vlasy tu vyrůstají z kůže a řídnou. Chybějící sloupec (null) nechá mezeru.
@@ -232,14 +169,10 @@ class Builder {
           for (const across of [-1, 0, 1]) {
             // Pramen je napříč mírně vypouklý, ať má i z boku objem.
             const p = center.clone().addScaledVector(side, across * half).addScaledVector(n, (1 - across * across) * half * 0.25);
-            this.vertex(p, u + across * 0.03, v, color, tone, spineOf(p), sway, 0, layer, root, across, fade);
+            this.vertex(p, u + across * 0.03, v, color, tone, spineOf(p), sway, 0, layer, root, across, fade, side.clone().multiplyScalar(across * half));
           }
         }
-        for (let i = 0; i + 1 < strip.length; i++) for (let j = 0; j < 2; j++) {
-          const a = start + i * 3 + j;
-          this.triangle(a, a + 3, a + 1);
-          this.triangle(a + 1, a + 3, a + 4);
-        }
+        this.grid({ from: start, rows: strip.length, cols: 3, flip: true });
       }
     }
   }
@@ -308,7 +241,9 @@ class Builder {
       for (const v of [a, b, c]) sums.get(keys[v]).add(n);
     }
     for (const n of sums.values()) n.normalize();
-    return new Float32Array(keys.flatMap((k) => sums.get(k).toArray()));
+    const out = new Float32Array(keys.length * 3);
+    keys.forEach((k, i) => (this.normal.get(i) ?? sums.get(k)).toArray(out, i * 3));
+    return out;
   }
 }
 
@@ -327,8 +262,6 @@ const CHAIN_STEP = 1 / 120; // krok simulace v sekundách
 // na konci visí dolů místo toho, aby se otáčel s hlavou; gravity: tíže navíc, aby se vlasy při švihu prověsily.
 // tail: ohon (zužuje se, nepřeloží se), apart: odtlačuje se od ostatních ohonů.
 const TAIL = { tail: true, apart: true, pins: 2, damping: 0.86, stiff: [0.02, 0.006], hang: 0.9, gravity: 0.3, spine: false };
-// Dredů je hodně a už u kořínků se dotýkají. Rozrážení by je na ramenou rozkmitalo, chlupaté se klidně překryjí.
-const DREAD = { ...TAIL, apart: false };
 const LOOSE = { pins: 2, damping: 0.86, stiff: [0.05, 0.012], hang: 0.5, gravity: 0.3, spine: true };
 const GRAVITY = 9.81;
 
@@ -348,9 +281,36 @@ export class Hair {
       const { mesh } = this;
       if (!mesh) return;
       const { geometry } = mesh;
-      await reduceCover(simplify, [{ geometry, full: this.full.index, position: this.full.position,
-        current: () => (this.mesh === mesh ? this.full.index : null) }], this.budget, { prune: true });
-      if (this.mesh !== mesh) return;
+      const { full, budget } = this;
+      if (full.index.count / 3 <= budget) {
+        this.dress(1, 1, 1);
+        swapIndex(geometry, full.index);
+      } else {
+        const { level, target, all } = planBase(full.parts, full.solid.length / 3, budget);
+        let base = Array.from(full.solid);
+        const ropes = [];
+        for (const part of full.parts) if (part.base) addFaces(all ? base : ropes, part, ...level);
+        if (target < Infinity && simplify) {
+          // Zjednodušují se jen pláty; prameny do toho nemluví, takže základ drží tvar. Plášť u kůže zůstane, dokud je na něj místo.
+          const { under } = this;
+          const count = base.reduce((sum, v) => sum + (under[v] ?? 0), 0) / 3;
+          let keep = null;
+          if (count && count < target * 0.6) {
+            keep = new Uint8Array(geometry.attributes.position.count);
+            keep.set(under);
+          }
+          const index = new THREE.BufferAttribute(new Uint32Array(base), 1);
+          const draft = { attributes: geometry.attributes, index, dispose() {}, setIndex(value) { this.index = value; } };
+          await reduceCover(simplify, [{ geometry: draft, full: index, position: full.position, current: () => index }], target, { prune: true, keep });
+          if (this.mesh !== mesh) return;
+          base = Array.from(draft.index.array);
+        }
+        for (const v of ropes) base.push(v);
+        const { picked, widen, cover } = planStrands(full.parts, budget - base.length / 3, !all && level[1] === 1);
+        for (const [part, step] of picked) addFaces(base, part, step);
+        this.dress(widen, level[1] > 1 ? 1.25 : 1, cover);
+        swapIndex(geometry, new THREE.BufferAttribute(new Uint32Array(base), 1));
+      }
       this.triangles = geometry.index.count / 3;
       onCount?.();
     });
@@ -358,6 +318,12 @@ export class Hair {
     this.hairAge = { value: new THREE.Vector2() };
     this.solid = this.hairMaterial('solid');
     this.soft = this.hairMaterial('soft');
+    // Stín vrhá jen plášť. Tisíce pramenů by si stínily navzájem a účes by zčernal; vlasy ve skutečnosti světlo propouštějí.
+    this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    this.depth.onBeforeCompile = (shader) => {
+      shader.vertexShader = `attribute float shell;\nvarying float vShell;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShell = shell;');
+      shader.fragmentShader = `varying float vShell;\n${shader.fragmentShader}`.replace('#include <map_fragment>', 'if (vShell > 0.5) discard;\n#include <map_fragment>');
+    };
     this.browLine = { value: new Float32Array(17).fill(20) };
     this.eyeShadow = { value: new THREE.Vector4(0, 0, 0, 0) };
     this.female = body.sex === 'female';
@@ -459,7 +425,7 @@ export class Hair {
               float blur = clamp(length(vec2(dux.x, duy.x)) * 30.0, 0.0, 1.0);
               float first = pow(max(0.0, 1.0 - t1 * t1), mix(48.0, 19.0, blur)) * (1.0 - 0.36 * blur);
               float second = pow(max(0.0, 1.0 - t2 * t2), 12.0);
-              reflectedLight.directSpecular += directionalLights[i].color * facing * grain
+              reflectedLight.directSpecular += directionalLights[i].color * facing * grain * (vShell > 0.5 ? 1.0 : 0.4)
                 * (mix(vec3(0.01), diffuseColor.rgb * 0.04, 0.5) * first + diffuseColor.rgb * 0.1 * second);
             }
           }
@@ -623,6 +589,8 @@ export class Hair {
     if (!hasHair(hair) && !hasBeard(beard)) return;
     this.surface.update();
     this.builder = new Builder();
+    this.lighten = []; // úseky vrcholů tmavého základu a kolikrát zesvětlají, když nad nimi prameny chybí
+    this.under = new Uint8Array(0); // 1 = vrchol pláště na hlavě, který při zjednodušení zůstane
     this.hairColor = new THREE.Color(groom.color);
     // Pod kuklou nejsou vlasy vidět, vousy vyčnívají otvorem pro obličej.
     if (hairLength(hair.length) > 0.006 && !cover?.hidden) this.growHair(hair);
@@ -635,7 +603,6 @@ export class Hair {
           this.hat(p.fromBufferAttribute(pos,i));
           pos.setXYZ(i,p.x,p.y,p.z);
         }
-        geo.computeVertexNormals();
       }
       // Jádro a průsvitný průchod sdílejí síť i kostru, liší se jen materiálem.
       const [solid, halo] = [this.solid, this.soft].map((material) => {
@@ -645,6 +612,7 @@ export class Hair {
         this.skin.add(mesh);
         return mesh;
       });
+      solid.customDepthMaterial = this.depth;
       solid.castShadow = solid.receiveShadow = halo.receiveShadow = true;
       halo.renderOrder = 1; // až po všem neprůhledném, jinak by se neměl s čím prolnout
       this.mesh = solid;
@@ -653,11 +621,46 @@ export class Hair {
       geo.computeBoundingBox();
       this.bottom = geo.boundingBox.min.y;
       // Řetízky pak vrcholy posouvají, zjednodušuje se klidový účes.
-      this.full = { index: geo.index, position: geo.attributes.position.array.slice() };
+      const { parts, wide } = this.builder;
+      const sheets = []; // trojúhelníky plátů, které nejsou mřížkou
+      let at = 0;
+      for (const { start, end } of parts) {
+        for (; at < start; at++) sheets.push(this.builder.index[at]);
+        at = end;
+      }
+      for (; at < this.builder.index.length; at++) sheets.push(this.builder.index[at]);
+      this.full = { index: geo.index, position: geo.attributes.position.array.slice(), color: geo.attributes.color.array.slice(), wide: new Float32Array(wide), parts, solid: sheets };
       this.bindChains(geo);
+      this.full.floats = this.bound.floats.slice();
       this.reduce();
     }
     this.builder = null;
+  }
+
+  // Upraví vrcholy podle toho, kolik pramenů se kreslí: zbylé jsou širší (strands), hranaté provazce tlustší (ropes)
+  // a tmavý základ zesvětlá, protože ho méně zakrývají (cover). Účes tak zdálky drží objem i barvu.
+  dress(strands, ropes, cover) {
+    const key = [strands, ropes, cover].join();
+    if (this.full.dressed === key || (key === '1,1,1' && !this.full.dressed)) return;
+    this.full.dressed = key;
+    const { position, color, wide, parts, floats } = this.full;
+    const grow = new Float32Array(position.length / 3).fill(strands - 1);
+    for (const { base, from, rows, cols } of parts) if (base) grow.fill(ropes - 1, from, from + rows * cols);
+    const { attributes } = this.mesh.geometry;
+    const { n, ints, floats: moved } = this.bound;
+    const chained = new Uint8Array(grow.length);
+    for (let i = 0; i < n; i++) {
+      const v = ints[i * 5];
+      chained[v] = 1;
+      for (let k = 0; k < 3; k++) for (const at of [1, 5]) moved[i * 12 + at + k] = floats[i * 12 + at + k] + wide[v * 3 + k] * grow[v];
+    }
+    const light = new Float32Array(grow.length).fill(1);
+    for (const { from, to, by } of this.lighten) light.fill(1 + (by - 1) * (1 - cover), from, to);
+    for (let v = 0; v < grow.length; v++) for (let k = v * 3; k < v * 3 + 3; k++) {
+      if (!chained[v]) attributes.position.array[k] = position[k] + wide[k] * grow[v]; // ostatní posouvají řetízky
+      attributes.color.array[k] = color[k] * light[v];
+    }
+    attributes.position.needsUpdate = attributes.color.needsUpdate = true;
   }
 
   // Každý pohyblivý vrchol se naváže na nejbližší místo jednoho nebo dvou nejbližších řetízků (podle vzdálenosti),
@@ -667,18 +670,19 @@ export class Hair {
     const weights = geo.attributes.skinWeight;
     const point = vec();
     const closest = vec();
+    // Vrcholů je mnoho, proto bez pomocných objektů.
     const nearest = (chain) => {
       const { path } = this.chains[chain];
-      let best = { d: Infinity };
+      let [least, at, along] = [Infinity, 0, 0];
       for (let k = 0; k + 1 < path.length; k++) {
-        const a = path[k];
-        const ab = path[k + 1].clone().sub(a);
-        const t = clamp(point.clone().sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1);
-        closest.copy(a).addScaledVector(ab, t);
-        const d = closest.distanceTo(point);
-        if (d < best.d) best = { d, chain, k, t, offset: point.clone().sub(closest) };
+        const [a, b] = [path[k], path[k + 1]];
+        const [x, y, z] = [b.x - a.x, b.y - a.y, b.z - a.z];
+        const t = clamp(((point.x - a.x) * x + (point.y - a.y) * y + (point.z - a.z) * z) / (x * x + y * y + z * z || 1), 0, 1);
+        const d = (a.x + x * t - point.x) ** 2 + (a.y + y * t - point.y) ** 2 + (a.z + z * t - point.z) ** 2;
+        if (d < least) [least, at, along] = [d, k, t];
       }
-      return best;
+      closest.lerpVectors(path[at], path[at + 1], along);
+      return { d: Math.sqrt(least), chain, k: at, t: along, offset: point.clone().sub(closest) };
     };
     const list = [];
     for (const { from, to, chains, moving } of this.bindings) {
@@ -759,28 +763,37 @@ export class Hair {
 
   // --- vlasy ---
   growHair(hair) {
-    if (hair.crown === 'mohawk') { this.growMohawk(hair); return; }
-    if (hair.comb === 'up' && hair.curl > 0.5 && hair.tie === 'none') { this.growAfro(hair); return; }
+    if (hair.crown === 'mohawk') { growMohawk(this, hair); return; }
+    if (hair.tie === 'cornrows') { growCornrows(this, hair, hairLength(hair.length)); return; }
+    if (hair.comb === 'up' && hair.curl > 0.5 && hair.tie === 'none') { growAfro(this, hair); return; }
     const { surface } = this;
     const s = surface.scale;
     const random = randomizer(11);
     const length = hairLength(hair.length);
     const tied = hair.tie !== 'none';
-    const loose = !tied && !hair.dreads && length > 0.11; // vlasy, které visí pod hlavou
+    const half = hair.tie === 'half'; // horní část stažená, zbytek volný
+    const loose = (!tied || half) && length > 0.11; // vlasy, které visí pod hlavou
     // Ježek: krátké vlasy vyčesané nahoru netvoří plášť z pramenů, ale husté stojící chomáčky nad tenkou podkladní vrstvou.
-    const spiky = hair.comb === 'up' && !tied && !hair.dreads && hair.curl < 0.5 && length < 0.03;
+    if (hair.dreads) {
+      growDreads(this, hair, { length, part: hair.comb === 'side' ? PART[hair.part] : undefined, bottom: 0.105 - length, knots: tied ? this.knots(hair.tie) : [] });
+      return;
+    }
+    const spiky = hair.comb === 'up' && !tied && hair.curl < 0.5 && length < 0.03;
     const part = hair.comb === 'side' ? PART[hair.part] : undefined;
     const bottom = 0.105 - length;
     // Hrany účesu: kde se vlasy dělí a kde začíná obličej, musí mít vlastní sloupce.
-    const angles = [0, 0.10, 0.20, 0.32, 0.45, 0.57, 0.68, 0.8, FACE - 0.05, FACE, 1.12, 1.3, 1.5, 1.72, 1.95, 2.2, 2.45, 2.7, 2.92];
+    const angles = [0, 0.10, 0.20, 0.32, 0.45, 0.57, 0.68, 0.8, FACE - 0.05, FACE, 1.3, 1.5, 1.72, 1.95, 2.2, 2.45, 2.7, 2.92];
     const phis = [-Math.PI, ...angles.slice(1).map((a) => -a).reverse(), ...angles, Math.PI];
     const ridge = phis.map(() => random() * 2 - 1);
     const cut = phis.map(() => random() - 0.5);
     ridge[phis.length - 1] = ridge[0];
     cut[phis.length - 1] = cut[0];
-    const bodyOf = spiky ? 0.0025 : tied || hair.dreads ? 0.005 + 0.007 * hair.volume
+    const full = spiky ? 0.0025 : tied ? 0.005 + 0.007 * hair.volume
       : loose ? 0.009 + 0.02 * hair.volume
         : Math.min(length * 0.75, 0.006 + 0.02 * hair.volume);
+
+    // Viditelnou tloušťku tvoří prameny, plášť pod nimi je tenčí a tmavší. Ježka nese plášť sám.
+    const bodyOf = spiky ? full : full * 0.42;
 
     // Tloušťka účesu v místě q.
     const thickness = (q, c, along) => {
@@ -788,7 +801,7 @@ export class Hair {
       const top = THREE.MathUtils.smootherstep(q.y, curve(TOP_LINE, az) - 0.045, curve(TOP_LINE, az) + 0.035); // bez schodu mezi temenem a boky
       let t = bodyOf * (loose ? 1 : lerp(hair.sides, 1, top));
       if (!tied) t *= lerp(0.85, 1.2, top);
-      if (hair.comb === 'back' && !tied) t += Math.min(length, 0.09) * 0.45 * hair.volume * smoothstep(q.z, 0.04, 0.12) * top; // vyčesané čelo
+      if (hair.comb === 'back' && !tied) t += Math.min(length, 0.09) * 0.2 * hair.volume * smoothstep(q.z, 0.04, 0.12) * top; // vyčesané čelo
       if (part !== undefined && q.z > -0.01) t *= 1 - 0.7 * bump(q.x - part, 0.011) * top;
       // Hrubé vlny a chomáče místo jednotlivých pramenů.
       const clump = (0.12 + 0.23 * hair.messy) * ridge[c];
@@ -814,7 +827,8 @@ export class Hair {
       // Delší vlasy (od sestřihu výš) nad uchem nekončí u kořínků, ale přepadají přes jeho horní okraj.
       // Svázané vlasy jsou přitažené, uchem se jen dotknou.
       const overEar = hair.crown === 'mohawk' ? 0 : (tied ? 0.006 : 0.011) * smoothstep(length, 0.02, 0.045) * smoothstep(az, 0.95, 1.2) * (1 - smoothstep(az, 1.85, 2.1));
-      const to = shaved ? Math.max(hairline, curve(TOP_LINE, az)) : hairline - overEar;
+      const to = shaved ? Math.max(hairline, curve(TOP_LINE, az))
+        : isFade(hair) ? lerp(hairline, Math.max(hairline, curve(TOP_LINE, az) + 0.004), smoothstep(az, 0.75, 1.05)) : hairline - overEar;
       const nape = napeLength && az > 1.9;
       const falls = (loose && az >= FACE && bottom < hairline - 0.004) || nape;
       const fringe = hair.fringe > 0 && az < 0.75;
@@ -839,7 +853,7 @@ export class Hair {
         const edge = !plan.falls && !plan.fringe;
         // U čela okraj řídne pozvolna; na bocích a vzadu drží vlasy tloušťku až skoro k linii, jinak kolem uší
         // zůstane pruh holé kůže, jako by byly vyholené. Přitažené vlasy drží tloušťku nejdéle.
-        const taper = plan.blunt ? 0.36 : tied ? 0.16 : lerp(0.44, 0.08, smoothstep(az, 0.6, 1.0));
+        const taper = plan.blunt ? 0.36 : hair.crown === 'receding' ? lerp(0.6, 0.08, smoothstep(az, 0.85, 1.1)) : tied ? 0.16 : lerp(0.44, 0.08, smoothstep(az, 0.6, 1.0));
         if (edge) t *= smoothstep(1 - k, 0, taper);
         if (plan.from !== Infinity) t *= clamp(k / 0.35, 0, 1) ** 0.8;
         // Jak moc tu vlasy řídnou a nechávají prosvítat kůži.
@@ -851,10 +865,10 @@ export class Hair {
       const last = column.at(-1);
       if (plan.falls) {
         const level = plan.nape && !loose ? 0.105 - napeLength : bottom;
-        this.drape(column, plan, { level: level + cut[c] * (0.012 + 0.05 * hair.messy), extra, body: bodyOf, hair, ridge: ridge[c], c });
+        this.drape(column, plan, { level: level + 0.045 + cut[c] * (0.012 + 0.05 * hair.messy), extra, body: bodyOf, hair, ridge: ridge[c], c });
       } else if (plan.fringe) {
         // Ofina: plášť pokračuje přes čelo až nad oči.
-        const low = lerp(0.056, 0.026, hair.fringe) + cut[c] * 0.006 + (az > 0.55 ? 0.012 : 0);
+        const low = lerp(0.064, 0.036, hair.fringe) + cut[c] * 0.006 + (az > 0.55 ? 0.012 : 0);
         for (let i = 1; i <= extra; i++) {
           const k = Math.min(1, i / 2);
           const { p, n } = this.spot(phi, this.rowAt(phi, lerp(plan.to, low, k)));
@@ -868,20 +882,28 @@ export class Hair {
       return column;
     });
     const from = this.builder.count;
-    this.builder.sheet(columns, this.hairColor, this.spineWeight(), (c) => phis[c] * TILE_AROUND, hair.curl > 0.6 ? 1 : 0, spiky ? 0 : 3);
+    const under = spiky ? this.hairColor : this.hairColor.clone().multiplyScalar(0.62);
+    this.builder.sheet(columns, under, this.spineWeight(), (c) => phis[c] * TILE_AROUND, 0, 0);
+    if (!spiky) this.lighten.push({ from: 0, to: this.builder.count, by: 1.5 });
+    if (!spiky) this.under = Uint8Array.from(this.builder.sway, (v) => (v > 0 ? 0 : 1)); // dosud je v síti jen plášť
+    const knots = tied ? this.knots(hair.tie) : [];
+    if (!spiky) growStrands(this, hair, { length, part, loose, bottom, body: full, knots, nape: napeLength ? 0.105 - napeLength : null });
     if (spiky) this.growSpikes(hair, length);
     // Padající vlasy vedou vodicí řetízky, jeden na sloupec: od spánku nebo týla až po konečky.
     const guides = [];
     columns.forEach((column, i) => {
       if (!column || !plans[i].falls) return;
       const path = column.slice(HEAD.length - 3, HEAD.length + extra + 1).map(({ p }) => p.clone());
+      // Prameny sahají níž než plášť, řetízek je musí vést až ke konečkům.
+      const [before, tip] = path.slice(-2);
+      path.push(tip.clone().addScaledVector(tip.clone().sub(before).setX(0).normalize(), 0.045 * s));
       guides.push(this.addChain(path, LOOSE, (0.004 + bodyOf * 0.45) * s));
     });
     const { sway } = this.builder;
     if (guides.length) this.bindings.push({ from, to: this.builder.count, chains: guides, moving: (v) => sway[v] > 0 });
     if (length > 0.018 && hair.crown !== 'balding' && hair.sides > 0.02) this.hairlineStrands(hair, part);
-    if (hair.dreads) this.growDreads(hair, length);
-    if (tied) for (const knot of this.knots(hair.tie)) this.tail(hair, knot, length);
+    if (hair.tie === 'crownbraid') this.crownBraid(hair);
+    else for (const knot of knots) this.tail(hair, knot, length);
   }
 
   // Ježek: husté chomáčky stojí z kůže, mírně skloněné nahoru a dozadu. Každý chomáček tvoří dva překřížené
@@ -915,18 +937,18 @@ export class Hair {
       const u = random();
       const root = p.clone().addScaledVector(n, -0.0008 * s);
       for (const across of [side, vec().crossVectors(dir, side).normalize()]) {
+        const from = builder.count;
         for (let j = 0; j <= 2; j++) {
           const t = j / 2;
           // Chomáček se ke špičce zužuje a trochu ohýbá nahoru.
           const at = root.clone().addScaledVector(dir, h * t * s).addScaledVector(up, 0.15 * h * t * t * s);
           const w = width * (1 - 0.85 * t);
-          const v = builder.count;
           for (const sign of [-1, 1]) {
             builder.vertex(at.clone().addScaledVector(across, w * sign), u + sign * 0.004, t * TIP,
-              this.hairColor, tone * (0.8 + 0.3 * t), 0, 0, 0, 5, 0, sign, 1);
+              this.hairColor, tone * (0.8 + 0.3 * t), 0, 0, 0, 5, 0, sign, 1, across.clone().multiplyScalar(w * sign));
           }
-          if (j) builder.index.push(v - 2, v, v - 1, v - 1, v, v + 1);
         }
+        builder.grid({ from, rows: 3, cols: 2, flip: true });
       }
     }
   }
@@ -949,19 +971,19 @@ export class Hair {
       const width = (0.00034 + random() * 0.00035) * scale;
       const u = random();
       const tone = 0.65 + 0.6 * random();
+      const from = builder.count;
       for (let j = 0; j <= 4; j++) {
         const t = j / 4;
         const a = phi + sweep * t * t * (fine ? 0.58 : 1);
         const { p, n } = this.spot(a, start - depth * t);
         p.addScaledVector(n, scale * (height * Math.sin(t * Math.PI * 0.8) - 0.0003 + 0.003 * t * t));
         const across = vec(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(width * (fine ? 0.55 - 0.48 * t : 0.4 + t));
-        const v = builder.count;
         for (const sign of [-1, 1]) {
           builder.vertex(p.clone().addScaledVector(across, sign), u + sign * 0.0008, t * 0.3,
             this.hairColor, tone, 0, 0, 0, 4, 0, sign, 0.12 + 0.82 * t);
         }
-        if (j) builder.index.push(v - 2, v, v - 1, v - 1, v, v + 1);
       }
+      builder.grid({ from, rows: 5, cols: 2, flip: true });
     }
   }
 
@@ -982,9 +1004,9 @@ export class Hair {
       // Pod ušima se plášť stáhne ke krku.
       q.x -= out.x * smoothstep(-u, 0.0, 0.14) * 0.016 * s;
       q.z -= out.z * smoothstep(-u, 0.0, 0.14) * 0.016 * s;
-      const wave = Math.sin(u * lerp(60, 100, hair.curl) + c * 1.9) * hair.curl * 0.012 + ridge * 0.004 * k;
+      const wave = Math.sin(u * lerp(60, 100, hair.curl) + c * 1.9) * hair.curl * 0.004 + ridge * 0.002 * k;
       q.addScaledVector(out, wave * s);
-      surface.collide(q, (body * lerp(0.9, 0.45, k) + 0.004) * s, side);
+      surface.collide(q, (body * lerp(0.7, 0.25, k) + 0.0025) * s, side);
       column.push({ p: q, tone: (0.94 + 0.14 * ridge) * lerp(1, 1.08, k), v: lerp(0.4, TIP, k), sway: clamp((top - u) * 1.8, 0, 0.8) * k });
     }
     const end = column.at(-1);
@@ -997,102 +1019,13 @@ export class Hair {
     column.push({ p: tip, tone: end.tone, v: 1, sway: end.sway }, { p: inner, tone: 0.6, v: 0.93, sway: end.sway }, { p: root, tone: 0.4, v: 0.2 });
   }
 
-  // Afro: koule kolem hlavy. Vpředu se oble vrací k vlasové linii, po stranách přesahuje přes uši.
-  growAfro(hair) {
-    const { surface } = this;
-    const s = surface.scale;
-    // Stočené vlasy přidávají s délkou stále méně na poloměru.
-    const size = (0.004 + hair.length * (0.117 - 0.026 * hair.length)) * lerp(0.64, 1.08, hair.volume);
-    const n = 32;
-    const rows = 14;
-    const R = 0.1; // zhruba poloměr hlavy
-    const phis = Array.from({ length: n + 1 }, (_, i) => -Math.PI + (i / n) * Math.PI * 2);
-    const lump = (a, b) => 1 + (0.023 + 0.045 * hair.messy) * (Math.sin(a * 3 + b * 5) + Math.sin(a * 5 - b * 4 + 1) * 0.7) * smoothstep(b, 0, 0.5);
-    // Jádro a dvě průhledné vrstvy kudrlinek nad ním.
-    for (const [layer, lift] of [[1, 0], [2, 0.0035], [3, 0.007]]) {
-      const columns = phis.map((phi) => {
-        const az = Math.abs(phi);
-        // Objem končí nad zátylkem. Ke skutečné vlasové hranici se
-        // vrací už jen tenká vrstva, takže se pod ušima netvoří cíp.
-        const line = scalpLine(hair, phi);
-        const angleAt = (height) => this.rowAt(phi, height) * THETA / (ROWS - 1);
-        const end = angleAt(line);
-        const rim = angleAt(Math.max(line, 0.012 - 0.038 * smoothstep(az, 1.7, 2.8)));
-        const turn = Math.min(size / R, rim * 0.48);
-        const center = rim - turn * (1 - 0.52 * smoothstep(az, 0.5, 1.6));
-        return Array.from({ length: rows + 1 }, (_, i) => {
-          const k = i / rows;
-          let theta = (center * k) / 0.55;
-          let h = size;
-          if (k > 0.55) {
-            const a = ((k - 0.55) / 0.45) * (Math.PI / 2);
-            theta = center + (rim - center) * Math.sin(a) + (end - rim) * smoothstep(k, 0.82, 1);
-            h = size * Math.cos(a);
-          }
-          const { p, n: out } = this.spot(phi, (theta / THETA) * (ROWS - 1));
-          // Oblouk nad uchem volně přesahuje dolů a vrací se ke kořínkům.
-          const drop = smoothstep(az, 0.72, 1.5) * (1 - smoothstep(az, 1.9, 2.85));
-          p.y -= s * size * 0.46 * drop * smoothstep(k, 0.38, 0.78) * (1 - smoothstep(k, 0.78, 1));
-          const tall = i === rows ? -0.002 : h * lump(phi, theta) + lift * Math.min(1, h / 0.025);
-          return { p: p.addScaledVector(out, tall * s), tone: 0.9 + 0.35 * smoothstep(out.y, -0.2, 0.9) - 0.35 * smoothstep(k, 0.8, 1) };
-        });
-      });
-      this.builder.sheet(columns, this.hairColor, () => 0, undefined, layer);
-    }
-  }
-
-  // Dredy: jednotlivé provazce ve třech řadách kolem hlavy.
-  growDreads(hair, length) {
-    const s = this.surface.scale;
-    const random = randomizer(17);
-    const thick = lerp(0.007, 0.0115, hair.volume) * s;
-    for (const [count, height, from] of [[9, 0.092, 0.9], [13, 0.066, 0.8], [13, 0.03, 1.02]]) {
-      for (let i = 0; i < count; i++) {
-        const turn = lerp(from, Math.PI * 2 - from, (i + 0.5) / count) + (random() - 0.5) * 0.08;
-        const phi = turn > Math.PI ? turn - Math.PI * 2 : turn;
-        const az = Math.abs(phi);
-        const { p, n } = this.spot(phi, this.rowAt(phi, Math.max(height, curve(HAIRLINE, az) + 0.006)));
-        const reach = Math.max(0.05, length - (0.1 - height)) * (0.88 + 0.2 * random()) * s;
-        const points = resample(this.fall(p, vec(n.x * 0.6, -0.3, n.z * 0.6), reach, thick * 1.1, az < 1.5 ? 1 : -1), 5);
-        const radii = points.map((_, k) => thick * (k === 5 ? 0.35 : 1 - 0.05 * k));
-        this.chain(points, () => {
-          this.tube(points, radii, 4, this.hairColor, { spine: () => 0, fuzz: 1, tone: 0.85 + 0.3 * random() });
-        }, thick, DREAD);
-      }
-    }
-  }
-
-  // Číro: hladký hřeben od čela k týlu, nahoře se prameny rozpadají do špiček.
-  growMohawk(hair) {
-    const s = this.surface.scale;
-    const height = 0.112 * Math.tanh(hairLength(hair.length) * lerp(0.9, 1.4, hair.volume) / 0.112);
-    const front = this.rowAt(0, 0.068);
-    const back = this.rowAt(Math.PI, -0.035);
-    const n = 16;
-    const random = randomizer(3);
-    const ridge = Array.from({ length: n + 1 }, (_, i) => {
-      const row = lerp(-front, back, i / n);
-      const k = i / n;
-      const arc = Math.sin(Math.PI * clamp(k * 0.9 + 0.07, 0, 1)) ** 0.6;
-      return { ...this.spot(row < 0 ? 0 : Math.PI, Math.abs(row)), k, h: height * arc * (1 + (random() - 0.5) * 0.3 * hair.messy) };
-    });
-    const width = lerp(0.015, 0.024, hair.volume);
-    // Dva boční listy drží objem, prostřední přečnívá.
-    for (const [side, lean, reach] of [[1, 0.5, 0.95], [-1, 0.5, 0.95], [0, 0, 1.12]]) {
-      const columns = ridge.map(({ p, n: out, h, k }) => {
-        const half = width * Math.sin(Math.PI * clamp(k * 0.94 + 0.05, 0, 1)) ** 0.4;
-        return [[-0.003, 1, 0.55, 0], [h * 0.35, 0.95, 0.85, 0.35], [h * 0.72 * reach, 0.7, 1.05, TIP], [h * 1.12 * reach, lean, 1.2, 1]]
-          .map(([up, x, tone, v]) => ({ p: p.clone().addScaledVector(out, up * s).add(vec(side * half * x * s, 0, 0)), tone, v }));
-      });
-      if (side > 0) columns.reverse();
-      this.builder.sheet(columns, this.hairColor, () => 0, (c) => (c / n) * 4 + side * 0.37, hair.curl > 0.6 ? 1 : 0, 1);
-    }
-  }
+  // Vodicí řetízek pro volně visící dredy.
+  guide(path, gap) { return this.addChain(path, LOOSE, gap); }
 
   // Místa, kde jsou vlasy stažené.
   knots(tie) {
     const places = {
-      ponytail: [[0, 0.35, -1]], low: [[0, -0.32, -1]], bun: [[0, 0.62, -1]], braid: [[0, -0.22, -1]], twintails: [[1, 0.12, -0.45], [-1, 0.12, -0.45]], braids: [[0.85, -0.42, -0.55], [-0.85, -0.42, -0.55]],
+      ponytail: [[0, 0.35, -1]], low: [[0, -0.32, -1]], viking: [[0, 0.3, -1]], half: [[0, 0.42, -1]], topknot: [[0, 1.05, -0.62]], crownbraid: [], bun: [[0, 0.62, -1]], braid: [[0, -0.22, -1]], twintails: [[1, 0.12, -0.45], [-1, 0.12, -0.45]], braids: [[0.85, -0.42, -0.55], [-0.85, -0.42, -0.55]],
     }[tie];
     const { surface } = this;
     return places.map((a) => {
@@ -1107,16 +1040,14 @@ export class Hair {
     const { surface } = this;
     const s = surface.scale;
     const fat = lerp(0.8, 1.35, hair.volume);
-    if (hair.tie === 'bun') {
-      const radius = 0.034 * fat * s * lerp(0.85, 1.15, smoothstep(hair.length, 0.4, 0.9));
-      const path = [-0.4, -0.1, 0.35, 0.8, 1.2, 1.5, 1.6].map((k) => p.clone().addScaledVector(n, k * radius));
-      this.tube(path, [0.75, 0.92, 1.02, 0.95, 0.68, 0.3, 0].map((k) => k * radius), 9, this.hairColor, { spine: () => 0, twist: 0.16 });
+    if (hair.tie === 'bun' || hair.tie === 'topknot') {
+      this.coil(p, n, (hair.tie === 'bun' ? 0.034 : 0.025) * fat * s * lerp(0.85, 1.15, smoothstep(hair.length, 0.4, 0.9)));
       return;
     }
-    const braid = hair.tie === 'braid' || hair.tie === 'braids';
+    const braid = ['braid', 'braids', 'viking'].includes(hair.tie);
     const front = hair.tie === 'braids' || hair.tie === 'twintails';
     const reach = Math.max(0.07, length * (hair.tie === 'ponytail' ? 0.95 : 0.8)) * s;
-    const thick = (braid ? 0.02 : 0.029) * fat * (front ? 0.8 : 1) * s;
+    const thick = (braid ? 0.02 : 0.029) * fat * (front ? 0.8 : hair.tie === 'half' ? 0.7 : 1) * s;
     const path = this.fall(p, vec(n.x, braid ? -0.4 : 0.3, n.z), reach, thick, front ? 1 : -1);
     this.chain(path, () => {
       if (braid) this.braid(path, thick, this.hairColor);
@@ -1125,6 +1056,34 @@ export class Hair {
         this.tube(points, [0.35, 0.8, 1, 1, 0.96, 0.9, 0.8, 0.66, 0.4].map((k) => k * thick), 8, this.hairColor, { spine: () => 0, curl: hair.curl, fuzz: hair.curl > 0.6 ? 1 : 0, loose: true, cards: 2 });
       }
     }, thick);
+  }
+
+  // Drdol: silný pramen stočený do závitu, střed vyplní další závit.
+  coil(p, n, radius) {
+    const x = vec(1, 0, 0).addScaledVector(n, -n.x).normalize();
+    const y = vec().crossVectors(n, x);
+    const ring = (size, lift, from, turns, thick) => {
+      const steps = 20;
+      const points = Array.from({ length: steps + 1 }, (_, i) => {
+        const a = from + (i / steps) * turns * Math.PI * 2;
+        return p.clone().addScaledVector(x, Math.cos(a) * size * radius).addScaledVector(y, Math.sin(a) * size * radius).addScaledVector(n, (lift + 0.12 * (i / steps)) * radius);
+      });
+      this.tube(points, points.map((_, i) => thick * radius * (0.55 + 0.45 * Math.sin(Math.PI * clamp(i / steps * 1.1, 0, 1)) ** 0.4)), 8, this.hairColor, { spine: () => 0, twist: 0.3, cards: 2 });
+    };
+    ring(0.66, 0.35, 0.4, 1.15, 0.5);
+    ring(0.24, 0.78, 2.6, 1.1, 0.42);
+  }
+
+  // Cop obtočený kolem hlavy.
+  crownBraid(hair) {
+    const s = this.surface.scale;
+    const size = 0.0125 * lerp(0.85, 1.25, hair.volume) * s;
+    const path = Array.from({ length: 49 }, (_, i) => {
+      const phi = (i / 48) * Math.PI * 2 - Math.PI;
+      const { p, n } = this.spot(phi, this.rowAt(phi, 0.0835 - 0.006 * (1 - Math.cos(phi))));
+      return p.addScaledVector(n, size * 0.45);
+    });
+    this.braid(path, size, this.hairColor, { turns: 14, loose: false });
   }
 
   // Volně visící ohon nebo cop: co grow postaví, rozpohybuje řetízek podél dráhy path (viz moveChains).
@@ -1165,7 +1124,7 @@ export class Hair {
   }
 
   // Oblý objem kolem dráhy s daným poloměrem v každém bodě. loose: konec se rozpadá do špiček.
-  tube(points, radii, sides, color, { spine, sway = 0, curl = 0, twist = 0, fuzz = 0, loose = false, tone = 1, cards = 0 }) {
+  tube(points, radii, sides, color, { spine, sway = 0, curl = 0, twist = 0, fuzz = 0, loose = false, tone = 1, cards = 0, plain = false }) {
     const n = points.length;
     const t = vec();
     const a = vec(1, 0, 0.2);
@@ -1182,14 +1141,15 @@ export class Hair {
       });
     });
     const columns = Array.from({ length: sides + 1 }, (_, j) => rings.map((ring) => ring[j]));
-    this.builder.sheet(columns, color, spine, (j) => (j / sides) * 2, fuzz, cards);
+    if (plain) this.builder.layer(columns.map((column, j) => column.map((point) => ({ ...point, u: (j / sides) * 2 }))), color, spine, fuzz, 0);
+    else this.builder.sheet(columns, color, spine, (j) => (j / sides) * 2, fuzz, cards);
   }
 
   // Cop: tři prameny, které se kolem sebe proplétají, dole volný konec.
-  braid(path, size, color) {
+  braid(path, size, color, { turns: most = 9, loose = true, plain = false } = {}) {
     const total = path.reduce((sum, p, i) => sum + (i ? p.distanceTo(path[i - 1]) : 0), 0);
-    const turns = clamp(total / (size * 4.4), 1, 6);
-    const n = Math.round(turns * 7);
+    const turns = clamp(total / (size * 4.4), 1, most);
+    const n = Math.round(turns * (plain ? 6 : 7)); // plain: tenký copánek bez zjemnění sítě
     const points = resample(path, n);
     const t = vec();
     const a = vec(1, 0, 0.2);
@@ -1206,8 +1166,9 @@ export class Hair {
         const w = size * taper(i);
         return p.clone().addScaledVector(x, Math.sin(angle) * w * 0.62).addScaledVector(z, Math.sin(angle * 2) * w * 0.3);
       });
-      this.tube(line, line.map((_, i) => size * 0.5 * taper(i)), 5, color, { spine });
+      this.tube(line, line.map((_, i) => size * 0.5 * taper(i)), plain ? 4 : 5, color, { spine, plain });
     }
+    if (!loose) return;
     const end = points.at(-1);
     const down = end.clone().sub(points.at(-2)).normalize();
     const tail = [0, 0.7, 1.5, 2.6].map((k) => end.clone().addScaledVector(down, k * size));
@@ -1219,163 +1180,17 @@ export class Hair {
     const grown = { ...beard };
     for (const k of ['mustache', 'chin', 'jaw', 'burns', 'soul']) if (beard[k] <= 0.1) grown[k] = 0; // strniště je jen na kůži
     const areas = beardAreas(grown);
-    for (const area of areas) if (area !== 'mustache') this.growArea(grown, area);
-    if (grown.mustache && (areas.includes('mustache') || grown.tip !== 'none')) this.mustache(grown);
-  }
-
-  // Jeden souvislý kus vousů. Povrch kopíruje obličej, na okrajích se zanoří pod kůži a od brady dolů visí.
-  growArea(beard, area) {
-    const { surface } = this;
-    const s = surface.scale;
-    const random = randomizer(23);
-    const circle = area === 'circle';
-    const rounded = area === 'full' && !beard.braid;
-    const small = area === 'soul' || area === 'burns';
-    const centre = area === 'goatee' || circle || area === 'soul';
-    const front = [0.05, 0.11, 0.17, 0.23, 0.29, 0.35, 0.42];
-    const back = [0.52, 0.66, 0.82, 0.98, 1.12, 1.26, 1.38, 1.46];
-    const half = centre ? [...front, 0.5] : area === 'full' ? [...front, ...back]
-      : area === 'burns' ? [0.96, 1.06, 1.16, 1.26, 1.36, 1.46] : [0.24, 0.32, 0.4, ...back];
-    const mirrored = half.map((v) => -v).reverse();
-    const strips = centre || area === 'full' ? [[...mirrored, ...half]] : [mirrored, half];
-    const density = lerp(0.7, 1.15, beard.density);
-    // Kruhová bradka i při větší délce zůstává blízko brady.
-    const lengthOf = circle ? (size) => size * 0.058 : beardLength;
-    const chinLength = lengthOf(beard.braid ? Math.min(beard.chin, 0.5) : beard.chin);
-    const lengthAt = (az, u) => {
-      if (small) return beardLength(beard[area]);
-      const jaw = beardLength(beard.jaw);
-      if (area === 'chops') return jaw;
-      const low = centre ? chinLength : lerp(chinLength, jaw, smoothstep(az, 0.4, 1));
-      return lerp(low, lengthOf(beard.mustache || beard.chin), smoothstep(u, -0.085, -0.066) * (1 - smoothstep(az, 0.3, 0.5)));
-    };
-    const jagged = half.map(() => random() - 0.5);
-
-    const columnAt = (phi) => {
-      const az = Math.abs(phi);
-      const jag = jagged[half.indexOf(az)];
-      const line = { goatee: -0.08, soul: -0.08, circle: -0.044, burns: 0.012 }[area] ?? curve(beard.mustache && area === 'full' ? FULL_LINE : CHEEK, az) + 0.006;
-      const bottom = { burns: -0.05, soul: -0.108 }[area] ?? curve(JAWLINE, az);
-      const brim = small ? bottom : lerp(-0.096, bottom + 0.014, smoothstep(az, 0.35, 1.1));
-      const point = (row) => {
-        const { p, q, n } = this.spot(phi, row);
-        const d = beardDistance(beard, [area], q.x, q.y, q.z);
-        const length = lengthAt(az, q.y);
-        const full = Math.min(0.0035 + length * 0.36, 0.021) * density;
-        // Uvnitř oblý okraj, venku plynule pod kůži: hrana vousů tak vychází hladká i na hrubé síti.
-        let t = d > 0 ? full * Math.sqrt(1 - (1 - clamp(d / Math.min(0.014, full * 1.6), 0, 1)) ** 2) : Math.max(-0.004, d * 0.7);
-        // Knír v plnovousu je výraznější než okolí a přepadá přes ret.
-        if (d > 0 && beard.mustache && !small) t += 0.004 * bump(q.y + 0.058 + Math.abs(q.x) * 0.15, 0.007) * smoothstep(0.04 - Math.abs(q.x), 0, 0.012);
-        return { p: p.addScaledVector(n, (t - 0.0005) * s), q, d, length };
-      };
-      const top = this.rowAt(phi, line);
-      const brimRow = this.rowAt(phi, brim);
-      const rows = small ? 6 : 10;
-      const tone = 0.97 + 0.12 * jag;
-      const column = Array.from({ length: rows + 1 }, (_, i) => {
-        const k = i / rows;
-        const { p, d, q } = point(lerp(top, brimRow, k));
-        // Stín pod knírem oddělí ret.
-        const shade = beard.mustache && !small ? 1 - 0.25 * bump(q.y + 0.0655, 0.004) * smoothstep(0.034 - Math.abs(q.x), 0, 0.01) : 1;
-        return { p, tone: tone * lerp(0.9, 1.05, k) * shade, v: k * (small ? 1 : 0.45), hide: d < -0.001 };
-      });
-      if (small) return column;
-
-      // U plnovousu se spodní okraj řídí čelistí. Vzdálenost od rtů by ho uprostřed vykrojila.
-      const base = point(brimRow);
-      const hold = clamp(base.d / 0.012, 0, 1);
-      if (circle) {
-        // Jediný oblouk od brady zpět do kůže, po stranách se plynule zkracuje.
-        const width = Math.max(0, 1 - (az / 0.46) ** 2);
-        const depth = (0.014 + Math.max(0, chinLength - 0.015) * 0.72) * width * smoothstep(base.d, 0, 0.004);
-        const skin = this.spot(phi, this.rowAt(phi, bottom));
-        const end = skin.p.addScaledVector(skin.n, -0.004 * s);
-        for (let i = 1; i <= 8; i++) {
-          const k = i / 8;
-          const arc = Math.sin(Math.PI * k);
-          const p = base.p.clone().lerp(end, smoothstep(k, 0, 1));
-          p.y -= arc * depth * s;
-          p.z += arc * 0.003 * s * hold;
-          column.push({ p, tone: tone * (1.05 - 0.55 * k ** 3), v: 0.45 + (TIP - 0.45) * arc, hide: i === 8 || base.d < -0.001 });
-        }
-        return column;
-      }
-      const drop = rounded
-        ? Math.max(0, base.length - 0.015) * 0.72 * (1 - smoothstep(az, 0.23, 1.4)) * smoothstep(base.d, 0, 0.004)
-        : Math.max(0, base.length - 0.012) * lerp(1, 0.12, smoothstep(az, 0.25, 1.2)) * hold * (1 + jag * 0.12);
-      const low = this.rowAt(phi, lerp(-0.117, bottom + 0.002, smoothstep(az, 0.35, 1.1)));
-      const slim = rounded ? 0.94 : beard.braid ? 0.4 : base.length > 0.08 ? 0.5 : 0.78;
-      const hang = (k) => {
-        const { p, d } = point(lerp(brimRow, low, k));
-        if (drop > 0) {
-          p.y -= drop * k * s;
-          p.x *= lerp(1, slim, k ** 1.4 * smoothstep(drop, 0, 0.03));
-          p.z += (0.004 + drop * 0.1) * Math.sin(Math.PI * k * 0.75) * s;
-          surface.collide(p, 0.011 * s, 1);
-        }
-        return { p, hide: d < -0.001 };
-      };
-      const sway = (k) => clamp((drop - 0.04) * 2.5, 0, 0.4) * k;
-      for (const k of [0.25, 0.5, 0.75, 1]) column.push({ ...hang(k), tone: tone * lerp(1.05, 1.12, k), v: lerp(0.45, TIP, k), sway: sway(k) });
-      const last = column.at(-1);
-      const skin = this.spot(phi, this.rowAt(phi, bottom));
-      // Spodek se oble uzavře pod vousy i v místě, kde začíná cop.
-      const under = last.p.clone().lerp(skin.p, 0.35);
-      under.y = last.p.y + 0.002 * s;
-      column.push(
-        { p: under, tone, v: TIP * 0.95, sway: last.sway, hide: last.hide },
-        { p: skin.p.addScaledVector(skin.n, -0.002 * s), tone: 0.5, v: 0.3, hide: true },
-      );
-      return column;
-    };
-    for (const phis of strips) this.builder.sheet(phis.map(columnAt), this.hairColor, this.spineWeight(0.6), (c) => phis[c] * TILE, beard.curl > 0.6 ? 1 : 0, circle ? 0 : 1);
-
-    if (beard.braid && !small && beard.chin) {
+    growBeardStrands(this, grown);
+    if (grown.mustache > (areas.includes('mustache') ? 0 : 0.1) && (areas.some((area) => ['mustache', 'full', 'circle'].includes(area)) || grown.tip !== 'none')) growMustache(this, grown);
+    if (grown.braid && grown.chin) {
+      const s = this.surface.scale;
+      const chinLength = beardLength(Math.min(grown.chin, 0.5));
       const { p } = this.spot(0, this.rowAt(0, -0.114));
       p.y -= Math.max(0, chinLength - 0.035) * s;
       p.z += 0.004 * s;
-      const path = this.fall(p, vec(0, -1, 0.15), beardLength(beard.chin) * 0.8 * s, 0.015 * s, 1);
+      const path = this.fall(p, vec(0, -1, 0.15), beardLength(grown.chin) * 0.8 * s, 0.015 * s, 1);
       this.chain(path, () => this.braid(path, 0.017 * s, this.hairColor));
     }
-  }
-
-  // Knír jako jeden tvarovaný váleček přes horní ret; nakroucený pokračuje do stran a nahoru.
-  mustache(beard) {
-    const { surface } = this;
-    const s = surface.scale;
-    const size = beard.mustache;
-    const curled = beard.tip === 'curled';
-    const walrus = beard.tip === 'drooping';
-    const reach = curled ? lerp(0.85, 1.25, size) : walrus ? lerp(0.9, 1.2, size) : lerp(0.72, 1.1, size);
-    // [do strany, výška, půlka výšky průřezu, vystouplost]
-    const shape = curled
-      ? [[0, -0.056, 0.0035, 0.005], [0.01, -0.058, 0.0065, 0.009], [0.022, -0.064, 0.006, 0.01], [0.036, -0.071, 0.0045, 0.009], [0.05, -0.07, 0.003, 0.009], [0.059, -0.061, 0.0022, 0.009], [0.06, -0.05, 0.0014, 0.009], [0.055, -0.045, 0.0006, 0.009]]
-      : walrus // překrývá horní ret, konce visí podél úst
-        ? [[0, -0.058, 0.0085, 0.01], [0.01, -0.0605, 0.0105, 0.0135], [0.021, -0.066, 0.011, 0.0135], [0.032, -0.075, 0.0105, 0.012], [0.039, -0.087 - size * 0.014, 0.0075, 0.0095], [0.042, -0.099 - size * 0.03, 0.001, 0.005]]
-        : [[0, -0.056, 0.0035, 0.0045], [0.01, -0.0575, 0.0052, 0.0065], [0.02, -0.0605, 0.0054, 0.0065], [0.029, -0.0655, 0.0042, 0.0055], [0.036, -0.071 - size * 0.012, 0.0024, 0.004], [0.04, -0.075 - size * 0.024, 0.0006, 0.003]];
-    const bulk = lerp(0.8, 1.35, size) * lerp(0.75, 1.1, beard.density);
-    const stations = [...shape.slice(1).reverse().map(([x, ...rest]) => [-x, ...rest]), ...shape];
-    const sections = stations.map(([x, u, half, out], i) => {
-      const at = (du, gap) => {
-        const dir = vec(x * reach, u + du - 0.03, Math.sqrt(Math.max(0, 0.107 ** 2 - (x * 0.75) ** 2)));
-        // Bod na kůži se hledá v klidovém tvaru, takže knír zůstane nad rty i po změně obličeje.
-        const skin = vec().fromArray(surface.sample(surface.point, 3, dir, [0, 0, 0]));
-        return skin.addScaledVector(dir.normalize(), gap * s);
-      };
-      const h = half * bulk;
-      const depth = out * bulk + (beard.jaw ? 0.007 + Math.abs(x) * 0.22 : 0); // nad plnovousem musí knír vystoupit
-      const far = curled && Math.abs(x) > 0.04;
-      const back = far ? Math.max(0, depth - h * 2) : -0.003;
-      const tone = i % 2 ? 1.02 : 0.97;
-      // Nakroucený knír má prameny podél, obyčejný odshora dolů.
-      const along = curled ? (Math.abs(x) / 0.06) * TIP * 0.95 : null;
-      return [
-        { p: at(h, back), tone: 0.8 * tone, v: along ?? 0 }, { p: at(h * 0.45, depth), tone: 1.08 * tone, v: along ?? 0.3 },
-        { p: at(-h * 0.6, depth * 0.95), tone, v: along ?? TIP }, { p: at(-h * 1.15, back + depth * 0.3), tone: 0.95 * tone, v: along ?? 1 },
-        { p: at(0, back), tone: 0.6 * tone, v: along ?? 0.1 },
-      ];
-    });
-    this.builder.sheet(sections, this.hairColor, () => 0, (c) => stations[c][0] * 12, beard.curl > 0.6 ? 1 : 0, 1);
   }
 
   // --- malování na kůži ---
@@ -1411,7 +1226,7 @@ export class Hair {
         // Na bocích a vzadu (a u svázaných vlasů všude) kryje kůži skoro celou až k vlasové linii a slabě i kousek pod ní,
         // jinak by kolem uší a na spáncích prosvítala jako vyholená. U čela zůstává okraj průsvitný.
         const cover = hair.tie !== 'none' ? 1 : smoothstep(azimuth(p[0], p[2]), 0.8, 1.2);
-        alpha = scalpMask(hair, p[0], p[1] + 0.007 * cover, p[2]) * 0.95 * (1 - 0.7 * hair.thinning);
+        alpha = scalpMask(hair, p[0], p[1] + 0.007 * cover, p[2]) * 0.95 * (1 - 0.7 * hair.thinning) * lerp(0.1 + 0.3 * grain, 1, fadeAt(hair, Math.atan2(p[0], p[2] - 0.045), p[1]) ** 0.8);
         const shaved = length < 0.02 || (hair.crown === 'mohawk' ? Math.abs(p[0]) > 0.02 : hair.sides <= 0.02 && p[1] < curve(TOP_LINE, azimuth(p[0], p[2])));
         // Pod vlasy je kůže pokrytá jako u vyholené hlavy: na kraji účesu prosvítá a vlasy z ní plynule vyrůstají.
         if (shaved) alpha *= (length < 0.008 || length > 0.02 ? 0.5 : 0.85) * (0.7 + 0.5 * grain);
@@ -1561,34 +1376,52 @@ export class Hair {
       chain.turn = carried.map((_, i) => new THREE.Quaternion().setFromUnitVectors(tangent(carried, i), tangent(pos, i))
         .multiply(turns[0].clone().slerp(turns[1], chain.spine[i])));
     }
-    const position = mesh.geometry.attributes.position;
-    const normals = mesh.geometry.attributes.normal;
+    const { position, normal: normals } = mesh.geometry.attributes;
     const { n, ints, floats } = this.bound;
-    const q = new THREE.Quaternion();
-    const p = vec();
-    const o = vec();
-    const at = (chainIndex, k, t, offset, out) => {
-      const { pos, turn } = this.chains[chainIndex];
-      q.slerpQuaternions(turn[k], turn[k + 1], t);
-      return out.lerpVectors(pos[k], pos[k + 1], t).add(o.copy(offset).applyQuaternion(q));
-    };
-    const offA = vec();
-    const offB = vec();
+    // Vrcholů jsou desetitisíce, proto má každý článek předem hotovou matici do souřadnic hlavy (12 čísel po sloupcích)
+    // a vrcholy mezi články je jen prolnou.
+    const first = [];
+    let nodes = 0;
+    for (const { pos } of this.chains) { first.push(nodes); nodes += pos.length; }
+    const frames = new Float32Array(nodes * 12);
+    const spins = new Float32Array(nodes * 9);
+    const m = new THREE.Matrix4();
+    const spin = new THREE.Quaternion();
+    const one = vec(1, 1, 1);
+    this.chains.forEach(({ pos, turn }, c) => pos.forEach((point, i) => {
+      const f = (first[c] + i) * 12;
+      const e = m.compose(point, turn[i], one).premultiply(back).elements;
+      for (let k = 0; k < 4; k++) for (let r = 0; r < 3; r++) frames[f + k * 3 + r] = e[k * 4 + r];
+      const g = m.makeRotationFromQuaternion(spin.copy(unturn).multiply(turn[i])).elements;
+      for (let k = 0; k < 3; k++) for (let r = 0; r < 3; r++) spins[(first[c] + i) * 9 + k * 3 + r] = g[k * 4 + r];
+    }));
+    const at = position.array;
+    const out = normals.array;
     for (let i = 0; i < n; i++) {
-      const [v, ca, ka, cb, kb] = ints.subarray(i * 5, i * 5 + 5);
+      const g = i * 5;
       const f = i * 12;
-      offA.set(floats[f + 1], floats[f + 2], floats[f + 3]);
-      offB.set(floats[f + 5], floats[f + 6], floats[f + 7]);
+      const v = ints[g] * 3;
+      const ta = floats[f];
+      const tb = floats[f + 4];
       const w = floats[f + 8];
-      at(ca, ka, floats[f], offA, p);
-      if (w < 0.999) p.multiplyScalar(w).add(at(cb, kb, floats[f + 4], offB, a).multiplyScalar(1 - w));
-      p.applyMatrix4(back);
-      if (this.hat) this.hat(p);
-      position.setXYZ(v, p.x, p.y, p.z);
-      const { turn } = this.chains[ca];
-      q.slerpQuaternions(turn[ka], turn[ka + 1], floats[f]);
-      o.set(floats[f + 9], floats[f + 10], floats[f + 11]).applyQuaternion(q).applyQuaternion(unturn);
-      normals.setXYZ(v, o.x, o.y, o.z);
+      const A = (first[ints[g + 1]] + ints[g + 2]) * 12;
+      const B = (first[ints[g + 3]] + ints[g + 4]) * 12;
+      const N = (A / 12) * 9;
+      for (let r = 0; r < 3; r++) {
+        const mix = (k) => frames[A + k + r] * (1 - ta) + frames[A + 12 + k + r] * ta;
+        let sum = mix(0) * floats[f + 1] + mix(3) * floats[f + 2] + mix(6) * floats[f + 3] + mix(9);
+        if (w < 0.999) {
+          const other = (k) => frames[B + k + r] * (1 - tb) + frames[B + 12 + k + r] * tb;
+          sum = sum * w + (1 - w) * (other(0) * floats[f + 5] + other(3) * floats[f + 6] + other(6) * floats[f + 7] + other(9));
+        }
+        at[v + r] = sum;
+        const lean = (k) => spins[N + k + r] * (1 - ta) + spins[N + 9 + k + r] * ta;
+        out[v + r] = lean(0) * floats[f + 9] + lean(3) * floats[f + 10] + lean(6) * floats[f + 11];
+      }
+      if (this.hat) {
+        this.hat(a.fromArray(at, v));
+        a.toArray(at, v);
+      }
     }
     position.needsUpdate = true;
     normals.needsUpdate = true;

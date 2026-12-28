@@ -20,6 +20,7 @@ import { download, historyOf } from './files.js';
 import { loadConfig, loadText, newCharacter, person as format, readDescription, saveConfig, saveText } from './person.js';
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
+import { Realistic, studioEnvironment } from './realistic.js';
 
 // Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
 const LEVELS = [
@@ -30,7 +31,7 @@ const LEVELS = [
 ];
 // Rozsah posuvníků. Vlasy a oděvy jsou na pravém konci v plném detailu.
 const TRIS_RANGE = { body: [300, 18_000], face: [200, 12_000], hair: [300, 30_000], clothes: [300, 80_000] };
-const DEFAULT_TRIS = { ...LEVELS[1], hair: Infinity, clothes: Infinity };
+const DEFAULT_TRIS = { ...LEVELS[1], hair: 15000, clothes: Infinity };
 const MIDDLE = 0.86;
 const NAMES = { male: 'Muž', female: 'Žena' };
 const WHOM = { male: 'muže', female: 'ženu' };
@@ -44,13 +45,10 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
-const toon = new Toon(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#3a3f44');
 scene.fog = new THREE.Fog('#3a3f44', 8, 16);
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.3;
 
 const camera = new THREE.PerspectiveCamera(30, 1, 0.02, 50);
 const controls = new OrbitControls(camera, canvas);
@@ -73,7 +71,15 @@ const follow = new THREE.Group();
 follow.add(key, key.target, rim, rim.target);
 scene.add(follow);
 // Měkké odražené světlo zachová kresbu na odvrácené straně obličeje.
-scene.add(new THREE.HemisphereLight('#fff4ec', '#b69b8a', 0.34));
+const bounce = new THREE.HemisphereLight('#fff4ec', '#b69b8a', 0.34);
+scene.add(bounce);
+const realistic = new Realistic(renderer, key);
+const toon = new Toon(renderer, realistic);
+// Každý styl má svoje nasvícení. Kreslený dělí jasy do ploch a je vyladěný na tvrdší světlo.
+const LIGHTING = {
+  toon: { environment: new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture, ambient: 0.3, key: 2.65, rim: 1.6, bounce: 0.34 },
+  real: { environment: studioEnvironment(renderer), ambient: 0.8, key: 2.1, rim: 1.1, bounce: 0 },
+};
 
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(16, 64).rotateX(-Math.PI / 2),
@@ -243,6 +249,7 @@ function applyLook() {
   const surface = new FormData(detail).get('surface');
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
+  body.eyes.realism.value = toon.enabled ? 0 : 1;
   body.paint({ shape: shapes[body.sex], colors: colors[body.sex] });
   body.hair.show(surface === 'normal' ? surfaces.normal : null);
 }
@@ -377,6 +384,21 @@ function setLight() {
   const a = THREE.MathUtils.degToRad(Number($('#light').value));
   key.position.set(Math.sin(a) * 3, 3, Math.cos(a) * 3);
   rim.position.set(-Math.sin(a) * 3, 2.2, -Math.cos(a) * 3);
+  key.target.position.set(0, MIDDLE, 0);
+  realistic.toLight.copy(key.position).sub(key.target.position);
+  const light = LIGHTING[toon.enabled ? 'toon' : 'real'];
+  scene.environment = light.environment;
+  scene.environmentIntensity = light.ambient;
+  scene.environmentRotation.y = toon.enabled ? 0 : a; // studio se otáčí s hlavním světlem
+  key.intensity = light.key;
+  rim.intensity = light.rim;
+  bounce.intensity = light.bounce;
+  if (toon.enabled) {
+    // Realistický styl stínovou mapu přizpůsobuje záběru.
+    Object.assign(key.shadow, { normalBias: 0.008, radius: 1 });
+    Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 });
+    key.shadow.camera.updateProjectionMatrix();
+  }
   KEY_LIGHT.value.copy(key.position).normalize();
 }
 
@@ -533,6 +555,8 @@ for (const input of document.querySelectorAll('input[name=tone]')) {
 function syncRenderStyle() {
   toon.enabled = $('input[name=look]:checked').value === 'toon';
   grid.visible = !toon.enabled;
+  if (body) body.eyes.realism.value = toon.enabled ? 0 : 1;
+  setLight();
 }
 for (const input of document.querySelectorAll('input[name=look]')) {
   input.addEventListener('change', syncRenderStyle);

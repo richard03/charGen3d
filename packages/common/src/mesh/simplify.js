@@ -43,8 +43,8 @@ function simplifySkin({ index, position, attributes, weights, uv, triangles, bor
 // Všechny oděvy jdou najednou, takže nejvíc trojúhelníků zmizí tam, kde to je nejmíň vidět.
 // Vlasy (prune) smí přijít o celé prameny. Oděvy ne, a radši překročí cíl, než aby se rozpadly (COVER_ERROR).
 const COVER_ERROR = 0.05; // největší odchylka vůči velikosti celého oblečení
-function simplifyCover({ index, position, uv, attributes, weights, triangles, prune }, pinned) {
-  const lock = prune ? null : seamLocks(position, uv);
+function simplifyCover({ index, position, uv, attributes, weights, triangles, prune, keep }, pinned) {
+  const lock = prune ? keep && keep.map((on) => (on ? LOCK : 0)) : seamLocks(position, uv);
   if (pinned) pinned.forEach((on, i) => { if (on) lock[i] |= LOCK; });
   return simplifier.simplifyWithAttributes(index, position, 3, attributes, weights.length, weights,
     lock, triangles * 3, prune ? 1 : COVER_ERROR, prune ? ['Prune'] : ['Permissive'])[0];

@@ -54,8 +54,9 @@ export const BENT = 0.4; // váha polohy v ohnuté póze (m) proti poloze v klid
 
 // Oděvy mají navíc bends (vrcholy v ohnutých pózách) a layer (číslo vrstvy, −1 = volná látka bez kontroly).
 // obstacles: kůže, se kterou se nesmějí protnout.
+// keep: u vlasů (prune) vrcholy, které musí zůstat, 1 = ano.
 // pieces: [{ geometry, full, position }], full je úplný index a position klidový tvar. Vrátí, zda se síť změnila.
-export async function reduceCover(simplify, pieces, budget, { prune = false, obstacles = null } = {}) {
+export async function reduceCover(simplify, pieces, budget, { prune = false, keep = null, obstacles = null } = {}) {
   const total = pieces.reduce((sum, { full }) => sum + full.count / 3, 0);
   if (!simplify || total <= budget) {
     for (const { geometry, full } of pieces) swapIndex(geometry, full);
@@ -102,7 +103,7 @@ export async function reduceCover(simplify, pieces, budget, { prune = false, obs
   });
   const sources = pieces.map(({ geometry, full }) => ({ geometry, full }));
   const guard = poses ? { poses: [position, ...bends], layer, obstacles } : null;
-  const [reduced] = await simplify([{ cover: true, guard, index, position, uv, attributes, weights, prune, triangles: Math.max(1, Math.round(budget)) }]);
+  const [reduced] = await simplify([{ cover: true, guard, index, position, uv, attributes, weights, prune, keep, triangles: Math.max(1, Math.round(budget)) }]);
   const lists = pieces.map(() => []);
   for (let i = 0; i < reduced.length; i += 3) {
     let p = pieces.length - 1;
