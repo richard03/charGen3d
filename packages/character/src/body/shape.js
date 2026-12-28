@@ -43,10 +43,16 @@ export const COLOR_PARAMS = [
   ['flush', 'Ruměnec', 'Bez ruměnce – rudé tváře', 0],
   ['freckles', 'Hustota pih', 'Bez pih – výrazné', 0],
 ];
+// Jizvy: velikost je výraznost, znaménko strana postavy (+ levá, − pravá).
+export const SCAR_PARAMS = [
+  ['scarEye', 'Jizva přes oko', 'Vpravo – vlevo'],
+  ['scarCheek', 'Jizva na tváři', 'Vpravo – vlevo'],
+  ['scarMouth', 'Jizva přes ústa', 'Vpravo – vlevo'],
+];
 export const HAIR_PARAMS = [
   ['thinning', 'Řídnutí vlasů', 'Žádné – silné', 0],
 ];
-export const SHAPE_RANGES = new Map([...PARAMS, ...FACE_PARAMS, ...COLOR_PARAMS, ...HAIR_PARAMS]
+export const SHAPE_RANGES = new Map([...PARAMS, ...FACE_PARAMS, ...COLOR_PARAMS, ...SCAR_PARAMS, ...HAIR_PARAMS]
   .map(([key,,, min = -1, max = 1]) => [key, { min, max }]));
 
 // Rozsah ovladačů i uložených popisů zůstává stejný. Extrémy převádíme

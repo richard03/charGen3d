@@ -221,10 +221,24 @@ const plainConfig = JSON.parse(painted);
 delete plainConfig.colors.shadow;
 delete plainConfig.colors.shadowStrength;
 assert.equal(loadConfig(JSON.stringify(plainConfig)).character.colors.shadow, null);
+// Jizvy: strana, více jizev, zrušení a cesta textem i JSON tam a zpět.
+for (const [text, shape] of [
+  ['Muž. Jizva přes levé oko.', { scarEye: 1 }], ['Žena s jizvou na pravé tváři.', { scarCheek: -1 }],
+  ['Muž. Jizva na rtu.', { scarMouth: 1 }], ['Muž. Jizva přes ústa vpravo.', { scarMouth: -1 }], ['Žena. Dlouhá jizva.', { scarCheek: 1 }],
+  ['Zjizvený muž.', { scarEye: 1, scarCheek: -1, scarMouth: 1 }], ['Muž. Jizvy na obličeji.', { scarEye: 1, scarCheek: -1, scarMouth: 1 }],
+]) {
+  const read = readDescription(text, 'male');
+  assert.deepEqual([read.unknown, read.unseen], [[], []], text);
+  assert.deepEqual(Object.fromEntries(Object.entries(read.character.shape).filter(([key]) => key.startsWith('scar'))), shape, text);
+  for (const back of [loadText(saveText(read.sex ?? 'male', read.character)), loadConfig(saveConfig(read.sex ?? 'male', read.character))]) {
+    for (const key of ['scarEye', 'scarCheek', 'scarMouth']) assert.equal(back.character.shape[key] ?? 0, shape[key] ?? 0, text);
+  }
+}
+assert.equal(readDescription('Muž bez jizev', 'male').character.shape.scarEye ?? 0, 0);
 // Volby patří do stejné sekce jako posuvníky a každá je v nabídce právě jednou.
 for (const [tab, key, tag] of [
   ['color', 'silver', 'úplné zešedivění'], ['color', 'flush', 'rudé tváře'],
-  ['color', 'freckles', 'výrazné pihy'], ['hair', 'thinning', 'silné řídnutí vlasů'],
+  ['color', 'freckles', 'výrazné pihy'], ['color', 'scarEye', 'jizva přes levé oko'], ['hair', 'thinning', 'silné řídnutí vlasů'],
 ]) {
   const matches = Object.entries(PICK_MENU).flatMap(([name, groups]) => groups.flatMap(({ rows }) =>
     rows.filter((row) => row.options.some((o) => o.tag === tag)).map((row) => ({ name, row }))));

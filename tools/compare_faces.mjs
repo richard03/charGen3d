@@ -11,6 +11,7 @@ const eyes = process.argv.includes('--eyes');
 const randomFaces = process.argv.includes('--random');
 const outer = process.argv.includes('--outer');
 const cartoon = outer || process.argv.includes('--toon');
+const comics = process.argv.includes('--2d'); // styl 2D místo realistického
 const clothes = process.argv.includes('--clothes');
 const noses = process.argv.includes('--nose');
 // --faces="popis|popis": portréty s dopočítaným líčením a barvami, jak je uvidí uživatel; s --toon kresleně.
@@ -28,16 +29,20 @@ mkdirSync(output, { recursive: true });
 // Přístup ke scéně je součástí pouze tohoto testovacího serveru.
 const comparison = `
 renderer.setAnimationLoop(null);
-if (!toon.enabled || grid.visible || !$('input[name=look][value=toon]').checked ||
+if (toon.enabled || !comic.enabled || grid.visible || !$('input[name=look][value=comic]').checked ||
     tris.body + tris.face !== 7000 || tris.hair !== 15000 || tris.clothes !== Infinity ||
     $('[data-tris=face][type=number]').valueAsNumber !== tris.face) {
   throw Error('Výchozí styl nebo počet trojúhelníků');
 }
 $('input[name=look][value=real]').click();
-if (toon.enabled || !grid.visible) throw Error('Přepnutí realistického stylu');
+if (toon.enabled || comic.enabled || !grid.visible) throw Error('Přepnutí realistického stylu');
 if (${cartoon}) {
   document.querySelector('input[name=look][value=toon]').click();
   if (!toon.enabled || grid.visible) throw Error('Přepnutí kresleného stylu');
+}
+if (${comics}) {
+  document.querySelector('input[name=look][value=comic]').click();
+  if (toon.enabled || !comic.enabled || grid.visible) throw Error('Přepnutí stylu 2D');
 }
 window.checkSliders = async () => {
   await refresh();

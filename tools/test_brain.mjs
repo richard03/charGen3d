@@ -104,8 +104,8 @@ const rest = (text) => { const { character, unknown, unseen, guessed } = readDes
 assert.deepEqual(rest('kostkovaný nos'), ['', ['kostkovaný'], [], []]);
 assert.deepEqual(rest('modré'), ['', ['modré (čeho?)'], [], []]);
 assert.deepEqual(rest('hranaté uši'), ['', [], ['hranaté uši'], []]);
-const cloaked = 'vysoký, nosí černý plášť a velký meč, jizva';
-assert.deepEqual(rest(cloaked), ['Vysoká postava.', [], ['velký meč', 'jizva'], []]);
+const cloaked = 'vysoký, nosí černý plášť a velký meč, tetování';
+assert.deepEqual(rest(cloaked), ['Vysoká postava.', [], ['velký meč', 'tetování'], []]);
 assert.equal(readDescription(cloaked, 'male').character.outfit.find(g => g.item === 'cape')?.color, '#292728');
 assert.deepEqual(rest('kudrnté vlasy'), ['Kudrnaté vlasy.', [], [], ['kudrnté']]);
 

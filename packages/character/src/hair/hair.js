@@ -1,5 +1,5 @@
 import { latest, reduceCover, patchSurface, swapIndex } from '@chargen/common';
-import { skinFunctions, skinTone, skinWrinkles, lidShade, bloodTint } from '../face/skin.js';
+import { skinFunctions, skinTone, skinWrinkles, skinMarks, inked, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
 import { correctiveShader } from '../body/correct.js';
@@ -32,7 +32,7 @@ function midpoint(a, b, c, d) {
   const avg = (k) => ((b[k] ?? 0) + (c[k] ?? 0)) / 2;
   return {
     ...b, p: between((a ?? b).p, b.p, c.p, (d ?? c).p), u: avg('u'), v: avg('v'), tone: ((b.tone ?? 1) + (c.tone ?? 1)) / 2,
-    sway: avg('sway'), root: avg('root'), hide: b.hide && c.hide,
+    sway: avg('sway'), root: avg('root'), hide: b.hide && c.hide, opening: b.opening || c.opening,
   };
 }
 function refine(list, closed) {
@@ -95,7 +95,7 @@ class Builder {
     this.parts.push({ ...part, start, end: this.index.length });
   }
 
-  // Plát ze sloupců se stejným počtem bodů { p, tone, v, sway, root, hide }. root: 1 = vlasy tu vyrůstají z kůže a řídnou. Chybějící sloupec (null) nechá mezeru.
+  // Plát ze sloupců se stejným počtem bodů { p, tone, v, sway, root, hide, opening }. root: 1 = vlasy tu vyrůstají z kůže a řídnou. Chybějící sloupec (null) nechá mezeru.
   // uOf: vodorovná souřadnice textury sloupce. fuzz: 0 = prameny, 1 a víc = kudrlinky v dané vrstvě nad povrchem.
   // cards: kolik vrstev pramenů (úzkých průsvitných pásů) leží nad plátem. Plát pod nimi pak jen tmavě vyplňuje
   // mezery, aby neprosvítala hlava, jako spodní vrstva účesů ve hrách.
@@ -188,6 +188,7 @@ class Builder {
       if (!left || !right) continue;
       for (let r = 0; r + 1 < left.length; r++) {
         if (left[r].hide && left[r + 1].hide && right[r].hide && right[r + 1].hide) continue; // celé pod kůží
+        if (left[r].opening || left[r + 1].opening || right[r].opening || right[r + 1].opening) continue; // nad otvorem v kůži
         const a = starts[c] + r;
         const b = starts[c + 1] + r;
         this.triangle(a, a + 1, b);
@@ -331,6 +332,7 @@ export class Hair {
     this.eyeRim = { value: body.sex === 'male' ? new THREE.Vector2(3.6, -6.3) : new THREE.Vector2(5.35, -5.1) };
     this.lips = { color: { value: new THREE.Color() }, strength: { value: 0.6 }, shape: { value: new THREE.Vector4(...LIPS[body.sex]) } };
     this.detail = { value: new THREE.Vector4() };
+    this.marks = { value: new THREE.Vector4() }; // jizvy a propadlé tváře, viz skinMarks
     this.flush = { value: 0 }; // ruměnec tváří 0–1
     this.paintSkin(skinMaterial, body.life);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
@@ -447,6 +449,8 @@ export class Hair {
       shader.uniforms.motion = life.motion;
       shader.uniforms.mood = life.mood;
       shader.uniforms.skinDetail = this.detail;
+      shader.uniforms.faceMarks = this.marks;
+      shader.uniforms.inked = inked;
       shader.uniforms.skinFlush = this.flush;
       shader.uniforms.hairPaint = this.paint;
       shader.uniforms.browPaint = this.browPaint;
@@ -465,7 +469,7 @@ export class Hair {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
       this.patchSkin?.(shader);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform float lipStrength;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform vec4 faceMarks; uniform float inked; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform float lipStrength;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
@@ -481,6 +485,7 @@ export class Hair {
           diffuseColor.rgb *= 1.0 - vec3(0.32, 0.48, 0.55) * mask * freckles;
         }
         ${skinWrinkles}
+        ${skinMarks}
         // Líčení v klidových souřadnicích sleduje víčka i při změně sklonu a velikosti očí.
         if (eyeShadow.a > 0.0 && lid < 42.0) {
           float x = eye.x / 15.0;
@@ -534,7 +539,7 @@ export class Hair {
           vec3 tint = mix(sqrt(diffuseColor.rgb), sqrt(lipColor), lipStrength - skinDetail.z * 0.18);
           float lines = skinNoise(vec2(vHead.x * (970.0 - v*8500.0), v*160.0));
           tint *= 1.0 + 0.07 * lines * (1.0 - smoothstep(0.5, 1.6, pixel)) - 0.055 * smoothstep(0.0,0.004,v);
-          diffuseColor.rgb = mix(diffuseColor.rgb, tint * tint * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.0015, abs(v)))), lipMask);
+          diffuseColor.rgb = mix(diffuseColor.rgb, tint * tint * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.0015, abs(v)))), lipMask * (1.0 - 0.7 * scar.x));
         }
         if (vHead.y > -0.165) {
           float row = acos(vHead.y / length(vHead)) / ${THETA.toFixed(5)};
@@ -546,7 +551,14 @@ export class Hair {
           vec2 browUv = vec2(abs(vHead.x) / ${BROW_AREA.width}, (vHead.y + 0.003 * skinDetail.w + ${(center0.y - this.surface.eyeY - BROW_AREA.low).toFixed(5)}) / ${(BROW_AREA.high - BROW_AREA.low).toFixed(5)});
           vec4 brow = texture2D(browPaint, browUv); // mimo podmínku, jinak na hraně výřezu vzniká linka
           if (vHead.z > 0.0 && browUv.x < 1.0 && browUv.y > 0.0 && browUv.y < 1.0) {
-            diffuseColor.rgb = mix(diffuseColor.rgb, brow.rgb, brow.a);
+            // Tahem tuší je obočí tmavé, plné a o něco silnější, i když jsou chloupky světlé.
+            if (inked > 0.0) {
+              float full = brow.a;
+              for (int i = -1; i <= 1; i += 2) full = max(full, texture2D(browPaint, browUv + vec2(0.0, float(i) * 0.022)).a);
+              brow = mix(brow, vec4(brow.rgb * 0.08, smoothstep(0.2, 0.6, full)), inked);
+            }
+            // Jizva obočí přeruší, chloupky v ní nerostou.
+            diffuseColor.rgb = mix(diffuseColor.rgb, brow.rgb, brow.a * (1.0 - 0.9 * scar.x));
           }
         }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor - sheen, 0.44, lipMask) + grain * 0.11 + texelDetail.b * 0.16, 0.32, 0.86);');

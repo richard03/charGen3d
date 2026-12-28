@@ -4,9 +4,10 @@
 export { Body, createBodyLoader } from './src/body/body.js';
 export { Rig } from './src/skeleton/rig.js';
 export { KEY_LIGHT } from './src/face/eyes.js';
+export { inked } from './src/face/skin.js';
 
 // Vlastnosti postavy
-export { COLOR_PARAMS, HAIR_PARAMS, PARAMS, SHAPE_RANGES } from './src/body/shape.js';
+export { COLOR_PARAMS, HAIR_PARAMS, PARAMS, SCAR_PARAMS, SHAPE_RANGES } from './src/body/shape.js';
 export { AUTOMATIC, ageOf, appearance, yearsOf } from './src/body/age.js';
 export { FACE, FACE_KEYS, FACE_TRIAL } from './src/face/face.js';
 export { GROOM_MENU, carryGroom, emptyGroom, groomFor, hasBeard } from './src/hair/styles.js';

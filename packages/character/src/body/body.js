@@ -140,6 +140,8 @@ export class Body {
     const { params } = this.shape;
     this.hair.detail.value.set(shape.freckles ?? 0, params.creases, oldness(params.age), params.character);
     this.hair.flush.value = shape.flush ?? 0;
+    const hollow = Math.min(1, Math.max(0, 0.85 * (params.cheekbones ?? 0) - 0.75 * (params.cheeks ?? 0)));
+    this.hair.marks.value.set(shape.scarEye ?? 0, shape.scarCheek ?? 0, shape.scarMouth ?? 0, hollow);
     this.eyes.color.value.set(colors.eyes);
     this.hair.setColors(colors);
   }

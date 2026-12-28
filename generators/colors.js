@@ -12,6 +12,7 @@ const NATURAL = {
 // Pleť postavy, o jejíž kůži popis mlčí.
 const MILD_SKIN = ['bledá', 'tělová', 'tělová', 'tělová', 'růžová'];
 export const FRECKLES = ['pihy', 'jemné pihy', 'výrazné pihy'];
+export const SCARS = ['jizva přes levé oko', 'jizva přes pravé oko', 'jizva na levé tváři', 'jizva na pravé tváři', 'jizva přes ústa vlevo', 'jizva přes ústa vpravo'];
 const KEYS = COLOR_PARAMS.map(([key]) => key);
 
 export const hairColorWord = (random, bald = false) => `${choose(NATURAL.hair, random)} ${bald ? 'obočí' : 'vlasy'}`;

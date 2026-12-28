@@ -13,6 +13,8 @@ const LEANINGS = {
   tunic: { length: { hip: [1, 0.6], thigh: [1.5, 0.8], calf: [0.4, 1], ankle: [0.2, 1] } },
   gloves: { cuff: { long: [0.4, 1] } },
 };
+// Stav a nýty u všech kusů: většina oblečení je v pořádku.
+const USUAL = { wear: { new: [6, 6], worn: [2, 2], patched: [1, 1] }, studs: { no: [4, 4], yes: [1, 1] } };
 const hideColor = (random) => choose(['#3b2a20', '#3b2a20', '#78533e', '#292728'], random);
 const LEGS = [['trousers', [4, 2.5]], ['hose', [2, 1]], ['skirt', [0.05, 2.5]]];
 const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
@@ -21,7 +23,7 @@ export function randomOutfit(sex, random = Math.random) {
   const pick = (list) => choose(list, random);
   const chance = (p) => random() < p;
   const any = (item) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
-    [key, weigh(Object.keys(o.values).map((value) => [value, LEANINGS[item]?.[key]?.[value] ?? [1, 1]]))]));
+    [key, weigh(Object.keys(o.values).map((value) => [value, (LEANINGS[item]?.[key] ?? USUAL[key])?.[value] ?? [1, 1]]))]));
   const cloth = () => pick(linen)[0];
   const hide = () => hideColor(random);
   const outfit = underwear(sex);

@@ -2,7 +2,7 @@
 import { FACE } from '../face/face.js';
 import { normalize } from '@chargen/common';
 import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardLengthOf, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';
-import { PARAMS, COLOR_PARAMS, HAIR_PARAMS } from '../body/shape.js';
+import { PARAMS, COLOR_PARAMS, HAIR_PARAMS, SCAR_PARAMS } from '../body/shape.js';
 
 const limit = (v, min = -1) => Math.min(1, Math.max(min, v));
 
@@ -48,7 +48,7 @@ const groomNumbers = (part) => [
 export const NUMBERS = {
   body: PARAMS.map((p) => shapeNumber(p)), face: [
     ...FACE.flatMap(({ params }, order) => params.map((p) => shapeNumber(p, order))),
-    ...[...COLOR_PARAMS, ...HAIR_PARAMS].map((p) => shapeNumber(p, 0)),
+    ...[...COLOR_PARAMS, ...SCAR_PARAMS, ...HAIR_PARAMS].map((p) => shapeNumber(p, 0)),
   ],
   hair: groomNumbers('hair'), beard: groomNumbers('beard'), brow: groomNumbers('brow'),
 };

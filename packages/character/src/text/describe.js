@@ -127,12 +127,14 @@ const SECTIONS = {
 // Interní operace drží přesné hodnoty i při odebrání jiné značky.
 const exactValue = (number, character) => ({ order: number.order, rank: 3, ops: [number.op(number.get(character))] });
 
+export const SCARS = ['přes levé oko', 'přes pravé oko', 'na levé tváři', 'na pravé tváři', 'přes ústa vlevo', 'přes ústa vpravo'].map((where) => `jizva ${where}`);
 const detailWords = [
   'femininní obličej', 'výrazně femininní obličej', 'androgynní obličej', 'maskulinní obličej', 'výrazně maskulinní obličej',
   'hladká pleť', 'jemné vrásky', 'vrásky', 'hluboké vrásky',
   'bez šedin', 'první šediny', 'šediny', 'úplné zešedivění',
   'bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů',
   'pihy', 'jemné pihy', 'výrazné pihy',
+  ...SCARS,
   'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: text.endsWith(' obličej') ? -1 : 0, ...(text.endsWith(' obličej') && { adjective: text.slice(0, -8), noun: 'obličej' }) }));
 SECTIONS.face.words.push(...detailWords);
 // Věk se popisuje v letech; vrásky a stárnutí obličeje z něj plynou.

@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   AUTOMATIC, BEHAVIOR, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
-  GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT, NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, Brain, ageOf, appearance, behaviorIn,
+  GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT, NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, SCAR_PARAMS, Brain, inked, ageOf, appearance, behaviorIn,
   carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard, lame,
   naturalLips, paintedColors, parseCommand, pick, pickLabel, picked, tagColor,
   tagSex, yearsOf,
@@ -20,6 +20,7 @@ import { download, historyOf } from './files.js';
 import { loadConfig, loadText, newCharacter, person as format, readDescription, saveConfig, saveText } from './person.js';
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
+import { Comic } from './comic.js';
 import { Realistic, studioEnvironment } from './realistic.js';
 
 // Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
@@ -74,7 +75,8 @@ scene.add(follow);
 const bounce = new THREE.HemisphereLight('#fff4ec', '#b69b8a', 0.34);
 scene.add(bounce);
 const realistic = new Realistic(renderer, key);
-const toon = new Toon(renderer, realistic);
+const comic = new Comic(renderer, realistic, { key, rim, bounce });
+const toon = new Toon(renderer, comic); // kreslí první zapnutý styl: kreslený, 2D, jinak realistický
 // Každý styl má svoje nasvícení. Kreslený dělí jasy do ploch a je vyladěný na tvrdší světlo.
 const LIGHTING = {
   toon: { environment: new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture, ambient: 0.3, key: 2.65, rim: 1.6, bounce: 0.34 },
@@ -249,7 +251,7 @@ function applyLook() {
   const surface = new FormData(detail).get('surface');
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
-  body.eyes.realism.value = toon.enabled ? 0 : 1;
+  body.eyes.realism.value = toon.enabled || comic.enabled ? 0 : 1;
   body.paint({ shape: shapes[body.sex], colors: colors[body.sex] });
   body.hair.show(surface === 'normal' ? surfaces.normal : null);
 }
@@ -386,14 +388,15 @@ function setLight() {
   rim.position.set(-Math.sin(a) * 3, 2.2, -Math.cos(a) * 3);
   key.target.position.set(0, MIDDLE, 0);
   realistic.toLight.copy(key.position).sub(key.target.position);
-  const light = LIGHTING[toon.enabled ? 'toon' : 'real'];
+  const drawn = toon.enabled || comic.enabled;
+  const light = LIGHTING[drawn ? 'toon' : 'real'];
   scene.environment = light.environment;
   scene.environmentIntensity = light.ambient;
-  scene.environmentRotation.y = toon.enabled ? 0 : a; // studio se otáčí s hlavním světlem
+  scene.environmentRotation.y = drawn ? 0 : a; // studio se otáčí s hlavním světlem
   key.intensity = light.key;
   rim.intensity = light.rim;
   bounce.intensity = light.bounce;
-  if (toon.enabled) {
+  if (drawn) {
     // Realistický styl stínovou mapu přizpůsobuje záběru.
     Object.assign(key.shadow, { normalBias: 0.008, radius: 1 });
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 });
@@ -553,9 +556,12 @@ for (const input of document.querySelectorAll('input[name=tone]')) {
   input.addEventListener('change', () => { renderer.toneMapping = THREE[`${input.value}ToneMapping`]; });
 }
 function syncRenderStyle() {
-  toon.enabled = $('input[name=look]:checked').value === 'toon';
-  grid.visible = !toon.enabled;
-  if (body) body.eyes.realism.value = toon.enabled ? 0 : 1;
+  const look = $('input[name=look]:checked').value;
+  toon.enabled = look === 'toon';
+  comic.enabled = look === 'comic';
+  grid.visible = look === 'real';
+  if (body) body.eyes.realism.value = look === 'real' ? 1 : 0;
+  inked.value = look === 'comic' ? 1 : 0;
   setLight();
 }
 for (const input of document.querySelectorAll('input[name=look]')) {
@@ -797,7 +803,7 @@ const COLOR_INPUTS = COLOR_MENU.map(({ part, title }) => {
   return { part, title, input, label };
 });
 
-for (const param of COLOR_PARAMS) shapeRows.push(shapeRow(param, $('#colorParams')));
+for (const param of [...COLOR_PARAMS, ...SCAR_PARAMS]) shapeRows.push(shapeRow(param, $('#colorParams')));
 const shadowRange = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, step: 1 });
 const shadowLevel = document.createElement('output');
 const shadowRow = Object.assign(document.createElement('label'), { className: 'dof' });
@@ -820,7 +826,7 @@ function syncColor() {
 
 $('#colorReset').addEventListener('click', () => {
   for (const { part } of COLOR_MENU) setColor(part, null);
-  resetShape(COLOR_KEYS);
+  resetShape([...COLOR_KEYS, ...SCAR_PARAMS.map(([key]) => key)]);
 });
 
 // --- popis a značky ---

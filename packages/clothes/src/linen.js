@@ -1,4 +1,4 @@
-import { finish } from './finish.js';
+import { finish, surfaceLook } from './finish.js';
 import * as THREE from 'three';
 import { SkinSource, breathe, correctiveShader } from '@chargen/character';
 import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/common';
@@ -6,7 +6,7 @@ import { Cape } from './cape.js';
 import { Cloth } from './cloth.js';
 import { articulate, rigidGear, gearMaterial } from './gear.js';
 import { mailCoif, plateArmor } from './armor.js';
-import { GARMENTS, garments } from './outfit.js';
+import { GARMENTS, garments, SURFACE } from './outfit.js';
 import { clearTuck, computeTuck } from './tuck.js';
 import { SHELLS, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
 
@@ -190,6 +190,7 @@ function fabric(body, height, item, material) {
   const { weave, roughness, sheen, sheenColor } = MATERIALS[material];
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
+  mat.look = { value: [0, 0, 0] };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.motion = body.life.motion;
     shader.uniforms.headCenter = { value: body.hair.surface.center0 };
@@ -271,9 +272,17 @@ function fabric(body, height, item, material) {
       }
       diffuseColor.rgb *= 0.86 + 0.14*smoothstep(0.009,0.012,hem) - stitch*0.22 + dot(thread,vec2(0.055));
       `);
-    finish(shader, material);
+    finish(shader, material, mat.look);
   };
   return mat;
+}
+
+// Střih bez barvy a stavu látky: jejich změna nic nepřestavuje.
+const cutOf = ({ color, ...cut }) => { for (const key of SURFACE) delete cut[key]; return cut; };
+function dye(mesh, g) {
+  if (!mesh) return;
+  mesh.material.color.set(g.color);
+  if (mesh.material.look) mesh.material.look.value = surfaceLook(g);
 }
 
 // Kus se rozpadá na části: tunika = slupka trupu a rukávů + trubice šosů.
@@ -526,9 +535,9 @@ export class Wardrobe {
     const dirty = this.shape !== body.shapeUsed || this.index !== index || this.original !== original;
     this.original = original;
     // Spodní kus úplně schovaný pod svrchním se nekreslí (prádlo pod kalhotami).
-    const signature = JSON.stringify(outfit.map(({ color, ...cut }) => cut));
+    const signature = JSON.stringify(outfit.map(cutOf));
     if (!dirty && this.signature === signature && this.source) {
-      for (const g of outfit) for (const key of partsOf(g)) if (key !== 'cape:clasp') this.parts.get(key)?.material.color.set(g.color);
+      for (const g of outfit) for (const key of partsOf(g)) if (key !== 'cape:clasp') dye(this.parts.get(key), g);
       return;
     }
     // Další vrstvy se měří na plném střihu těch spodních.
@@ -565,9 +574,9 @@ export class Wardrobe {
     const n = body.shape.skin.position0.length / 3;
     const layers = []; // hotové vrstvy pod právě stavěným kusem
     for (const [key, g] of keys) {
-      const { item, color } = g;
+      const { item } = g;
       let mesh = this.parts.get(key);
-      const { color: _, ...cut } = g; // střih bez barvy: změna barvy nic nepřestavuje
+      const cut = cutOf(g);
       const below = layers.filter(layer => ((g.type === 'coif' ? 6 : zones[g.item]) & zones[layer.item]) && lies(g, layer)
         // Živůtek končí nad lemem spodního živůtku. Šosy pod ním začínají skryté a nafoukly by ho.
         && !(layer.key === 'gambeson:tube' && ['mail', 'coat'].includes(key) && keys.has(key + ':tube'))
@@ -630,7 +639,7 @@ export class Wardrobe {
       }
       // Co kus zakrývá, to další vrstva obalí.
       if (mesh.thickness) layers.push({ key, item, mesh, cut: mesh.revision, thickness: mesh.thickness, solid: mesh.solid });
-      if (key !== 'cape:clasp') mesh.material.color.set(color);
+      if (key !== 'cape:clasp') dye(mesh, g);
     }
     // Prostor pro lokty a ruce měříme jen v horní části volných oděvů.
     body.shape.rig.clothRadius = 0;

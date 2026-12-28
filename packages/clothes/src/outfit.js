@@ -133,6 +133,22 @@ export const GARMENTS = {
         calf: ['polovysoké', 'polovysok\\w*', 'before'], knee: ['vysoké', 'vysok\\w*|holink\\w*|cizm\\w*', 'before'] } },
     } },
 };
+// Stav a nýty mění jen povrch, střih zůstává stejný. Spodní prádlo je bez nich.
+export const SURFACE = ['wear', 'studs'];
+const ending = { plural: 'é', fem: 'á', masc: 'ý' };
+for (const [item, g] of Object.entries(GARMENTS)) {
+  if (g.under) continue;
+  const end = ending[g.form];
+  if (['vest', 'coat', 'gloves', 'shoes'].includes(item)) g.options.studs = { label: 'Nýty', default: 'no', values: {
+    no: ['bez nýtů', 'bez nytu', 'after'], yes: ['s nýty', 's nyt(?:y|ami)|pobit\\w* nyty', 'after'] } };
+  g.options.wear = { label: 'Stav', default: 'new', values: {
+    new: [`nov${end}`, 'nov(?:y|a|e|ou|em|ych|ymi)|zachoval\\w*', 'before'],
+    worn: [`obnošen${end}`, 'obnosen\\w*|odren\\w*|osoupan\\w*|opotreben\\w*|otlucen\\w*|poskraban\\w*', 'before'],
+    // Kroužky, opasek a hladká přilba záplaty nemají.
+    ...(!['mail', 'helmet', 'belt'].includes(item) && { patched: [`záplatovan${end}`, 'zaplatovan\\w*|spravovan\\w*|zasivan\\w*', 'before'] }),
+  } };
+}
+
 // Kusy, které se dají obléct.
 export const WEARABLE = Object.keys(GARMENTS).filter((item) => !GARMENTS[item].off);
 export const garments = Object.fromEntries(Object.entries(GARMENTS).map(([item, g]) => [item, g.label]));

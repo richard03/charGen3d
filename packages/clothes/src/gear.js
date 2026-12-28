@@ -207,6 +207,7 @@ export function gearMaterial(g) {
     mat.metalness = 0.88;
     mat.roughness = 0.21;
   }
-  mat.onBeforeCompile = shader => finish(shader, g.material);
+  mat.look = { value: [0, 0, 0] };
+  mat.onBeforeCompile = shader => finish(shader, g.material, mat.look);
   return mat;
 }

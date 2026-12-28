@@ -3,7 +3,7 @@ import { FACE } from '../face/face.js';
 import { BEARD_LABELS, GROOM_MENU, MUSTACHE_LABELS, NO_BEARD, beardLengthOf, beardSizes, beardStyle, changeBeard, changeMustache, composeBeard, hasBeard, mustacheStyle, resizeBeard } from '../hair/styles.js';
 import { ageOf } from '../body/age.js';
 import { COLOR_MENU, paintedColors, DEFAULT_HAIR } from '../colors.js';
-import { AGE_WORDS, ALL_AGE_WORDS, hasTag, ladder, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
+import { SCARS, AGE_WORDS, ALL_AGE_WORDS, hasTag, ladder, saidTest, tagColor, tagTest, toggleTag } from './describe.js';
 
 // Nabídka levého panelu: každá vlastnost je jeden výběr. Slova z jedné části nabídky se tu dělí podle toho,
 // co spolu nejde („malá“ a „vysoká“ postava), od toho, co se kombinuje („vysoká“ a „hubená“).
@@ -133,6 +133,7 @@ export const PICK_MENU = {
       { label: 'Šedivění', none: 'podle věku', options: ['bez šedin', 'první šediny', 'šediny', 'úplné zešedivění'].map((tag) => ({ label: tag, tag })) },
       { label: 'Ruměnec', none: 'bez ruměnce', options: ['růžové tváře', 'rudé tváře'].map((tag) => ({ label: shortLabel(tag), tag })) },
       { label: 'Pihy', none: 'bez pih', options: [['jemné', 'jemné pihy'], ['pihy', 'pihy'], ['výrazné', 'výrazné pihy']].map(([label, tag]) => ({ label, tag })) },
+      { label: 'Jizva', none: 'bez jizvy', options: SCARS.map((tag) => ({ label: tag.slice(6), tag })) },
     ],
   }],
 };

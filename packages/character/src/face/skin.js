@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+// 1 = styl 2D: obočí, řasy, vrásky a jizvy se kreslí jako tahy tuší. Společné pro všechny postavy.
+export const inked = { value: 0 };
+
 // Všechny masky používají klidové souřadnice v mm. Šum se pohybuje s kůží.
 export const skinFunctions = `
   float skinHash(vec2 p) {
@@ -29,6 +32,36 @@ export const skinFunctions = `
     float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
     vec2 d = p - a - ab * t;
     return vec3(length(d), sign(ab.x * d.y - ab.y * d.x), t);
+  }
+`;
+
+// Jizvy a propadlina pod lícní kostí. faceMarks: jizva přes oko, na tváři, přes ústa (znaménko = strana), propadlina 0–1.
+// scar.x je tkáň jizvy 0–1, scar.y tmavá rýha. Navazuje na skinWrinkles.
+export const skinMarks = `
+  vec2 scar = vec2(0.0);
+  if (vHead.z > 0.0) {
+    float hollow = skinSegment(faceXY + 2.0 * skinNoise(skinUV * 0.11), vec2(62.0, -33.0), vec2(40.0, -56.0)).x;
+    diffuseColor.rgb *= 1.0 - faceMarks.w * (0.17 + 0.38 * inked) * exp(-hollow * hollow / 46.0) * vec3(0.9, 1.0, 1.0);
+    float mouthY = lipShape.x * 1000.0;
+    for (int i = 0; i < 3; i++) {
+      float amount = i == 0 ? faceMarks.x : i == 1 ? faceMarks.y : faceMarks.z;
+      if (amount == 0.0) continue;
+      vec2 p = vec2(skinUV.x * sign(amount), skinUV.y);
+      p += 1.7 * vec2(skinNoise(skinUV * 0.16 + float(i) * 9.0), skinNoise(skinUV * 0.13 + 4.0));
+      vec2 a = i == 0 ? vec2(eyeAt.x * 1000.0 - 7.0, 41.0) : i == 1 ? vec2(59.0, -17.0) : vec2(18.0, mouthY + 17.0);
+      vec2 b = i == 0 ? vec2(eyeAt.x * 1000.0 + 5.0, -29.0) : i == 1 ? vec2(31.0, -47.0) : vec2(10.0, mouthY - 15.0);
+      vec3 cut = skinSegment(p, a, b);
+      float ends = sqrt(max(0.0, sin(3.1416 * cut.z)));
+      float level = min(1.0, abs(amount)) * smoothstep(0.0, 0.35, ends);
+      // Příčné stopy po stezích.
+      float along = cut.z * length(b - a) / 7.0;
+      float stitch = skinGroove((fract(along) - 0.5) * 7.0, 0.45, pixel) * (1.0 - smoothstep(2.6, 4.0, cut.x)) * step(0.35, skinHash(vec2(floor(along), float(i) + 2.0)));
+      scar = max(scar, level * vec2(1.0 - smoothstep(0.9, 1.5 + 1.2 * ends, cut.x), max(skinGroove(cut.x, 0.55 + 0.35 * ends, pixel), 0.6 * stitch)));
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 0.9, 0.88) + vec3(0.035, 0.012, 0.012), 0.75 * scar.x);
+    diffuseColor.rgb *= 1.0 - scar.y * vec3(0.38, 0.52, 0.5) * (1.0 + 0.8 * inked);
+    diffuseColor.rgb *= 1.0 - 0.8 * inked * smoothstep(0.1, 0.3, -wrinkle);
+    wrinkle += 0.28 * scar.x - 0.6 * scar.y;
   }
 `;
 
@@ -154,7 +187,7 @@ export const lidShade = `
     float restY = eye.y - lidTravel * 1000.0;
     float x = eye.x - 1.4;
     float rim = mix(eyeRim.y + 0.021*x*x - restY, restY - eyeRim.x + 0.039*x*x, upper);
-    float width = mix(0.88, mix(0.92, 1.66, outer), upper) * (0.7 + 0.3 * eyeAt.w);
+    float width = mix(0.88, mix(0.92, 1.66, outer), upper) * (0.7 + 0.3 * eyeAt.w) * (1.0 + 0.45 * inked * upper);
     float soft = 0.35 + min(pixel, 1.0) * 0.4;
     float lash = (1.0 - smoothstep(width-soft, width+soft, max(lid-12.0, rim))) * smoothstep(-14.0,-7.0,eye.x);
     float seam = abs(eye.y + 1.8*arc - 0.55*outer);

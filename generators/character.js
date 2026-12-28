@@ -1,7 +1,7 @@
 // Náhodná celá postava: složí generátory těla, obličeje, vlasů a barev.
 import { readDescription, sexIn } from '@chargen/character';
 import { BODY_FEATURES, buildWord, takeBody, yearsWord } from './body.js';
-import { FRECKLES, colorWords, eyesWord, hairColorWord, naturalLipsWord, skinWord } from './colors.js';
+import { FRECKLES, SCARS, colorWords, eyesWord, hairColorWord, naturalLipsWord, skinWord } from './colors.js';
 import { FACE_FEATURES, takeFace } from './face.js';
 import { beardWord, browTraitWord, browWord, cutWord, hairWords, isBald, textureWord } from './hair.js';
 import { choose, shuffled } from './random.js';
@@ -13,7 +13,7 @@ export function randomCharacter(sex, random = Math.random) {
   const build = takeBody(sex, random, found);
   const face = takeFace(sex, random, found, (meaning(build).set.fat ?? 0) >= 0.25);
   const hair = hairWords(sex, random);
-  const words = [sex === 'male' ? 'Muž' : 'Žena', ...found.words, ...face, yearsWord(random), ...hair, ...colorWords(sex, random, isBald(hair[0]))];
+  const words = [sex === 'male' ? 'Muž' : 'Žena', ...found.words, ...face, yearsWord(random), ...hair, ...colorWords(sex, random, isBald(hair[0])), random() < 0.2 ? choose(SCARS, random) : ''];
   return readDescription(words.filter(Boolean).join('. '), sex).character;
 }
 
@@ -46,6 +46,7 @@ export function randomDescription(sex, random = Math.random) {
     () => eyesWord(random),
     () => naturalLipsWord(random),
     () => choose(FRECKLES, random),
+    () => choose(SCARS, random),
     () => browTraitWord(sex, random),
     () => browWord(sex, random),
     ...(male ? [() => beardWord(sex, random)] : []),

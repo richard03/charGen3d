@@ -596,13 +596,15 @@ function beardBase(h, beard, areas, lengths, only, spine) {
       const { p, q, n: out } = h.spot(phi, h.rowAt(phi, lerp(0.012, -0.128, r / rows)));
       const inside = beardDistance(beard, areas, q.x, q.y, q.z);
       const deep = smoothstep(inside, 0.001, 0.014);
-      const thick = Math.min(0.0015 + base * 0.32, 0.02) * lerp(0.08, 0.3, side) * deep * lerp(1, 0.3, smoothstep(Math.abs(phi), 1, 1.35));
+      const thick = Math.min(0.0015 + base * 0.32, 0.02) * lerp(0.2, 0.3, side) * deep * lerp(1, 0.3, smoothstep(Math.abs(phi), 1, 1.35));
       const low = 1 - smoothstep(q.y, -0.122, -0.099); // až pod bradou, výš by se plát zanořil do kůže
       // Visící část je kratší a blíž ke krku než prameny, aby před ně nevyčnívala.
       const drop = Math.max(0, base - 0.012) * 0.5 * deep * low;
       p.addScaledVector(out, (thick * (1 - 0.7 * low) - 0.0016 * (1 - smoothstep(inside, 0, 0.004))) * s).addScaledVector(DOWN, drop * s);
       p.z -= Math.min(0.012, drop * 0.45) * s;
-      return { p, v: lerp(0.1, 0.7, r / rows), tone: 0.55, hide: inside < -0.004 };
+      // Pod kůží je plát vidět v nosních dírkách a v koutcích úst. Kolem nich proto chybí, knír má vlastní podklad.
+      const opening = Math.abs(q.x) < 0.044 && q.y > -0.092 && (inside < 0.003 || (q.y > -0.066 && Math.abs(q.x) < 0.034));
+      return { p, v: lerp(0.1, 0.7, r / rows), tone: 0.55, hide: inside < -0.004, opening };
     });
   });
   builder.sheet(columns, h.hairColor, spine, (c) => (c / n) * 5);
@@ -621,7 +623,8 @@ export function growBeardStrands(h, beard) {
   const narrow = areas.every((area) => ['strap', 'burns', 'soul'].includes(area)) ? 1.6 : 1;
   const tries = Math.round((beard.density < 0.3 ? 6400 : 4400) * narrow * lerp(0.55, 1.15, beard.density));
   beardBase(h, beard, areas, lengths, only, spine);
-  const lip = (x, u) => beard.mustache > 0 && u > -0.0735 && Math.abs(x) < 0.04 && areas.some((a) => a === 'full' || a === 'circle');
+  // Vedle koutků už vousy rostou dolů a spojí knír s bradou.
+  const lip = (x, u) => beard.mustache > 0 && u > -0.0735 && Math.abs(x) < 0.029 && areas.some((a) => a === 'full' || a === 'circle');
   for (let i = 0; i < tries; i++) {
     const phi = (random() * 2 - 1) * 1.47;
     const az = Math.abs(phi);

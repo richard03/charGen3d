@@ -265,6 +265,18 @@ function tokenize(text, sex, report) {
     if (word.startsWith('pih')) return exact([{ rank: 1, set: { freckles: grade === 'bez' ? 0 : !grade ? 0.65 : grade.startsWith('jemn') ? 0.3 : 1 } }]);
     return trait('creases', grade === 'bez' ? 0 : !grade ? 0.6 : grade.startsWith('jemn') ? 0.23 : 1);
   });
+  // „Jizva přes levé oko“, „zjizvený obličej“. Bez strany je jizva vlevo, samotné „jizvy“ jsou po celém obličeji.
+  const ALL_SCARS = { scarEye: 1, scarCheek: -1, scarMouth: 1 };
+  plain = plain
+    .replace(/\bzjizven\w*(?: (?:oblicej|tvar)\w*)?/g, () => exact([{ rank: 1, set: ALL_SCARS }]))
+    .replace(/\b(bez )?(?:(dlouh\w*|velk\w*|hlubok\w*|star\w*|osklive?\w*) )?jiz(v\w*|ev)\b(?: (?:pres|na|pod|u|nad|v|ve) (?:(lev|prav)\w* )?(ok\w*|oboc\w*|tvar\w*|lic\w*|ust\w*|rt\w*|ret|oblicej\w*)(?: (vlevo|vpravo))?)?/g,
+      (_, without, adjective, ending, side, place = '', after, at, whole) => {
+        if (adjective) drop(adjective, whole.slice(0, at));
+        if (without) return exact([{ rank: 1, set: { scarEye: 0, scarCheek: 0, scarMouth: 0 } }]);
+        if ((!place && /^(y|ev|ami|ach)$/.test(ending)) || place.startsWith('oblicej')) return exact([{ rank: 1, set: ALL_SCARS }]);
+        const key = /^o/.test(place) ? 'scarEye' : /^(ust|r)/.test(place) ? 'scarMouth' : 'scarCheek';
+        return trait(key, side === 'prav' || after === 'vpravo' ? -1 : 1);
+      });
   plain = plain.replace(/\b(leva|prava) tvar vys\b/g, (_, side) =>
     exact([{ rank: 1, set: { asymmetry: side === 'leva' ? 0.6 : -0.6 } }]));
   plain = plain.replace(/([a-z]+) (#[0-9a-f]{6})(?![0-9a-z])/g, (all, noun, hex) => {

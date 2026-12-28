@@ -9,7 +9,7 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
-const common = /* glsl */`
+export const common = /* glsl */`
 #include <packing>
 uniform sampler2D tColor;
 uniform sampler2D tDepth;
@@ -180,7 +180,7 @@ export class Toon {
       ink: { value: 2 },
       tDepth: { value: this.target.depthTexture },
     };
-    const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
+    const pass = this.pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
       vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false,
     });
     // Dvě textury RG8 se střídají. Po detekci hran můžeme hloubku
@@ -197,9 +197,11 @@ export class Toon {
     this.size = new THREE.Vector2();
   }
 
-  render(scene, camera) {
+  // Linka asi 2–3 CSS pixely, na velké obrazovce o něco silnější.
+  lineWidth(h, ratio) { return ratio * THREE.MathUtils.clamp(h / ratio / 350, 2.6, 3.0); }
+
+  prepare(camera) {
     const { renderer } = this;
-    if (!this.enabled) return this.plain.render(scene, camera);
     renderer.getDrawingBufferSize(this.size);
     const { x: w, y: h } = this.size;
     this.target.setSize(w, h);
@@ -209,21 +211,29 @@ export class Toon {
     u.texel.value.set(1 / w, 1 / h);
     u.near.value = camera.near;
     u.far.value = camera.far;
-    // Linka asi 2–3 CSS pixely, na velké obrazovce o něco silnější.
-    u.ink.value = renderer.getPixelRatio() * THREE.MathUtils.clamp(h / renderer.getPixelRatio() / 350, 2.6, 3.0);
+    u.ink.value = this.lineWidth(h, renderer.getPixelRatio());
+  }
+
+  draw(material, target) {
+    this.quad.material = material;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.quad, this.camera);
+  }
+
+  // Obrysy z hloubky do textury ink.
+  outline() {
+    this.draw(this.depthPass, this.ink);
+    this.draw(this.maskPass, this.mask);
+    this.draw(this.expandPass, this.ink);
+  }
+
+  render(scene, camera) {
+    const { renderer } = this;
+    if (!this.enabled) return this.plain.render(scene, camera);
+    this.prepare(camera);
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
-    this.quad.material = this.depthPass;
-    renderer.setRenderTarget(this.ink);
-    renderer.render(this.quad, this.camera);
-    this.quad.material = this.maskPass;
-    renderer.setRenderTarget(this.mask);
-    renderer.render(this.quad, this.camera);
-    this.quad.material = this.expandPass;
-    renderer.setRenderTarget(this.ink);
-    renderer.render(this.quad, this.camera);
-    this.quad.material = this.finishPass;
-    renderer.setRenderTarget(null);
-    renderer.render(this.quad, this.camera);
+    this.outline();
+    this.draw(this.finishPass, null);
   }
 }

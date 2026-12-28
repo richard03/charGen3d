@@ -60,7 +60,7 @@ export const jawArea = (line, ax, u, az) => Math.min(curve(line, az) - u, u - cu
 export const soulPatch = (ax, u) => Math.min(0.009 - ax, -0.0855 - u, u + 0.105);
 export const BEARD_AREAS = {
   full: (b, ax, u, az) => Math.min(jawArea(b.mustache ? FULL_LINE : CHEEK, ax, u, az), mouthGap(ax, u), b.mustache ? 1 : Math.max(ax - 0.038, -0.088 - u)),
-  circle: (b, ax, u) => Math.min(oval(ax, u, -0.083, 0.043, 0.036), -0.0475 - u, mouthGap(ax, u)),
+  circle: (b, ax, u) => Math.min(oval(ax, u, -0.083, 0.047, 0.037), -0.0475 - u, mouthGap(ax, u)),
   goatee: (b, ax, u) => Math.max(Math.min(oval(ax, u, -0.113, 0.034, 0.027), -0.089 - u), b.soul ? soulPatch(ax, u) : -1),
   chops: (b, ax, u, az) => Math.min(jawArea(CHEEK, ax, u, az), ax - 0.034),
   burns: (b, ax, u, az) => Math.min((az - 1) * 0.08, (1.44 - az) * 0.08, u + 0.046, 0.008 - u),

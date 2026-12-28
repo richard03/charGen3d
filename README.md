@@ -59,11 +59,21 @@ Nastavení platí pro záložku Postava a pro export GLB. Neukládá se do JSON 
 
 Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.js`): studiové světlo se otáčí s posuvníkem **Světlo**, kouty a záhyby se zastiňují podle hloubky obrazu (GTAO) a stínová mapa se přizpůsobuje záběru. Oči mají tlumenější duhovku a bělmo. Kreslený styl a záložka Scéna mají původní světlo i oči.
 
+## Jizvy a opotřebené oblečení
+
+Jizva může vést přes oko, po tváři nebo přes ústa, vlevo i vpravo: „jizva přes levé oko“, „jizva na pravé tváři“, „zjizvený obličej“. V JSON jsou to hodnoty `scarEye`, `scarCheek` a `scarMouth` od −1 (vpravo) do 1 (vlevo). Výrazné lícní kosti a hubené tváře vrhají stín do propadlé tváře.
+
+Kusy oblečení kromě spodního prádla mají stav: nové, obnošené, nebo záplatované. Kroužková košile, přilba a opasek záplaty nemají. Vesta, kabát, rukavice a boty mohou mít nýty: „Odřená hnědá vesta s nýty.“ Stav i nýty mění jen povrch, střih zůstává. Do exportu GLB se jizvy, stav ani nýty nepřenášejí.
+
+## Styl 2D
+
+Editor se otevře ve stylu 2D.
+
+Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří volba `--2d`, například `node tools/compare_faces.mjs --2d --hair="mikádo|dredy"`.
+
 ## Kreslený styl
 
-Editor se otevře v kresleném stylu.
-
-V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým a kresleným vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
+V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým, kresleným a 2D vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
 
 ## Oblečení
 

@@ -663,6 +663,12 @@ assert.deepEqual(loadText('Žena. V modré košili a červených kalhotách.').c
   [...underwear('female'), piece('trousers','#8d3932'),piece('shirt','#47688a')]);
 assert.equal(loadText('Muž. V černých botách.').character.outfit.at(-1).color, '#292728');
 assert.deepEqual(loadText('Muž. Bez bot.').character.outfit, underwear('male'));
+assert.deepEqual(loadText('Muž. Odřená hnědá vesta s nýty, záplatované kalhoty.').character.outfit,
+  [piece('braies'), piece('trousers', undefined, { wear: 'patched' }), piece('vest', undefined, { wear: 'worn', studs: 'yes' })]);
+{ // Starší soubor stav oblečení nezná.
+  const { wear, ...old } = piece('trousers');
+  assert.deepEqual(loadConfig(JSON.stringify({ ...legacy, outfit: [old] })).character.outfit, [piece('trousers')]);
+}
 assert.throws(() => loadText('Žena. Košile ke kolenům.'));
 for (const outfit of [[piece('braies'), oldBand], [oldBand], [piece('shirt',undefined,{material:'wool',sleeves:'elbow'})]]) {
   const words = saveText('female', { ...legacy, outfit });
