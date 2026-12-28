@@ -63,5 +63,8 @@ function feedback() {
 
 export default defineConfig({
   plugins: [feedback()],
-  server: { watch: { ignored: ['**/feedback/**'] } },
+  server: {
+    watch: { ignored: ['**/feedback/**'] },
+    allowedHosts: ['richards-mac-mini.tailda07ce.ts.net'], // přístup přes Tailscale
+  },
 });
