@@ -11,6 +11,7 @@ import { HeadSurface, curve } from './surface.js';
 import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
 import { addFaces, planBase, planStrands } from './detail.js';
 import { growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache } from './strands.js';
+import { BeardPainting, PAINTED, RELIEF, canPaint } from './painted.js';
 import { beardLength, hairLength, hasBeard, hasHair } from './styles.js';
 import { BROW_AREA, TIP, drawBrow, hairTextures, randomizer } from './textures.js';
 
@@ -317,13 +318,14 @@ export class Hair {
     });
     this.swayUniform = { value: vec() };
     this.hairAge = { value: new THREE.Vector2() };
+    this.strandMaps = { map: { value: null }, flow: { value: null } }; // viz painted.js
     this.solid = this.hairMaterial('solid');
     this.soft = this.hairMaterial('soft');
     // Stín vrhá jen plášť. Tisíce pramenů by si stínily navzájem a účes by zčernal; vlasy ve skutečnosti světlo propouštějí.
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     this.depth.onBeforeCompile = (shader) => {
       shader.vertexShader = `attribute float shell;\nvarying float vShell;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShell = shell;');
-      shader.fragmentShader = `varying float vShell;\n${shader.fragmentShader}`.replace('#include <map_fragment>', 'if (vShell > 0.5) discard;\n#include <map_fragment>');
+      shader.fragmentShader = `varying float vShell;\n${shader.fragmentShader}`.replace('#include <map_fragment>', 'if (vShell > 0.5 && vShell < 8.5) discard;\n#include <map_fragment>');
     };
     this.browLine = { value: new Float32Array(17).fill(20) };
     this.eyeShadow = { value: new THREE.Vector4(0, 0, 0, 0) };
@@ -352,18 +354,24 @@ export class Hair {
       shader.uniforms.sway = this.swayUniform;
       shader.uniforms.curls = { value: curls };
       shader.uniforms.roots = { value: roots };
+      shader.uniforms.painted = this.strandMaps.map;
+      shader.uniforms.paintedFlow = this.strandMaps.flow;
       const shared = 'varying vec3 vRest;\nvarying vec3 vSide;\nvarying float vFuzz;\nvarying float vShell;\nvarying float vRoot;\nvarying vec2 vCard;\n';
       shader.vertexShader = `attribute float swayWeight;\nattribute float fuzz;\nattribute float shell;\nattribute float root;\nattribute vec2 card;\nuniform vec3 sway;\n${shared}${shader.vertexShader}`
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         vRest = position;\nvSide = normal;\nvFuzz = fuzz;\nvShell = shell;\nvRoot = root;\nvCard = card;
         transformed += sway * swayWeight;`);
-      shader.fragmentShader = `uniform vec2 hairAge; uniform sampler2D curls;\nuniform sampler2D roots;\n${shared}${shader.fragmentShader}`
+      shader.fragmentShader = `uniform vec2 hairAge; uniform sampler2D curls;\nuniform sampler2D roots;\nuniform sampler2D painted;\nuniform sampler2D paintedFlow;\n${shared}${shader.fragmentShader}`
         // Původní barva vrcholu musí být známá před přimícháním stříbrných vlasů.
         .replace('#include <color_fragment>', '')
         .replace('#include <map_fragment>', `
         #include <color_fragment>
         vec4 strand = texture2D(map, vMapUv);
-        if (vShell > 4.5) {
+        bool isPainted = vShell > 8.5;
+        if (isPainted) {
+          // Prameny obtisknuté do textury: r odstín, g výška, b číslo pramene, a krytí.
+          strand = texture2D(painted, vMapUv);
+        } else if (vShell > 4.5) {
           // Chomáček ježka: plný uprostřed, na okrajích a ke špičce se rozpadá na jednotlivé vlasy.
           strand.a *= 1.0 - smoothstep(0.35, 1.0, abs(vCard.x) + 0.35 * vMapUv.y);
         } else if (vShell > 3.5) {
@@ -393,15 +401,25 @@ export class Hair {
         float lift = mix(0.83, 1.06, smoothstep(0.0, 0.88, vMapUv.y)) * (1.0 - 0.22 * vRoot);
         // Stejný odstín po celé délce pramene. Při oddálení splyne do průměru.
         float strandId = vMapUv.x * 164.0;
-        float seedHair = fract(sin(floor(strandId) * 17.371 + vShell * 9.43) * 1254.51);
-        float grey = mix(1.0 - step(hairAge.x, seedHair), hairAge.x, 0.44 + 0.56 * smoothstep(0.35, 1.5, fwidth(strandId)));
+        float seedHair = isPainted ? strand.b : fract(sin(floor(strandId) * 17.371 + vShell * 9.43) * 1254.51);
+        float grey = mix(1.0 - step(hairAge.x, seedHair), hairAge.x, isPainted ? 0.5 : 0.44 + 0.56 * smoothstep(0.35, 1.5, fwidth(strandId)));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.64, 0.63, 0.60) * (0.22 + 0.78 * hairAge.x * hairAge.x), grey);
         strand.a *= 1.0 - hairAge.y * (0.18 + 0.36 * step(0.5, vShell));
-        diffuseColor.rgb *= strand.r * 2.0 * mix(lift, 1.0, step(0.5, vFuzz));
+        diffuseColor.rgb *= strand.r * 2.0 * (isPainted ? 1.0 : mix(lift, 1.0, step(0.5, vFuzz)));
         diffuseColor.a *= strand.a;`)
         // Rub pláště je vidět hlavně v záhybech, kde se plášť přeloží. Svítí se proto jako líc, jinak by záhyby
         // byly tmavé zuby. Vnitřek účesu tmavý zůstane, ten ztmavuje barva vrcholů.
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;')
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        normal *= faceDirection;
+        if (isPainted) {
+          // Reliéf pramenů: sklon výšky v textuře nakloní normálu, stejně jako bump mapa.
+          vec2 across = vec2(texture2D(painted, vMapUv + dFdx(vMapUv)).g, texture2D(painted, vMapUv + dFdy(vMapUv)).g) - strand.g;
+          across *= ${RELIEF.toFixed(4)} * 0.6;
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+          vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+          float det = dot(px, r1) * faceDirection;
+          normal = normalize(abs(det) * normal - sign(det) * (across.x * r1 + across.y * r2));
+        }`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // Lesk vlasů (Kajiya–Kay): vlas je tenký válec, odlesk tvoří pruh napříč prameny. Bílý pruh odráží povrch vlasu,
         // druhý, posunutý ke konečkům, prošel vlasem a má jeho barvu. Směr vlasu je směr, kterým roste v.
@@ -412,6 +430,10 @@ export class Hair {
           vec2 dux = dFdx(vMapUv);
           vec2 duy = dFdy(vMapUv);
           vec3 along = cross(dpy, normal) * dux.y + cross(normal, dpx) * duy.y;
+          if (isPainted) {
+            vec2 way = texture2D(paintedFlow, vMapUv).rg * 2.0 - 1.0; // směr pramene v textuře
+            along = along * way.y + (cross(dpy, normal) * dux.x + cross(normal, dpx) * duy.x) * way.x;
+          }
           if (dot(along, along) > 1e-20) {
             along = normalize(along);
             float grain = strand.r * 2.0; // jednotlivé vlasy lesknou každý trochu jinak
@@ -427,7 +449,7 @@ export class Hair {
               float blur = clamp(length(vec2(dux.x, duy.x)) * 30.0, 0.0, 1.0);
               float first = pow(max(0.0, 1.0 - t1 * t1), mix(48.0, 19.0, blur)) * (1.0 - 0.36 * blur);
               float second = pow(max(0.0, 1.0 - t2 * t2), 12.0);
-              reflectedLight.directSpecular += directionalLights[i].color * facing * grain * (vShell > 0.5 ? 1.0 : 0.4)
+              reflectedLight.directSpecular += directionalLights[i].color * facing * grain * (isPainted ? 0.7 : vShell > 0.5 ? 1.0 : 0.4)
                 * (mix(vec3(0.01), diffuseColor.rgb * 0.04, 0.5) * first + diffuseColor.rgb * 0.1 * second);
             }
           }
@@ -606,7 +628,10 @@ export class Hair {
     this.hairColor = new THREE.Color(groom.color);
     // Pod kuklou nejsou vlasy vidět, vousy vyčnívají otvorem pro obličej.
     if (hairLength(hair.length) > 0.006 && !cover?.hidden) this.growHair(hair);
-    if (hasBeard(beard)) this.growBeard(beard);
+    if (hasBeard(beard)) {
+      if (canPaint(beard)) this.paintBeard(beard);
+      else this.growBeard(beard);
+    }
     if (this.builder.index.length) {
       const geo = this.builder.geometry(this.headBone, this.spineBone);
       if (this.hat) {
@@ -647,6 +672,24 @@ export class Hair {
       this.reduce();
     }
     this.builder = null;
+  }
+
+  // Prameny vousů skončí v textuře a zbude hladký objem, viz painted.js.
+  paintBeard(beard) {
+    const { builder, lighten, under } = this;
+    this.builder = new Builder();
+    this.lighten = [];
+    this.growBeard(beard);
+    const source = this.builder;
+    Object.assign(this, { builder, lighten });
+    this.painting ??= new BeardPainting();
+    this.strandMaps.map.value = this.painting.map;
+    this.strandMaps.flow.value = this.painting.flowMap;
+    this.painting.clear();
+    this.painting.convert(this, source, builder);
+    this.painting.upload();
+    // Objem je už tak hrubý a drží na něm textura, při zjednodušení zůstane stejně jako plášť na hlavě.
+    this.under = Uint8Array.from(builder.shell, (shell, i) => (shell === PAINTED ? 1 : under[i] ?? 0));
   }
 
   // Upraví vrcholy podle toho, kolik pramenů se kreslí: zbylé jsou širší (strands), hranaté provazce tlustší (ropes)
@@ -1131,6 +1174,15 @@ export class Hair {
       p.addScaledVector(d, length / steps);
       if (i > 2) this.surface.collide(p, gap * 0.9, side);
       path.push(p.clone());
+    }
+    // Kde začíná trup, odsunula by kolize cop nebo ohon naráz až před hrudník a zlomil by se. Posun se rozloží už od uzlu.
+    const jump = path.findIndex((q, i) => i > 1 && Math.abs(q.z - path[i - 1].z) > (length / steps) * 1.2);
+    if (jump > 1) {
+      const [a, b] = [path[0].z, path[jump].z];
+      for (let i = 1; i < jump; i++) {
+        path[i].z = lerp(a, b, smoothstep(i / jump, 0, 1));
+        this.surface.collide(path[i], gap * 0.5, side);
+      }
     }
     return path;
   }

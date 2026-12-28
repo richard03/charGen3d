@@ -1,4 +1,5 @@
 import { IRIS } from './face/eyes.js';
+import { PAINTED } from './hair/painted.js';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -48,6 +49,20 @@ export async function exportBody(body, colors) {
       }
       geometry.setAttribute('color', strands);
       mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 });
+      // Vousy mají prameny v textuře, uloží se jako samostatná síť s hotovou barvou.
+      const shell = source.geometry.attributes.shell;
+      const [plain, painted] = [[], []];
+      for (const i of geometry.index.array) (shell.getX(i) === PAINTED ? painted : plain).push(i);
+      if (painted.length) {
+        geometry.setIndex(plain);
+        const beard = new THREE.SkinnedMesh(geometry.clone().setIndex(painted), new THREE.MeshStandardMaterial({
+          map: body.hair.painting.bake(body.hair.hairColor.clone().lerp(tint, grey)), alphaTest: 0.6, side: THREE.DoubleSide, roughness: 0.7,
+        }));
+        beard.geometry.deleteAttribute('color');
+        beard.name = 'Vousy';
+        beard.bind(mesh.skeleton, mesh.bindMatrix);
+        mesh.parent.add(beard);
+      }
     } else if (clothes.has(source)) {
       if (source.material.vertexColors) geometry.setAttribute('color', source.geometry.attributes.color.clone());
       mesh.material = new THREE.MeshStandardMaterial({ color: source.material.color, roughness: source.material.roughness,

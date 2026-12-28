@@ -30,7 +30,7 @@ mkdirSync(output, { recursive: true });
 const comparison = `
 renderer.setAnimationLoop(null);
 if (toon.enabled || !comic.enabled || grid.visible || !$('input[name=look][value=comic]').checked ||
-    tris.body + tris.face !== 7000 || tris.hair !== 15000 || tris.clothes !== Infinity ||
+    tris.body !== 1500 || tris.face !== 1500 || tris.hair !== 4000 || tris.clothes !== 4000 ||
     $('[data-tris=face][type=number]').valueAsNumber !== tris.face) {
   throw Error('Výchozí styl nebo počet trojúhelníků');
 }
@@ -390,7 +390,7 @@ window.compareRandom = async (who) => {
 };
 window.compareFaces = async (who, mode) => {
   sex = who;
-  setTris(toon.enabled ? DEFAULT_TRIS : LEVELS.at(-1));
+  setTris(toon.enabled || comic.enabled ? DEFAULT_TRIS : LEVELS.at(-1));
   const motion = mode === 'turn';
   const lids = mode === 'eyes';
   const pixelRatio = renderer.getPixelRatio();

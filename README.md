@@ -44,9 +44,9 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 
 ## Počet trojúhelníků
 
-V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Vedle něj je počet, který se právě zobrazuje. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo s obličejem dohromady 7 000 vlasy s vousy nejvýš 15 000 a oblečení je v plném detailu.
+V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Vedle něj je počet, který se právě zobrazuje. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo nejvýš 1 500, obličej 1 500, vlasy s vousy 4 000 a oblečení 4 000 trojúhelníků.
 
-- **Tělo** platí pro neoblečenou postavu. Kůže zakrytá oděvem se nekreslí, proto bývá zobrazený počet nižší.
+- **Tělo** platí pro neoblečenou postavu. Kůže zakrytá oděvem se nekreslí, proto bývá počet ve sloupci **Vidět** nižší: z 1 500 zbude u muže v košili, kalhotách a botách asi 400.
 - **Obličej** je celá hlava včetně očí.
 - **Oblečení** má jeden počet pro všechny kusy. Trojúhelníky ubývají nejdřív tam, kde to je nejméně vidět. Při velmi nízkém cíli se počet může zastavit o něco výš, aby se oděvy nerozpadly.
 - **Vlasy a vousy** se skládají ze základu a nadstavby (`packages/character/src/hair/detail.js`). Základ je plášť, jádro afra nebo číra a provazce dredů. Sám tvoří celý tvar a strukturu mu dává textura. Nadstavbou jsou prameny a kudrlinky. Při nižším počtu se jich kreslí méně, v pevném pořadí a rovnoměrně po celém účesu, zbylé jsou širší a základ světlejší. Provazce a prameny pak mají i méně článků. Pláty základu se zjednodušují, až když se nevejdou.
@@ -57,7 +57,7 @@ Nastavení platí pro záložku Postava a pro export GLB. Neukládá se do JSON 
 
 ## Realistický styl
 
-Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.js`): studiové světlo se otáčí s posuvníkem **Světlo**, kouty a záhyby se zastiňují podle hloubky obrazu (GTAO) a stínová mapa se přizpůsobuje záběru. Oči mají tlumenější duhovku a bělmo. Kreslený styl a záložka Scéna mají původní světlo i oči.
+Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.js`): studiové světlo se otáčí s posuvníkem **Světlo**, kouty a záhyby se zastiňují podle hloubky obrazu (GTAO) a stínová mapa se přizpůsobuje záběru. Oči mají tlumenější duhovku a bělmo. Kreslený styl má původní světlo i oči.
 
 ## Jizvy a opotřebené oblečení
 
@@ -67,7 +67,7 @@ Kusy oblečení kromě spodního prádla mají stav: nové, obnošené, nebo zá
 
 ## Styl 2D
 
-Editor se otevře ve stylu 2D.
+Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stageComic.js`): linky se tam ztenčují s dálkou a mřížku nahrazuje tmavší plocha podlahy. Při realistickém nebo kresleném stylu má Scéna své původní světlo.
 
 Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří volba `--2d`, například `node tools/compare_faces.mjs --2d --hair="mikádo|dredy"`.
 
@@ -111,7 +111,9 @@ V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou vý
 
 V kartě Kostra lze nastavit pózu ručně. V ostatních kartách pohyb řídí příkazy, například „3 dřepy a pak mávni“. Paže se při kontaktu s trupem, stehny nebo druhým předloktím odtahují podle zjednodušeného obrysu těla (trup z elips, nohy z kapslí). Poloha kostry se proto může mírně lišit od zadaného úhlu.
 
-Vlasy a vousy tvoří tisíce úzkých pramenů (`packages/character/src/hair/strands.js`). Každý vyrůstá z kůže, jde ve směru česání, u svázaných vlasů k uzlu, a za vlasovou linií nebo pod čelistí visí. Pod vlasy je tenký tmavší plášť, který kryje kůži a vede pohyb. Kde vlasy a vousy rostou, určuje `areas.js`. Mezi střihy je i sestřih do ztracena, krátce dopředu, sčesané na stranu, ulízané dozadu, drdol na temeni, napůl stažené vlasy, vikingský účes, cop kolem hlavy a copánky u hlavy, mezi vousy podkovovitý knír, tenký knírek a vousy po čelisti.
+Vousy bez copu a nakrouceného kníru jsou hladký objem, prameny se do něj obtisknou jako textura s výškou a směrem (`packages/character/src/hair/painted.js`). Jen asi dvě stě pramenů na okrajích zůstává skutečných.
+
+Vlasy tvoří tisíce úzkých pramenů (`packages/character/src/hair/strands.js`). Každý vyrůstá z kůže, jde ve směru česání, u svázaných vlasů k uzlu, a za vlasovou linií nebo pod čelistí visí. Pod vlasy je tenký tmavší plášť, který kryje kůži a vede pohyb. Kde vlasy a vousy rostou, určuje `areas.js`. Mezi střihy je i sestřih do ztracena, krátce dopředu, sčesané na stranu, ulízané dozadu, drdol na temeni, napůl stažené vlasy, vikingský účes, cop kolem hlavy a copánky u hlavy, mezi vousy podkovovitý knír, tenký knírek a vousy po čelisti.
 
 Vlasy používají vodicí body a trojúhelníky kůže v aktuální póze. Samostatné pružné prameny se od sebe odtlačují. Souvislý plášť rozpuštěných vlasů se řeší jako celek. Rychlá změna pózy nebo překrytí více částí těla může vést k průniku mezi kontrolními body.
 

@@ -21,6 +21,7 @@ import { loadConfig, loadText, newCharacter, person as format, readDescription, 
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
 import { Comic } from './comic.js';
+import { createComicPainter } from './stageComic.js';
 import { Realistic, studioEnvironment } from './realistic.js';
 
 // Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
@@ -32,7 +33,7 @@ const LEVELS = [
 ];
 // Rozsah posuvníků. Vlasy a oděvy jsou na pravém konci v plném detailu.
 const TRIS_RANGE = { body: [300, 18_000], face: [200, 12_000], hair: [300, 30_000], clothes: [300, 80_000] };
-const DEFAULT_TRIS = { ...LEVELS[1], hair: 15000, clothes: Infinity };
+const DEFAULT_TRIS = { body: 1500, face: 1500, hair: 4000, clothes: 4000 };
 const MIDDLE = 0.86;
 const NAMES = { male: 'Muž', female: 'Žena' };
 const WHOM = { male: 'muže', female: 'ženu' };
@@ -1315,6 +1316,7 @@ async function openStage() {
     stage3d = createStage(stageView, {
       format,
       createCharacter: createStageCharacter,
+      createPainter: createComicPainter(() => comic.enabled), // stejný styl jako v editoru
       newLook,
       onSelect(person) {
         const tab = sectionTabs.find((t) => t.dataset.section === 'generator');

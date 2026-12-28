@@ -13,9 +13,12 @@ const DOUBLE_CLICK = { time: 400, distance: 12 }; // ms, px
 // createCharacter(look) → slib modelu (Body z @chargen/character) podle vzhledu { sex, character }.
 // isActive() říká, jestli se má kreslit. Události: onAdd(postava), onRemove(postava), onSelect(postava nebo null),
 // onLoad(postava, chyba nebo null) po načtení modelu, onFrame(čas) po každém snímku.
+// createPainter({ renderer, scene, controls, key, fill, grid, ring }) vrátí funkci paint(kamera), která snímek nakreslí
+// vlastním stylem. key a fill jsou hlavní a okolní světlo, ring kroužek pod vybranou postavou.
 const nothing = () => {};
 export function createWorld(canvas, {
   format, createCharacter, isActive = () => true, onAdd = nothing, onRemove = nothing, onSelect = nothing, onLoad = nothing, onFrame = nothing,
+  createPainter = ({ renderer, scene }) => (camera) => renderer.render(scene, camera),
 }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -42,7 +45,8 @@ export function createWorld(canvas, {
   Object.assign(key.shadow.camera, { left: -shadowExtent, right: shadowExtent, top: shadowExtent, bottom: -shadowExtent, far: 32 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.008;
-  scene.add(key, new THREE.HemisphereLight('#e5efff', '#7d6960', 2));
+  const fill = new THREE.HemisphereLight('#e5efff', '#7d6960', 2);
+  scene.add(key, fill);
 
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(SIDE, SIDE).rotateX(-Math.PI / 2),
@@ -59,7 +63,9 @@ export function createWorld(canvas, {
     new THREE.MeshBasicMaterial({ color: '#ffc08f', toneMapped: false }),
   );
   ring.visible = false;
+  ring.position.y = 0.012;
   scene.add(ring);
+  const paint = createPainter({ renderer, scene, controls, key, fill, grid, ring });
 
   const characters = []; // [{ name, look, body, brain, build }]
   let selected = null;
@@ -270,9 +276,9 @@ export function createWorld(canvas, {
       brain.update(dt);
       body.update(dt, { mind: brain, face: brain.face });
     }
-    if (selected) ring.position.set(selected.brain.body.x, 0.012, selected.brain.body.z);
+    if (selected) Object.assign(ring.position, { x: selected.brain.body.x, z: selected.brain.body.z });
     controls.update();
-    renderer.render(scene, camera);
+    paint(camera);
     onFrame(now);
   });
 

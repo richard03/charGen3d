@@ -4,6 +4,7 @@
 // Každý pramen i provazec je mřížka vrcholů { from, rows, cols }. Hrubší podoba vynechá řádky a sloupce, vrcholy zůstávají.
 // Pramenů se kreslí jen tolik, na kolik zbývá. Pořadí je pevné, takže nižší detail je vždy podmnožinou vyššího.
 // base: patří k základu, cap: vrchol špičky, flip: opačné pořadí vrcholů, coil: kudrlinka, při větším kroku by se rozpadla,
+// hug: pramen přitažený k hlavě, hrubší by se zařízl pod plášť,
 // fuzz: chloupek na provazci; hranatému provazci by visel ve vzduchu, tam se nekreslí.
 
 const ROPES = [[1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [4, 2]]; // krok po délce a po obvodu
@@ -17,7 +18,7 @@ const stops = (n, step) => {
   for (let i = 0; i < n - 1; i += step) list.push(i);
   return [...list, n - 1];
 };
-const strideOf = (part, step) => (part.coil ? Math.min(step, 2) : step);
+const strideOf = (part, step) => (part.coil || part.hug ? Math.min(step, 2) : step);
 export const countFaces = ({ rows, cols, cap }, step = 1, around = 1) => (2 * Math.ceil((rows - 1) / step) + (cap === undefined ? 0 : 1)) * Math.ceil((cols - 1) / around);
 
 export function addFaces(out, { from, rows, cols, cap, flip }, step = 1, around = 1) {

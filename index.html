@@ -168,10 +168,10 @@
     <p class="hint" role="status" id="fileStatus" hidden></p>
     <fieldset><legend>Nejvyšší počet trojúhelníků</legend>
       <div class="count">
-        <span></span><small>Nejvýš</small><small>Teď</small>
+        <span></span><small>Nejvýš</small><small title="Co je právě vidět. Kůže pod oblečením se nepočítá.">Vidět</small>
         <span>Tělo</span>
         <input type="number" data-tris="body" min="0" step="any" placeholder="plný" aria-label="Tělo: nejvyšší počet trojúhelníků">
-        <output data-shown="body" title="Právě zobrazeno"></output>
+        <output data-shown="body" title="Právě zobrazeno. Kůže schovaná pod oblečením se nepočítá, proto je číslo nižší než nastavené."></output>
         <input type="range" data-tris="body" min="0" max="1" step="0.001" aria-label="Tělo: nejvyšší počet trojúhelníků, posuvník">
         <span>Obličej</span>
         <input type="number" data-tris="face" min="0" step="any" placeholder="plný" aria-label="Obličej: nejvyšší počet trojúhelníků">

@@ -397,12 +397,21 @@ function tokenize(text, sex, report) {
 
 // Shoda přídavných jmen podle koncovky. Měkká („orlí“) se shodují s každým.
 const ENDINGS = [/ymi$|yma$/, /ych$/, /eho$/, /emu$/, /ym$/, /em$/, /ou$/, /y$/, /a$/, /e$/];
-const [MASCULINE, FEMININE] = [7, 8]; // „vysoký“ a „vysoká“ v seznamu ENDINGS
+const [INSTRUMENTAL, MASCULINE, FEMININE] = [4, 7, 8]; // „vysokým“, „vysoký“ a „vysoká“ v seznamu ENDINGS
 const ending = (word = '') => (/(i|iho|imu|im|ich|imi|ima)$/.test(word) ? 'any' : ENDINGS.findIndex((re) => re.test(word)));
 const agree = (a, b) => {
   const [x, y] = [ending(a?.word), ending(b?.word)];
   return x === 'any' || y === 'any' || (x === y && x >= 0);
 };
+// Měkké „orlí“ rod neprozradí, ten pak určí podstatné jméno: k „nos“ patří „rovný“ a k „nosem“ „rovným“, ale „rovné“ ne
+// (začátek slov „rovné vlasy“). Ženská slova na souhlásku („čelist“) a ostatní tvary nic neomezují.
+function agreeNoun(adj, { noun, adjs: [first] }) {
+  if (!agree(adj, first)) return false;
+  if (ending(first?.word) !== 'any' || ending(adj.word) === 'any') return true;
+  const word = (noun.raw ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (/em$/.test(word)) return ending(adj.word) === INSTRUMENTAL;
+  return !/[^aeiouy]$/.test(word) || /(st|et|ud|m|ch)$/.test(word) || ending(adj.word) === MASCULINE;
+}
 
 // Úsek → skupiny { noun, adjs, post, sep }: přídavná jména před podstatným, nebo za ním, když před ním žádné není.
 function group({ sep, has, is, fresh, tokens }, report, before) {
@@ -444,7 +453,7 @@ function attach(groups) {
     g.adjs = g.adjs.filter((adj) => {
       const behind = back && back.noun.topic !== 'body' && !g.is && g.sep !== 'with' && knows(back.noun.topic, adj) && (back.noun.topic !== 'thing' || g.sep === 'and');
       const ahead = next && !next.post && !next.fresh && (next.noun.topic !== 'thing' || next.sep === 'and') && knows(next.noun.topic, adj) && agree(adj, next.adjs.at(-1));
-      const to = behind && back.post ? back : ahead && next.sep === 'and' ? next : behind && agree(adj, back.adjs[0]) ? back : ahead && next.sep === 'comma' ? next : null;
+      const to = behind && back.post ? back : ahead && next.sep === 'and' ? next : behind && agreeNoun(adj, back) ? back : ahead && next.sep === 'comma' ? next : null;
       to?.adjs.push(adj);
       return !to;
     });

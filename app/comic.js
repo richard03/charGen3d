@@ -66,7 +66,9 @@ const fragmentShader = /* glsl */`${common}${samples}
 uniform sampler2D tCrease;
 uniform sampler2D tInk;
 uniform sampler2D tShape;
-uniform vec2 anchor; // šrafy se drží postavy, ne obrazovky
+uniform vec2 anchor;  // šrafy se drží postavy, ne obrazovky
+uniform vec2 ground;  // x: jak s dálkou roste výška, která se ještě počítá za podlahu, y: jas podlahy proti papíru
+uniform vec2 horizon; // kde se stíny na podlaze ztrácejí
 
 const vec3 PAPER = vec3(0.475, 0.525, 0.49);
 const vec3 INK = vec3(0.028, 0.03, 0.034);
@@ -89,8 +91,8 @@ void main() {
   vec4 shape = texture2D(tShape, vUv);
   bool empty = z >= far * 0.99;
   vec3 col = paper;
-  if (!empty && world(vUv).y < 0.008 + 0.0004 * z * z) {
-    col *= mix(0.62, 1.0, max(smoothstep(0.08, 0.2, shape.r), smoothstep(5.0, 8.0, z))); // na podlaze zůstává jen stín
+  if (!empty && world(vUv).y < 0.008 + ground.x * z * z) {
+    col *= ground.y * mix(0.62, 1.0, max(smoothstep(0.08, 0.2, shape.r), smoothstep(horizon.x, horizon.y, z))); // na podlaze zůstává jen stín
     empty = true;
   }
   // Šrafy: mírně zvlněné šikmé tahy, které se na okraji stínu ztenčují do ztracena.
@@ -161,7 +163,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 export class Comic extends Toon {
   // plain: realistický styl, půjčuje si od něj stíny přizpůsobené záběru.
-  // lights: { key, rim, bounce } hlavní, zadní a okolní světlo scény.
+  // lights: { key, rim, bounce } hlavní, zadní (nemusí být) a okolní světlo scény.
   constructor(renderer, plain, lights) {
     super(renderer, plain);
     this.lights = lights;
@@ -174,6 +176,8 @@ export class Comic extends Toon {
       unproject: { value: new THREE.Matrix4() },
       focal: { value: 1 },
       anchor: { value: new THREE.Vector2() },
+      ground: { value: new THREE.Vector2(0.0004, 1) },
+      horizon: { value: new THREE.Vector2(5, 8) },
     });
     this.lightPass = this.pass(lightShader, this.uniforms);
     this.creasePass = this.pass(creaseShader, this.uniforms);
@@ -195,12 +199,13 @@ export class Comic extends Toon {
     this.crease.setSize(w, h);
     u.focal.value = 0.5 * h * camera.projectionMatrix.elements[5];
 
-    const kept = [key, rim, bounce].map((light) => ({ light, color: light.color.clone(), intensity: light.intensity }));
+    const kept = [key, rim, bounce].filter(Boolean).map((light) => ({ light, color: light.color.clone(), intensity: light.intensity }));
     const ground = bounce.groundColor.clone();
     const { environmentIntensity } = scene;
     const { autoUpdate } = renderer.shadowMap;
     // Jen barvy: bílé světlo ze všech stran. Kovy nemají vlastní barvu, vidí je odraz okolí.
-    key.intensity = rim.intensity = 0;
+    key.intensity = 0;
+    if (rim) rim.intensity = 0;
     bounce.color.set(1, 1, 1);
     bounce.groundColor.set(1, 1, 1);
     bounce.intensity = Math.PI;

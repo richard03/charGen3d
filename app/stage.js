@@ -1,9 +1,9 @@
 import { createWorld } from '@chargen/scene';
 
 // Záložka Scéna: seznam postav, jmenovky, pole s JSON, příkazy a dialog kolem 3D scény.
-// format, createCharacter: viz createWorld. newLook vrátí vzhled nové postavy.
+// format, createCharacter, createPainter: viz createWorld. newLook vrátí vzhled nové postavy.
 // onSelect dostane vybranou postavu nebo null, onAdd postavu právě přidanou dialogem.
-export function createStage(view, { format, createCharacter, newLook, onSelect, onAdd }) {
+export function createStage(view, { format, createCharacter, createPainter, newLook, onSelect, onAdd }) {
   const $ = (selector) => view.querySelector(selector);
   const list = $('#stageCharacters');
   const labels = $('#stageLabels');
@@ -15,6 +15,7 @@ export function createStage(view, { format, createCharacter, newLook, onSelect, 
   const world = createWorld($('#stageCanvas'), {
     format,
     createCharacter,
+    createPainter,
     isActive: () => !view.hidden,
     onAdd(person) {
       const button = Object.assign(document.createElement('button'), { type: 'button', textContent: person.name });

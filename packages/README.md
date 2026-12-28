@@ -117,7 +117,7 @@ body.update(dt, { mind: brain, face: brain.face });
 
 ### Celá scéna
 
-`createWorld(canvas, { format: person, createCharacter })` vytvoří scénu na zadaném plátně. `createCharacter(look)` vrátí slib modelu postavy, tedy totéž co ukázka výš. `world.text()` vrátí scénu v JSON a `world.apply(text)` ji podle JSON upraví.
+`createWorld(canvas, { format: person, createCharacter })` vytvoří scénu na zadaném plátně. `createCharacter(look)` vrátí slib modelu postavy, tedy totéž co ukázka výš. `world.text()` vrátí scénu v JSON a `world.apply(text)` ji podle JSON upraví. Vlastní styl kreslení se předá jako `createPainter`, viz komentář v `scene/src/world.js`.
 
 ## Doplněk postavy
 

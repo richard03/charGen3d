@@ -358,6 +358,14 @@ assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
     assert.ok(shape.noseSize < -0.3 && shape.noseHump > 0.5, text);
   }
   assert.deepEqual(shapeOf('orlí zdvižený nos').clash, ['orlí nos']);
+  // Rozepsané „rovné vlasy“ nebo „zdvižené obočí“ orlí nos nenarovná, „rovný“ už k nosu patří.
+  for (const [nose, rest] of [['orlí nos', 'rovné vlasy'], ['s orlím nosem', 'dlouhé rovné vlasy'], ['orlí nos', 'zdvižené obočí']]) {
+    for (let i = 0; i <= rest.length; i++) {
+      const text = `${nose}, ${rest.slice(0, i)}`;
+      assert.ok(shapeOf(text).character.shape.noseHump > 0.5, text);
+    }
+  }
+  assert.ok(shapeOf('orlí nos, rovný').character.shape.noseHump < 0.3);
   assert.deepEqual(shapeOf('špičatý široký nos').clash, ['špičatý nos']);
   // Popis nikdy nepoužije slovo, které na nos nesedí, a přečtený popis se popíše stejně.
   const keys = nose.params.map(([key]) => key);
