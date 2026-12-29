@@ -3,7 +3,7 @@
 // 3D model
 export { Body, createBodyLoader } from './src/body/body.js';
 export { Rig } from './src/skeleton/rig.js';
-export { KEY_LIGHT } from './src/face/eyes.js';
+export { EYE_MARK, KEY_LIGHT } from './src/face/eyes.js';
 export { inked } from './src/face/skin.js';
 
 // Vlastnosti postavy

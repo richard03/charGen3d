@@ -46,7 +46,7 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 
 V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Vedle něj je počet, který se právě zobrazuje. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo nejvýš 1 500, obličej 1 500, vlasy s vousy 4 000 a oblečení 4 000 trojúhelníků.
 
-- **Tělo** platí pro neoblečenou postavu. Kůže zakrytá oděvem se nekreslí, proto bývá počet ve sloupci **Vidět** nižší: z 1 500 zbude u muže v košili, kalhotách a botách asi 400.
+- **Tělo** platí pro kůži, která je vidět. Kůže zakrytá oděvem se nekreslí a do počtu se nepočítá, její trojúhelníky dostane viditelná kůže. Oblečená postava má proto kůži stejně jemnou nebo jemnější než neoblečená.
 - **Obličej** je celá hlava včetně očí.
 - **Oblečení** má jeden počet pro všechny kusy. Trojúhelníky ubývají nejdřív tam, kde to je nejméně vidět. Při velmi nízkém cíli se počet může zastavit o něco výš, aby se oděvy nerozpadly.
 - **Vlasy a vousy** se skládají ze základu a nadstavby (`packages/character/src/hair/detail.js`). Základ je plášť, jádro afra nebo číra a provazce dredů. Sám tvoří celý tvar a strukturu mu dává textura. Nadstavbou jsou prameny a kudrlinky. Při nižším počtu se jich kreslí méně, v pevném pořadí a rovnoměrně po celém účesu, zbylé jsou širší a základ světlejší. Provazce a prameny pak mají i méně článků. Pláty základu se zjednodušují, až když se nevejdou.
@@ -69,7 +69,7 @@ Kusy oblečení kromě spodního prádla mají stav: nové, obnošené, nebo zá
 
 Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stageComic.js`): linky se tam ztenčují s dálkou a mřížku nahrazuje tmavší plocha podlahy. Při realistickém nebo kresleném stylu má Scéna své původní světlo.
 
-Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří volba `--2d`, například `node tools/compare_faces.mjs --2d --hair="mikádo|dredy"`.
+Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Oči mají čisté bělmo, sytou duhovku s černým okrajem, odlesk a silnou linku horního víčka, a stín je jen lehce přitlumí (`face/eyes.js`). Linky víček a okraj duhovky mají nejmenší tloušťku danou v bodech obrazu, aby oči nezanikly ani u celé postavy. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří volba `--2d`, například `node tools/compare_faces.mjs --2d --hair="mikádo|dredy"`.
 
 ## Kreslený styl
 

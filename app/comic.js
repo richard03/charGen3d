@@ -1,6 +1,7 @@
 // Styl 2D: komiksová kresba tuší. Scéna se vykreslí dvakrát: jednou jen barvy bez světla a jednou jen světlo.
 // Z barev vzniknou ploché kolorované plochy, ze světla stíny ve dvou stupních, a plná čerň.
 import * as THREE from 'three';
+import { EYE_MARK } from '@chargen/character';
 import { Toon, common } from './toon.js';
 
 const samples = /* glsl */`
@@ -80,6 +81,20 @@ float noise(vec2 p) {
                           dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
   return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
+float eyeAt(vec2 uv) { return smoothstep(1.0, ${EYE_MARK.toFixed(1)}, texture2D(tFlat, uv).a); }
+// Linka víček podél okraje oka, nahoře silnější. Má tloušťku v bodech obrazu, takže nezmizí ani zdálky.
+float lids(float z) {
+  float mm = 0.001 * focal / z; // bodů na milimetr
+  float thick = min(max(1.5 * mm, 0.75 * ink), 4.8 * mm);
+  float line = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float a = float(i < 12 ? i : i - 12) * 0.52359878;
+    vec2 d = vec2(cos(a), sin(a));
+    vec2 uv = vUv + d * (i < 12 ? 1.0 : 0.5) * thick * mix(1.0, 0.6, smoothstep(-0.3, 0.3, d.y)) * texel;
+    line = max(line, eyeAt(uv) * step(abs(viewZ(uv) - z), 0.012)); // nos ani vlasy před okem linku nemají
+  }
+  return line;
+}
 vec3 flatAt(vec2 uv) { return sqrt(clamp(texture2D(tFlat, uv).rgb, 0.0, 1.0)); }
 
 void main() {
@@ -105,6 +120,7 @@ void main() {
   if (!empty) {
     // Barva: vyhlazená přes podobné okolí, kresba očí a úst zůstane.
     vec3 base = flatAt(vUv);
+    float eye = eyeAt(vUv); // oči jsou středem kresby, stín je jen přitlumí
     float y = luma(base);
     vec3 sum = base;
     float weight = 1.0;
@@ -130,7 +146,12 @@ void main() {
     // Záhyb: skutečný je široký několik bodů. Hrana polygonu dá nanejvýš přerušovaný vlas, ten průměr z okolí smaže.
     float fold = 0.0;
     for (int i = 0; i < 9; i++) fold += texture2D(tCrease, vUv + vec2(float(i % 3 - 1), float(i / 3 - 1)) * texel).r / 9.0;
-    line = max(line, smoothstep(0.33, 0.55, fold));
+    // Zdálky by se záhyby a řasy kolem oka slily do skvrn a přebily by ho.
+    float mm = 0.001 * focal / z, corner = 0.0;
+    for (int i = 0; i < 21; i++) corner = max(corner, eyeAt(vUv + vec2(float(i % 7 - 3) * 6.0, float(i / 7 - 1) * 6.0) * mm * texel));
+    line = max(line, smoothstep(0.33, 0.55, fold)) * (1.0 - corner * (1.0 - smoothstep(1.2, 3.0, mm)));
+    line = max(line, lids(z)) * (1.0 - eye);
+    line = max(line, smoothstep(${(EYE_MARK + 0.15).toFixed(2)}, ${(EYE_MARK + 0.75).toFixed(2)}, texture2D(tFlat, vUv).a)); // okraj duhovky a zornice
 
     float s = shape.r;
     float dark = 1.0 - smoothstep(0.02, 0.32, s);              // odvrácené od světla
@@ -148,10 +169,11 @@ void main() {
     // Bělmo, zuby a bílé vlasy zůstávají světlé i ve stínu.
     float white = smoothstep(0.55, 0.75, light) * (1.0 - smoothstep(0.1, 0.24, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))));
     tone = mix(tone, max(tone, 0.76), white);
-    spot *= 1.0 - white;
-    col = mix(vec3(light), col, 0.76);
+    tone = mix(tone, max(tone, 0.92), eye);
+    spot *= (1.0 - white) * (1.0 - eye);
+    col = mix(vec3(light), col, mix(0.76, 1.1, eye));
     col = mix(col * vec3(0.9, 0.93, 1.0), col * vec3(1.0, 0.985, 0.94), half1) * tone * 0.93;
-    col += 0.1 * smoothstep(1.02, 1.25, s) * (0.3 + light);  // lesk
+    col += 0.1 * smoothstep(1.02, 1.25, s) * (0.3 + light) * (1.0 - eye);  // lesk
     col = mix(col, INK, max(spot, line));
   }
   float outline = smoothstep(0.15, 0.85, mask.x);

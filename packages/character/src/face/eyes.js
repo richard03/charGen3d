@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { inked } from './skin.js';
 
 // Směr k hlavnímu světlu ve scéně, nastavuje ho aplikace. Podle něj se kreslí kaustika v duhovce.
 export const KEY_LIGHT = { value: new THREE.Vector3(0, 1, 1).normalize() };
 
 export const IRIS = 0.60; // úhlový poloměr duhovky v radiánech
+
+// Styl 2D podle toho v obrazu barev pozná oko a nenechá ho zapadnout do stínu. Běžné plochy mají průhlednost nejvýš 1.
+// Okraj duhovky a zornice mají o 1 víc: styl je vytáhne stejnou tuší jako linky víček.
+export const EYE_MARK = 2;
 
 // Oko kreslené přímo v shaderu: bělmo, duhovka s vlákny a tmavým okrajem a zornice. Nepotřebuje texturu ani trojúhelníky navíc.
 // Směr se počítá v klidovém tvaru od středu oka, takže sedí při každé velikosti a úrovni detailu.
@@ -28,6 +33,7 @@ export class Eyes {
       shader.uniforms.gaze = this.life.gaze;
       shader.uniforms.irisColor = this.color;
       shader.uniforms.realism = this.realism;
+      shader.uniforms.inked = inked;
       shader.uniforms.eyeCenter = { value: center };
       shader.uniforms.keyLight = KEY_LIGHT;
       // Směr ke kameře v klidových souřadnicích oka: duhovka leží pod rohovkou, takže se při pohledu z boku posune.
@@ -40,7 +46,7 @@ export class Eyes {
           #endif
           vToCamera = transpose(toWorld) * (cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz);
           vToLight = transpose(toWorld) * keyLight;`);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec2 gaze; uniform vec3 irisColor; uniform float realism;\nvarying vec3 vEye;\nvarying vec3 vToCamera;\nvarying vec3 vToLight;
+      shader.fragmentShader = `uniform vec4 motion; uniform vec2 gaze; uniform vec3 irisColor; uniform float realism; uniform float inked;\nvarying vec3 vEye;\nvarying vec3 vToCamera;\nvarying vec3 vToLight;
         float fibre(float a, float n, float seed) {
           // Náhodná světlost vlákna, plynulá a navazující dokola.
           float x = (a / 6.2831853 + 0.5) * n;
@@ -81,7 +87,30 @@ export class Eyes {
         diffuseColor.rgb = mix(iris, white, smoothstep(1.0 - soft, 1.0 + soft, r));
         // Víčka a řasy vrhají na oko stín: shora nejvíc, trochu i v koutcích a dole.
         diffuseColor.rgb *= 1.0 - 0.80 * smoothstep(-0.09, 0.42, eye.y + 0.43 * motion.x + eye.x * eye.x * 0.16);
-        diffuseColor.rgb *= 1.0 - 0.56 * smoothstep(0.32, 0.94, abs(eye.x)) - 0.25 * smoothstep(0.25, 0.55, -eye.y);`)
+        diffuseColor.rgb *= 1.0 - 0.56 * smoothstep(0.32, 0.94, abs(eye.x)) - 0.25 * smoothstep(0.25, 0.55, -eye.y);
+        float inkLine = 0.0;
+        if (inked > 0.0) {
+          // Kresba tuší: čisté bělmo, sytá duhovka s černým okrajem, velká zornice a odlesk. Stín víčka je jen úzký pruh nahoře.
+          // Zdálky okraj duhovky sílí, aby v obrazu nezmizel, a duhovka o něco povyroste.
+          // Velikost bodu obrazu ve stejných jednotkách jako r. Přes fwidth(r) by vyšla v každém směru jiná a zornice by měla tvar kříže.
+          float dot1 = 1.25 * max(length(dFdx(irisDir)), length(dFdy(irisDir))) / ${IRIS.toFixed(2)};
+          r /= 1.0 + 0.25 * smoothstep(0.06, 0.3, dot1);
+          float ring = 1.0 - clamp(2.4 * dot1, 0.28, 0.56);
+          vec3 drawn = irisColor * (0.75 + 0.5 * fibres) * mix(1.7, 1.0, smoothstep(0.45, 0.8, r)) + 0.025;
+          drawn *= 1.0 - 0.96 * smoothstep(ring - soft, ring + soft, r);
+          drawn *= 1.0 - 0.98 * (1.0 - smoothstep(0.42 - soft, 0.42 + soft, r));
+          vec3 ball = vec3(0.86, 0.85, 0.82) * (1.0 - 0.3 * smoothstep(0.6, 1.0, abs(eye.x)));
+          drawn = mix(drawn, ball, smoothstep(1.0 - soft, 1.0 + soft, r));
+          drawn *= 1.0 - 0.45 * (1.0 - smoothstep(0.08, 0.2, dot1)) * smoothstep(0.14, 0.34, eye.y + 0.43 * motion.x + eye.x * eye.x * 0.16);
+          float glint = length(irisDir.xy - vec2(lightIn.x < 0.0 ? -0.2 : 0.2, 0.17));
+          drawn = mix(drawn, vec3(0.95), 1.0 - smoothstep(0.085 - 0.3 * soft, 0.085 + 0.3 * soft, glint));
+          float half1 = 0.5 * dot1;
+          inkLine = smoothstep(ring - half1, ring + half1, r) * (1.0 - smoothstep(1.0 - half1, 1.0 + half1, r));
+          inkLine = max(inkLine, 1.0 - smoothstep(0.42 - half1, 0.42 + half1, r));
+          inkLine *= smoothstep(0.085 - half1, 0.085 + half1, glint);
+          diffuseColor.rgb = mix(diffuseColor.rgb, drawn, inked);
+        }`)
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = mix(gl_FragColor.a, ${EYE_MARK.toFixed(1)} + inkLine, inked);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.12, 0.24, smoothstep(0.95, 1.2, r));');
     };
     return material;

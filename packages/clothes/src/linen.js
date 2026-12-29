@@ -777,12 +777,13 @@ export class Wardrobe {
   }
 
   // Hrany odkryté maskováním a okraje střihu musí při zjednodušování zůstat na místě.
-  // Odkryté tělo i hlava si nechají stejný podíl trojúhelníků jako bez oblečení.
+  // Odkryté tělo dostane celý svůj limit: okraje střihu se nezjednodušují a z pouhého podílu by na prsty nic nezbylo.
+  // Hlava si nechá stejný podíl trojúhelníků jako bez oblečení.
   async reduceSkin({ geometry, index, original, full }) {
     const { shape } = this.body;
     const region = shape.regions;
     const [seen, kept, all] = [index, original, full].map((list) => countRegions(list, region));
-    const targets = seen.map((n, i) => Math.ceil(n * Math.min(1, kept[i] / all[i])));
+    const targets = [Math.min(seen[0], kept[0]), Math.ceil(seen[1] * Math.min(1, kept[1] / all[1]))];
     const skin = this.skinPiece(index);
     const clothes = this.pieces().map((piece) => ({ ...piece, index: piece.geometry.index.array }));
     const [reduced] = await this.simplify([{

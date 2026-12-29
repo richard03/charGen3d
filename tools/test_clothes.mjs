@@ -1,3 +1,4 @@
+import { countRegions } from '../packages/common/src/mesh/triangles.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { crossings } from './cloth_intersections.mjs';
 import { Box3 } from 'three';
@@ -564,7 +565,10 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       wardrobe.update(clothes);
       await new Promise(setImmediate);
       assert.equal(jobs.length, 1, 'Zjednodušuje se jen odkrytá kůže');
-      assert.ok(skin.geometry.index.count < jobs.pop().index.length);
+      const job = jobs.pop();
+      assert.ok(skin.geometry.index.count < job.index.length);
+      const [limit, seen] = [index, job.index].map((list) => countRegions(list, shape.regions)[0]);
+      assert.equal(job.targets[0], Math.min(limit, seen), 'Celý limit těla patří odkryté kůži');
       assert.deepEqual(cuts(), full, 'Oděv má stejný střih při každém rozpočtu těla');
       wardrobe.update([]);
     }
