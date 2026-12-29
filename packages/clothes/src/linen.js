@@ -567,16 +567,17 @@ export class Wardrobe {
     this.budget = Infinity; // nejvyšší počet trojúhelníků všech oděvů
     // Nejdřív oděvy, pak odkrytá kůže podle nich, aby se vrstvy neprotnuly.
     this.reduceClothes = latest(async () => {
-      const total = [...this.parts.values()].reduce((n, mesh) => n + mesh.cutIndex.count / 3, 0);
-      const reduce = this.simplify && total > this.budget;
+      // Plná síť plátů je mnohem hustší než u ostatních oděvů. Bez vyvážení by na ně z limitu skoro nic nezbylo.
+      const size = (mesh) => mesh.cutIndex.count / 3, weight = (mesh) => size(mesh) * (mesh.thin && !mesh.cloth ? 0.3 : 1), all = [...this.parts.values()];
+      const total = all.reduce((n, mesh) => n + weight(mesh), 0), reduce = this.simplify && all.reduce((n, mesh) => n + size(mesh), 0) > this.budget;
       if (!reduce) for (const mesh of this.parts.values()) swapIndex(mesh.geometry, mesh.cutIndex);
       else {
         // Odkrytá kůže u lemů nesmí látkou projít.
         const skin = this.source && this.skinPiece(this.bare?.index ?? this.body.shape.skin.mesh.geometry.index.array);
         // Síť splývavé látky se ředí pravidelně, její podíl odpovídá velikosti. Zjednodušení podle klidu by v pohybu řezalo nohy.
         let rest = this.budget;
-        for (const mesh of this.parts.values()) if (mesh.cloth?.thin) {
-          const index = mesh.cloth.thin(mesh.cutIndex, this.budget * mesh.cutIndex.count / 3 / total);
+        for (const mesh of this.parts.values()) if (mesh.thin) {
+          const index = mesh.thin(mesh.cutIndex, Math.min(size(mesh), this.budget * weight(mesh) / total));
           swapIndex(mesh.geometry, index);
           rest -= index.count / 3;
         }
@@ -587,11 +588,11 @@ export class Wardrobe {
     });
   }
 
-  // reduced = jen kusy, které se zjednodušují; splývavá látka má vlastní pravidelné ředění.
+  // reduced = jen kusy, které se zjednodušují; splývavá látka a pláty mají vlastní pravidelné ředění.
   pieces(reduced = false) {
     const matrices = this.skinSource.bends();
     return [...this.parts.values()].map((mesh, i) => {
-      if (reduced && mesh.cloth?.thin) return null;
+      if (reduced && mesh.thin) return null;
       const { geometry } = mesh;
       const position = mesh.still ?? geometry.attributes.position.array.slice();
       return {
@@ -745,6 +746,7 @@ export class Wardrobe {
         mesh.radius = built.radius;
         mesh.articulation = built.articulation;
         mesh.skirtFit = built.skirtFit;
+        mesh.thin = built.thin ?? (mesh.cloth?.thin && ((cut, target) => mesh.cloth.thin(cut, target)));
         mesh.fullIndex = mesh.cutIndex = mesh.geometry.index;
         // Volná látka a plášť se hýbou. Zjednodušujeme je v podobě, ve které byly ušité.
         mesh.still = mesh.cloth || key === 'cape:clasp' || mesh.articulation ? mesh.geometry.attributes.position.array.slice() : null;
@@ -767,6 +769,7 @@ export class Wardrobe {
     // Zakryté kusy si ponechají objem i původní index pro další převlečení.
     if (changed) {
       coverDrapes(layers, body.shape, this.parts.get('belt'));
+      for (const { mesh } of layers) mesh.cloth?.cinch?.(this.parts.has('armor') ? null : this.parts.get('belt'));
       fitInnerLayers(layers, body.shape);
       seatMask(this.parts, body.shape);
       maskInnerLayers(layers);
@@ -780,6 +783,10 @@ export class Wardrobe {
       this.top = Math.max(this.top, mesh.geometry.boundingBox.max.y);
     }
     body.shape.rig.cuirass = this.parts.has('armor');
+    // Pláty na vnitřní straně nohou potřebují místo, postava se v nich rozkročí.
+    body.shape.rig.legRoom = this.parts.has('armor:legs') ? 0.06 : 0;
+    // Pláty na bocích a na pažích se o sebe nesmějí zasekávat, svěšené ruce jsou dál od těla (°).
+    body.shape.rig.armRoom = this.parts.has('armor') ? 8 : 0;
     body.shape.rig.outerPadding = layers.reduce((sum, l) => sum + (l.mesh.envelope?.padding ?? 0), this.parts.has('armor') ? 0.026 : 0);
     this.shape = body.shapeUsed;
     this.index = index;

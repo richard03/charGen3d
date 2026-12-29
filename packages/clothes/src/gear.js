@@ -123,7 +123,9 @@ function belt(rings, shape, g, layers) {
   const { waist, centerZ: pelvisZ } = landmarks(shape, true);
   const scale = shape.metrics.size;
   const onSkirt = layers.some(mesh => mesh.cloth?.full);
-  const center = waist - (onSkirt ? 0.022 * scale : 0);
+  // Přes plátovou zbroj se opasek zapíná na horní lamelu šorcu, těsně pod kyrysem.
+  const plate = layers.find(mesh => mesh.articulation);
+  const center = waist - (plate ? 0.03 : onSkirt ? 0.022 : 0) * scale;
   rings.center = center; // výška řemene, podle ní opasek stáhne volnou látku
   const [frontRadius, backRadius] = waistRadii(shape, center, pelvisZ, 2, []);
   // Střed pánve je blízko zad. Střed průřezu rozloží vzorky rovnoměrně i po bocích.
@@ -153,22 +155,25 @@ function belt(rings, shape, g, layers) {
     const y = center + level * 0.018 * scale;
     return { level, y, radius: waistRadii(shape, y, centerZ, segments, layers) };
   });
-  const ease = 0.007 * scale;
+  const ease = (plate ? 0.01 : 0.007) * scale;
+  const hold = plate ? () => null : bindAt;
   rings.add('spine_01', rows, ({ level, y, radius }, a) => {
     const r = radius[Math.round(a * segments / tau)] + ease;
     return [r * Math.sin(a), y, centerZ + r * Math.cos(a), Math.abs(level) === 1 ? 0.35 : 1];
-  }, segments, bindAt);
+  }, segments, hold);
   const { radius } = rows[3];
   const front = centerZ + radius[0] + ease;
-  const buckle = bindAt(0, center, front);
+  const buckle = hold(0, center, front);
   const curve = x => Math.sign(x) * Math.abs(x) ** 0.82;
   rings.add('spine_01',[-1,-0.7,0.7,1],(h,a)=>[
     0.044*scale*curve(Math.sin(a)),center+scale*h*0.023,front+scale*(0.012+0.009*Math.cos(a)),
     Math.abs(h)===1||Math.abs(Math.sin(a))>0.86?3:0.45],16,() => buckle);
+  // Na plechu se opasek nehýbe s kůží, ale s lamelou, na které leží.
+  if (plate) rings.ride = plate.articulation.parts.find(p => p.belt);
   if(g.pouch==='yes') {
     const angle = Math.PI / 3, at = radius[segments / 6];
     const x = at*Math.sin(angle), z = centerZ + at*Math.cos(angle);
-    const pouch = bindAt(x, center, z);
+    const pouch = hold(x, center, z);
     // Širší strana měšce leží podél opasku, objem se soustředí u dna.
     const nx = Math.sin(angle), nz = Math.cos(angle);
     rings.add('spine_01',[[-0.14,0.05],[-0.13,0.8],[-0.095,1],[-0.05,0.91],[-0.03,0.6],[0,0.43]],
@@ -187,7 +192,22 @@ export function rigidGear(shape, g, under, layers) {
   else crown(rings,shape,g);
   const geometry = rings.finish();
   geometry.userData.center = rings.center;
+  const { ride } = rings;
+  if (ride) {
+    for (let i = 0; i < geometry.attributes.position.count; i++) { geometry.attributes.skinIndex.setXYZW(i, ride.bone, 0, 0, 0); geometry.attributes.skinWeight.setXYZW(i, 1, 0, 0, 0); }
+    const { position, normal } = geometry.attributes;
+    return { geometry, pattern: { covered: () => false }, height: 0, articulation: { parts: [{ ...ride, start: 0, end: position.count }], rest: position.array.slice(), normals: normal.array.slice() } };
+  }
   return {geometry, pattern:{covered:()=>false}, height:0};
+}
+
+// Řemínky na plátech (atribut strap) jsou matná kůže vlastní barvy. Kusy bez atributu mají nulu.
+function leatherStraps(shader) {
+  shader.vertexShader = `attribute float strap;\nvarying float vStrap;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n    vStrap = strap;');
+  shader.fragmentShader = `varying float vStrap;\n${shader.fragmentShader}`
+    .replace('#include <color_fragment>', '#include <color_fragment>\n      if (vStrap > 0.5) diffuseColor.rgb = vColor.rgb;')
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n      if (vStrap > 0.5) roughnessFactor = 0.8;')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n      if (vStrap > 0.5) metalnessFactor = 0.0;');
 }
 
 export function gearMaterial(g) {
@@ -199,6 +219,6 @@ export function gearMaterial(g) {
     mat.roughness = 0.21;
   }
   mat.look = { value: [0, 0, 0] };
-  mat.onBeforeCompile = shader => { finish(shader, g.material, mat.look); shader.vertexShader = priorityVertex(shader.vertexShader); };
+  mat.onBeforeCompile = shader => { finish(shader, g.material, mat.look); shader.vertexShader = priorityVertex(shader.vertexShader); leatherStraps(shader); };
   return mat;
 }

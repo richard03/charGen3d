@@ -140,7 +140,7 @@ export class Brain {
   }
 
   // Oblečení mění, jak daleko od těla ruce leží.
-  get fit() { return `${this.rig.outerPadding ?? 0} ${this.rig.clothRadius ?? 0} ${!!this.rig.cuirass}`; }
+  get fit() { return `${this.rig.outerPadding ?? 0} ${this.rig.clothRadius ?? 0} ${!!this.rig.cuirass} ${this.rig.legRoom ?? 0}`; }
 
   setBehavior(behavior) {
     const before = this.behavior;
@@ -289,7 +289,7 @@ export class Brain {
   // --- kroky ---
   footAt({ x, z, yaw }, f, { width, toe, ahead = 0 }) {
     const s = sign(f);
-    width = width * this.stride + this.build.stance;
+    width = (width + (this.rig?.legRoom ?? 0)) * this.stride + this.build.stance;
     ahead *= this.stride;
     return { x: x + (Math.cos(yaw) * width + Math.sin(yaw) * ahead) * s, z: z + (Math.cos(yaw) * ahead - Math.sin(yaw) * width) * s, yaw, toe };
   }
@@ -924,6 +924,9 @@ export class Brain {
     this.effort *= Math.exp(-dt / 14);
     this.breath += dt * (0.23 + 0.3 * this.effort) * this.manner.nerves.breath;
     if (this.armsFit !== this.fit) this.setBase();
+    // V plátech na nohou nebo po jejich svlečení si postava přešlápne do jiné šířky.
+    const room = this.rig?.legRoom ?? 0;
+    if (this.legRoom !== room) { if (this.legRoom !== undefined && !this.move) this.stance = null; this.legRoom = room; }
     this.liveOwnLife(dt);
     this.think();
     this.updateMove(dt);
@@ -957,7 +960,7 @@ export class Brain {
     // Objemnější tělo potřebuje svěšené paže dál od boků. Zvednutých paží se to netýká.
     for (const f of SIDES) {
       const raised = Math.max(Math.abs(pose.get(`upperarm_${f}.flex`)) / 70, pose.get(`upperarm_${f}.abduct`) / 80);
-      add(`upperarm_${f}.abduct`, this.build.arms * (1 - smooth(raised)) * (1 - this.holds[f].x));
+      add(`upperarm_${f}.abduct`, (this.build.arms + (this.rig?.armRoom ?? 0)) * (1 - smooth(raised)) * (1 - this.holds[f].x));
     }
 
     this.place(dt, value('root.drop'), Math.max(0, value('root.heel')), air);

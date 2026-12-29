@@ -10,11 +10,13 @@ const { smoothstep } = THREE.MathUtils;
 // - Na odvrácené straně těla je vidět rub látky, ta ustoupí za všechno, co je uvnitř.
 // - Ruce a rukávy jsou před vším kromě pláště, jinak by se bořily do šosů, o které se opírají.
 // Atribut lift: x = posun na přivrácené straně (m, kladný ke kameře), y = kost pánve, z = výška pasu v klidu,
-// w = posun na odvrácené straně, 1 pro ruce. Síť bez atributu má x = 0, w = 1 a neposouvá se.
+// w = posun na odvrácené straně, pro ruce 1 + nejmenší posun. Síť bez atributu má x = 0, w = 1 a neposouvá se.
 const STEP = 0.02;
 const RETREAT = 0.1;
-const LOOSE = new Set(['shirt', 'skirt', 'tunic', 'vest', 'gambeson', 'mail', 'coat', 'armor', 'belt', 'cape']);
-const ARM = /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/;
+const ARMS = 0.5; // na rukou a rukávech stačí mezi vrstvami menší odstup, platí ale v každé výšce
+// legs = pláty na nohou.
+const LOOSE = new Set(['shirt', 'skirt', 'tunic', 'vest', 'gambeson', 'mail', 'coat', 'legs', 'armor', 'belt', 'cape']);
+const ARM = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 
 // layers: [klíč, položka] zevnitř ven, parts: sítě podle klíče, skin: síť kůže, geometry: její úplná geometrie.
 export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, size) {
@@ -36,7 +38,7 @@ export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, s
     for (let i = 0; i < n; i++) {
       let share = 0;
       if (arms) for (let j = 0; j < 4; j++) if (arm[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
-      if (share > 0.5) { lift.setXYZW(i, top * size, pelvis, waist, 1); continue; }
+      if (share > 0.5) { lift.setXYZW(i, top * size, pelvis, waist, 1 + ARMS * own * size); continue; }
       const y = restPosition.getY(i), loose = size * smoothstep(waist - y, from * size, to * size);
       let covers = 0;
       if (loose) for (const { bottom, open } of above) {
@@ -54,6 +56,8 @@ export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, s
     set(mesh.geometry, {
       own: (items.indexOf(item) + 1) * STEP, arms: !mesh.cloth, cloth: Boolean(mesh.cloth),
       above: skirts.filter((s) => s.order > order && s.item !== item),
+      ...(item === 'armor' && { from: -0.16, to: -0.06 }), // spodní okraj kyrysu
+      ...(item === 'belt' && { from: -0.1, to: -0.05 }), // opasek leží přímo v pase, šosy pod ním se v pohybu nadouvají
       ...(item === 'cape' && { from: -0.3, to: -0.15 }), // plášť visí i přes ruce, přednost má už od lopatek
     });
   });
@@ -77,7 +81,7 @@ export function priorityVertex(vertexShader) {
       away -= up * dot(up, away);
       eye -= up * dot(up, eye);
       float side = dot(away, eye) / max(1e-5, length(away) * length(eye));
-      float closer = lift.w > 0.5 ? lift.x * smoothstep(-0.25, -0.1, belt.y - transformed.y) : mix(lift.w, lift.x, smoothstep(-0.75, -0.25, side));
+      float closer = lift.w > 0.5 ? max(0.0, lift.w - 1.0) + lift.x * smoothstep(-0.25, -0.1, belt.y - transformed.y) : mix(lift.w, lift.x, smoothstep(-0.75, -0.25, side));
       vec4 nearer = mvPosition;
       if (perspective) nearer.xyz *= 1.0 - closer / length(nearer.xyz); else nearer.z += closer;
       gl_Position = projectionMatrix * nearer;

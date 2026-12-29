@@ -2,7 +2,7 @@ import { cuttingMap, landmarks } from './shell.js';
 import { thin } from './drape.js';
 import { Matrix4, Vector3, MathUtils } from 'three';
 
-const { clamp, smoothstep } = MathUtils;
+const { clamp, lerp, smoothstep } = MathUtils;
 const v = () => new Vector3();
 
 // Relativní hmotnost na jednotku plochy a poddajnosti ve směrech sítě.
@@ -122,6 +122,39 @@ export class Cloth {
 
   }
 
+  // Opasek šosy stáhne: v jeho výšce drží látka u těla stejně jako řemen a pod ním se volnost vrací postupně.
+  cinch(belt) {
+    const { skinIndex, skinWeight } = this.mesh.geometry.attributes;
+    this.sewn ??= { skinIndex: skinIndex.array.slice(), skinWeight: skinWeight.array.slice(), bones: this.points.map((a) => a.bones), mass: this.points.map((a) => a.mass) };
+    skinIndex.array.set(this.sewn.skinIndex); skinWeight.array.set(this.sewn.skinWeight);
+    const strap = belt?.geometry.attributes, level = belt?.geometry.userData.center, q = v();
+    this.points.forEach((a, i) => {
+      a.bones = this.sewn.bones[i]; a.mass = this.sewn.mass[i]; a.held = 0;
+      if (!strap) return;
+      a.held = 1 - smoothstep(level - 0.018 * this.scale - a.rest.y, 0, 0.09 * this.scale);
+      if (!a.held) return;
+      // Místo na řemeni ve stejném směru od středu těla.
+      let best = 0, most = Infinity;
+      for (let j = 0; j < strap.position.count; j++) {
+        q.fromBufferAttribute(strap.position, j).applyMatrix4(belt.bindMatrix);
+        if (Math.abs(q.y - level) > 0.019 * this.scale) continue;
+        const d = (q.x - a.rest.x) ** 2 + (q.z - a.rest.z) ** 2;
+        if (d < most) { most = d; best = j; }
+      }
+      const sum = new Map(), add = (id, w) => w && sum.set(id, (sum.get(id) ?? 0) + w);
+      for (const [id, w] of a.bones) add(id, w * (1 - a.held));
+      for (let c = 0; c < 4; c++) add(strap.skinIndex.getComponent(best, c), strap.skinWeight.getComponent(best, c) * a.held);
+      const top = [...sum].sort((l, r) => r[1] - l[1]).slice(0, 4), total = top.reduce((s, [, w]) => s + w, 0);
+      a.bones = top.map(([id, w]) => [id, w / total]);
+      if (a.held > 0.98) a.mass = 0;
+      for (const id of i % this.M === 0 && !this.open ? [a.index, a.index + this.segments] : [a.index]) for (let c = 0; c < 4; c++) {
+        skinIndex.setComponent(id, c, a.bones[c]?.[0] ?? 0); skinWeight.setComponent(id, c, a.bones[c]?.[1] ?? 0);
+      }
+    });
+    skinIndex.needsUpdate = skinWeight.needsUpdate = true;
+    this.ready = false;
+  }
+
   step(dt, layers = []) {
     const steps = Math.min(4, Math.max(1, Math.ceil(dt * 60)));
     for (let i=0; i<steps; i++) this.integrate(dt / steps);
@@ -220,6 +253,10 @@ export class Cloth {
         // V klidu je přesnější střih podle povrchu těla než hrubé kapsle stehen.
         // Při zvednutí nohy postupně převezme tvarování kontakt s nohou.
         if (a.fitted) a.p.lerp(a.target, a.fitted * (1 - flex));
+        if (a.held) {
+          const out = delta.subVectors(a.p, a.target).dot(a.dir), most = scale * lerp(0.05, 0.001, a.held);
+          if (out > most) a.p.addScaledVector(a.dir, most - out);
+        }
         a.p.y = Math.max(0.006 * scale, a.p.y);
       }
     }
