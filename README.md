@@ -67,7 +67,7 @@ Kusy oblečení kromě spodního prádla mají stav: nové, obnošené, nebo zá
 
 ## Styl 2D
 
-Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stageComic.js`): linky se tam ztenčují s dálkou a mřížku nahrazuje tmavší plocha podlahy. Při realistickém nebo kresleném stylu má Scéna své původní světlo.
+Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stageComic.js`): linky se tam ztenčují s dálkou a mřížku nahrazuje tmavší plocha podlahy. Čím menší je postava na obrazovce, tím jednodušší má kresbu: obrys zůstává, oči, obočí, nos a ústa se zvýrazní silnějšími tahy (`farFace` v `face/skin.js`), šrafy a drobné linky přejdou do čistých ploch a barvy se zesvětlí, aby se oddělily od podlahy. Obraz se kreslí o něco větší a zmenší se, hrany jsou proto hladké. Při realistickém nebo kresleném stylu má Scéna své původní světlo.
 
 Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Oči mají čisté bělmo, sytou duhovku s černým okrajem, odlesk a silnou linku horního víčka, a stín je jen lehce přitlumí (`face/eyes.js`). Linky víček a okraj duhovky mají nejmenší tloušťku danou v bodech obrazu, aby oči nezanikly ani u celé postavy. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří volba `--2d`, například `node tools/compare_faces.mjs --2d --hair="mikádo|dredy"`.
 

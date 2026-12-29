@@ -2,7 +2,7 @@
 // Z barev vzniknou ploché kolorované plochy, ze světla stíny ve dvou stupních, a plná čerň.
 import * as THREE from 'three';
 import { EYE_MARK } from '@chargen/character';
-import { Toon, common } from './toon.js';
+import { Toon, common, maskShader } from './toon.js';
 
 const samples = /* glsl */`
 uniform sampler2D tFlat;
@@ -27,7 +27,12 @@ void main() {
   for (int i = 0; i < 13; i++) {
     float a = float(i) * 2.3999632;
     vec2 uv = vUv + vec2(cos(a), sin(a)) * sqrt(float(i) / 13.0) * 1.9 * ink * texel;
-    float w = 1.0 - smoothstep(0.006, 0.02, abs(viewZ(uv) - z));
+    #ifdef FAR
+    float loose = 2.0 * z / focal * length((uv - vUv) / texel); // zdálky dělí sousední body i centimetry
+    #else
+    float loose = 0.0;
+    #endif
+    float w = 1.0 - smoothstep(0.006, 0.02, abs(viewZ(uv) - z) - loose);
     sum += w * min(texture2D(tLight, uv).rgb / (texture2D(tFlat, uv).rgb + 0.012), 1.5);
     weight += w;
   }
@@ -69,6 +74,7 @@ uniform sampler2D tInk;
 uniform sampler2D tShape;
 uniform vec2 anchor;  // šrafy se drží postavy, ne obrazovky
 uniform vec2 ground;  // x: jak s dálkou roste výška, která se ještě počítá za podlahu, y: jas podlahy proti papíru
+uniform float scale;   // bodů obrazu na bod CSS
 uniform vec2 horizon; // kde se stíny na podlaze ztrácejí
 
 const vec3 PAPER = vec3(0.475, 0.525, 0.49);
@@ -85,7 +91,12 @@ float eyeAt(vec2 uv) { return smoothstep(1.0, ${EYE_MARK.toFixed(1)}, texture2D(
 // Linka víček podél okraje oka, nahoře silnější. Má tloušťku v bodech obrazu, takže nezmizí ani zdálky.
 float lids(float z) {
   float mm = 0.001 * focal / z; // bodů na milimetr
-  float thick = min(max(1.5 * mm, 0.75 * ink), 4.8 * mm);
+  #ifdef FAR
+  float widest = mix(4.8, 9.0, 1.0 - smoothstep(100.0, 230.0, focal / z / scale)); // na malé postavě oči kresbu nesou
+  #else
+  float widest = 4.8;
+  #endif
+  float thick = min(max(1.5 * mm, 0.75 * ink), widest * mm);
   float line = 0.0;
   for (int i = 0; i < 24; i++) {
     float a = float(i < 12 ? i : i - 12) * 0.52359878;
@@ -117,6 +128,12 @@ void main() {
   float stroke = abs(fract(wave) - 0.5) * 2.0;
   float ragged = noise(vec2(floor(wave) * 7.3, along * 0.11));
 
+  // Jak moc se kresba zjednoduší: 0 zblízka, 1 u postavy vysoké jen asi 170 bodů.
+  #ifdef FAR
+  float small = 1.0 - smoothstep(100.0, 230.0, focal / z / scale);
+  #else
+  float small = 0.0;
+  #endif
   if (!empty) {
     // Barva: vyhlazená přes podobné okolí, kresba očí a úst zůstane.
     vec3 base = flatAt(vUv);
@@ -149,7 +166,8 @@ void main() {
     // Zdálky by se záhyby a řasy kolem oka slily do skvrn a přebily by ho.
     float mm = 0.001 * focal / z, corner = 0.0;
     for (int i = 0; i < 21; i++) corner = max(corner, eyeAt(vUv + vec2(float(i % 7 - 3) * 6.0, float(i / 7 - 1) * 6.0) * mm * texel));
-    line = max(line, smoothstep(0.33, 0.55, fold)) * (1.0 - corner * (1.0 - smoothstep(1.2, 3.0, mm)));
+    line *= 1.0 - 0.45 * small;
+    line = max(line, smoothstep(0.33, 0.55, fold) * (1.0 - small)) * (1.0 - corner * (1.0 - smoothstep(1.2, 3.0, mm)));
     line = max(line, lids(z)) * (1.0 - eye);
     line = max(line, smoothstep(${(EYE_MARK + 0.15).toFixed(2)}, ${(EYE_MARK + 0.75).toFixed(2)}, texture2D(tFlat, vUv).a)); // okraj duhovky a zornice
 
@@ -159,25 +177,50 @@ void main() {
     float black = dark * clamp(1.5 * smoothstep(0.12, 0.75, shape.a) + 0.62 * under, 0.0, 1.3);
     float light = luma(col);
     black += 0.36 * (1.0 - smoothstep(0.12, 0.34, light)) * dark; // tmavé vlasy a látky se slijí do černé
-    float spot = smoothstep(-0.06, 0.06, black - mix(0.45, 0.95, stroke * 0.75 + ragged * 0.25));
+    // Zdálky by šrafy byly jen šum: zbude čistá plocha a čerň v nejhlubších místech.
+    float spot = smoothstep(-0.06, 0.06, black - mix(mix(0.45, 0.95, stroke * 0.75 + ragged * 0.25), 1.3, small));
 
     // Dva stupně stínu s ostrým okrajem.
-    float edge = 0.05 * (ragged - 0.5);
+    float edge = 0.05 * (ragged - 0.5) * (1.0 - small);
     float half1 = smoothstep(0.42, 0.5, s + edge);
     float half2 = smoothstep(0.08, 0.15, s + edge);
-    float tone = mix(0.52, mix(0.74, 1.0, half1), half2);
+    float tone = mix(mix(0.52, 0.66, small), mix(mix(0.74, 0.82, small), 1.0, half1), half2);
     // Bělmo, zuby a bílé vlasy zůstávají světlé i ve stínu.
     float white = smoothstep(0.55, 0.75, light) * (1.0 - smoothstep(0.1, 0.24, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))));
     tone = mix(tone, max(tone, 0.76), white);
     tone = mix(tone, max(tone, 0.92), eye);
     spot *= (1.0 - white) * (1.0 - eye);
-    col = mix(vec3(light), col, mix(0.76, 1.1, eye));
+    col = mix(vec3(light), col, mix(mix(0.76, 1.02, small), 1.1, eye));
+    col += small * 0.16 * col * (1.4 - col); // malá postava se musí oddělit od podlahy
     col = mix(col * vec3(0.9, 0.93, 1.0), col * vec3(1.0, 0.985, 0.94), half1) * tone * 0.93;
     col += 0.1 * smoothstep(1.02, 1.25, s) * (0.3 + light) * (1.0 - eye);  // lesk
     col = mix(col, INK, max(spot, line));
   }
   float outline = smoothstep(0.15, 0.85, mask.x);
   col = mix(col, INK, outline);
+  gl_FragColor = linearToOutputTexel(vec4(col * col, 1.0));
+}`;
+
+// Zmenšení obrazu. Hrany, které kresba udělala zubaté, se podél svého směru vyhladí.
+const shrinkShader = /* glsl */`
+uniform sampler2D tColor;
+uniform vec2 texel;
+uniform float spread;
+varying vec2 vUv;
+vec3 at(vec2 uv) { return sqrt(max(texture2D(tColor, uv).rgb, 0.0)); }
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+void main() {
+  vec2 d = texel * max(spread, 0.35);
+  vec3 a = at(vUv + d * vec2(-1.0, -1.0)), b = at(vUv + d * vec2(1.0, -1.0)), c = at(vUv + d * vec2(-1.0, 1.0)), e = at(vUv + d);
+  vec3 col = 0.25 * (a + b + c + e);
+  vec2 x = vec2(texel.x, 0.0), y = vec2(0.0, texel.y);
+  vec2 slope = vec2(luma(at(vUv + x)) - luma(at(vUv - x)), luma(at(vUv + y)) - luma(at(vUv - y)));
+  float steep = length(slope);
+  if (steep > 0.06) {
+    vec2 along = vec2(-slope.y, slope.x) / steep * texel;
+    vec3 smoothed = (at(vUv - 1.6 * along) + at(vUv - 0.7 * along) + at(vUv + 0.7 * along) + at(vUv + 1.6 * along)) * 0.25;
+    col = mix(col, smoothed, 0.7 * smoothstep(0.06, 0.2, steep));
+  }
   gl_FragColor = linearToOutputTexel(vec4(col * col, 1.0));
 }`;
 
@@ -200,11 +243,22 @@ export class Comic extends Toon {
       anchor: { value: new THREE.Vector2() },
       ground: { value: new THREE.Vector2(0.0004, 1) },
       horizon: { value: new THREE.Vector2(5, 8) },
+      scale: { value: 1 },
     });
     this.lightPass = this.pass(lightShader, this.uniforms);
     this.creasePass = this.pass(creaseShader, this.uniforms);
     this.finishPass = this.pass(fragmentShader, { ...this.uniforms, tCrease: { value: this.crease.texture }, tInk: { value: this.ink.texture }, tShape: { value: this.shape.texture } });
     this.point = new THREE.Vector3();
+  }
+
+  // Zapne kresbu, která se s dálkou zjednodušuje, a vyhlazení: obraz se nakreslí větší a zmenší se.
+  // limit: kolik bodů smí mít nejvýš.
+  seeFar(limit) {
+    this.maskPass = this.pass(maskShader, { ...this.uniforms, tSurface: { value: this.ink.texture } });
+    for (const material of [this.maskPass, this.lightPass, this.finishPass]) material.defines = { FAR: '' };
+    this.limit = limit;
+    this.screen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.shrinkPass = this.pass(shrinkShader, { tColor: { value: this.screen.texture }, texel: this.uniforms.texel, spread: { value: 0.5 } });
   }
 
   // Tloušťka linky je proti kreslenému stylu větší, jako u portrétů tuší.
@@ -214,8 +268,15 @@ export class Comic extends Toon {
     if (!this.enabled) return this.plain.render(scene, camera);
     const { renderer, uniforms: u } = this;
     const { key, rim, bounce } = this.lights;
+    if (this.limit) {
+      const { x, y } = renderer.getDrawingBufferSize(this.size);
+      this.oversample = THREE.MathUtils.clamp(Math.sqrt(this.limit / (x * y)), 1, 2);
+      this.shrinkPass.uniforms.spread.value = 0.25 * this.oversample;
+    }
     this.prepare(camera);
     const { x: w, y: h } = this.size;
+    u.scale.value = renderer.getPixelRatio() * (this.oversample ?? 1);
+    this.screen?.setSize(w, h);
     this.light.setSize(w, h);
     this.shape.setSize(w, h);
     this.crease.setSize(w, h);
@@ -265,6 +326,7 @@ export class Comic extends Toon {
     this.outline();
     this.draw(this.lightPass, this.shape);
     this.draw(this.creasePass, this.crease);
-    this.draw(this.finishPass, null);
+    this.draw(this.finishPass, this.screen ?? null);
+    if (this.screen) this.draw(this.shrinkPass, null);
   }
 }

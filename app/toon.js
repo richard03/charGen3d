@@ -43,7 +43,11 @@ void main() {
 
 // Maska vzniká na obou stranách skoku. V každém směru porovnáme protilehlé
 // sousedy. Osamělý pixel v průsvitných vlasech nevytvoří samostatný obrys.
-const maskShader = /* glsl */`${common}
+// FAR: scéna viděná z dálky (stageComic.js). Obrys nemizí, jen ho nemá podlaha.
+export const maskShader = /* glsl */`${common}
+#ifdef FAR
+uniform mat4 unproject;
+#endif
 uniform sampler2D tSurface;
 float surface(vec2 uv) {
   return far * unpackRGToDepth(texture2D(tSurface, uv).rg);
@@ -53,20 +57,31 @@ void main() {
   float z = surface(vUv);
   vec2 support = vec2(0.0);
   float closest = z;
+  vec2 nearest = vUv;
   for (int i = 0; i < 4; i++) {
     float a = float(i) * 0.78539816;
     vec2 d = round(vec2(cos(a), sin(a))) * texel;
     float p = surface(vUv + d), q = surface(vUv - d);
     float front = min(p, q);
-    closest = min(closest, front);
+    if (front < closest) { closest = front; nearest = vUv + (p < q ? d : -d); }
     // Plynulý sklon (například podlaha v dálce) není zlom.
     float jump = abs(abs(p - z) - abs(q - z));
+    #ifdef FAR
+    float gap = 0.03 + 0.002 * front;
+    #else
     float gap = 0.045 + 0.014 * front;
+    #endif
     support.x += smoothstep(0.32, 0.58, jump);
     support.y += smoothstep(gap, 1.8 * gap, jump);
   }
   vec2 edges = smoothstep(vec2(1.0), vec2(3.0), support);
-  gl_FragColor = vec4(edges * (1.0 - smoothstep(6.0, 10.0, closest)), 0.0, 1.0);
+  #ifdef FAR
+  vec4 at = unproject * vec4(vec3(nearest, texture2D(tDepth, nearest).x) * 2.0 - 1.0, 1.0);
+  edges *= step(0.02, at.y / at.w);
+  #else
+  edges *= 1.0 - smoothstep(6.0, 10.0, closest);
+  #endif
+  gl_FragColor = vec4(edges, 0.0, 1.0);
 }`;
 
 const expandShader = /* glsl */`${common}
@@ -202,7 +217,7 @@ export class Toon {
 
   prepare(camera) {
     const { renderer } = this;
-    renderer.getDrawingBufferSize(this.size);
+    renderer.getDrawingBufferSize(this.size).multiplyScalar(this.oversample ?? 1).round();
     const { x: w, y: h } = this.size;
     this.target.setSize(w, h);
     this.mask.setSize(w, h);
@@ -211,7 +226,7 @@ export class Toon {
     u.texel.value.set(1 / w, 1 / h);
     u.near.value = camera.near;
     u.far.value = camera.far;
-    u.ink.value = this.lineWidth(h, renderer.getPixelRatio());
+    u.ink.value = this.lineWidth(h, renderer.getPixelRatio() * (this.oversample ?? 1));
   }
 
   draw(material, target) {

@@ -1,5 +1,5 @@
 import { latest, reduceCover, patchSurface, swapIndex } from '@chargen/common';
-import { skinFunctions, skinTone, skinWrinkles, skinMarks, inked, lidShade, bloodTint } from '../face/skin.js';
+import { skinFunctions, skinTone, skinWrinkles, skinMarks, inked, farFace, lidShade, bloodTint } from '../face/skin.js';
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
 import { correctiveShader } from '../body/correct.js';
@@ -580,12 +580,13 @@ export class Hair {
             if (inked > 0.0) {
               float full = brow.a;
               for (int i = -1; i <= 1; i += 2) full = max(full, texture2D(browPaint, browUv + vec2(0.0, float(i) * 0.022)).a);
-              brow = mix(brow, vec4(brow.rgb * 0.08, smoothstep(0.2, 0.6, full)), inked);
+              brow = mix(brow, vec4(brow.rgb * 0.08, smoothstep(mix(0.2, 0.08, smoothstep(3.0, 5.5, pixel)), mix(0.6, 0.3, smoothstep(3.0, 5.5, pixel)), full)), inked);
             }
             // Jizva obočí přeruší, chloupky v ní nerostou.
             diffuseColor.rgb = mix(diffuseColor.rgb, brow.rgb, brow.a * (1.0 - 0.9 * scar.x));
           }
-        }`)
+        }
+        ${farFace}`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor - sheen, 0.44, lipMask) + grain * 0.11 + texelDetail.b * 0.16, 0.32, 0.86);');
       patchSurface(shader, 'vHead * 12.0');
       shader.fragmentShader = skinLighting(shader.fragmentShader)

@@ -5,6 +5,7 @@ import { SIDE, WALK_LIMIT, sceneFormat } from './format.js';
 
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;
 const SEPARATION = 0.8;
+const START = 14; // vzdálenost kamery po otevření (m)
 const DOUBLE_CLICK = { time: 400, distance: 12 }; // ms, px
 
 // 3D scéna s podlahou a postavami na zadaném plátně. Kliknutí na postavu ji vybere, kliknutí na podlahu tam vybranou
@@ -31,7 +32,7 @@ export function createWorld(canvas, {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.target.y = 0.5;
-  camera.position.set(0, 0.65, 1).setLength(SIDE * 1.6).add(controls.target);
+  camera.position.set(0, 0.65, 1).setLength(START).add(controls.target);
   controls.maxPolarAngle = Math.PI * 0.46;
   controls.minDistance = 4;
   controls.maxDistance = SIDE * 2.7;
@@ -82,8 +83,10 @@ export function createWorld(canvas, {
 
   function spawnPoint() {
     for (let attempt = 0; attempt < 120; attempt++) {
-      const x = THREE.MathUtils.randFloatSpread(SPAWN_LIMIT * 2);
-      const z = THREE.MathUtils.randFloatSpread(SPAWN_LIMIT * 2);
+      // Nejdřív se hledá místo uprostřed, kam je po otevření vidět.
+      const reach = Math.min(SPAWN_LIMIT, 3 + attempt * 0.12);
+      const x = THREE.MathUtils.randFloatSpread(reach * 2);
+      const z = THREE.MathUtils.randFloatSpread(reach * 2);
       if (characters.every(({ brain }) => Math.hypot(brain.body.x - x, brain.body.z - z) >= SEPARATION)) return { x, z };
     }
     return null;

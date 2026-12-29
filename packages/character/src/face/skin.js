@@ -198,6 +198,26 @@ export const lidShade = `
   }
 `;
 
+// Kresba tuší zdálky: rty a nos by se slily s tváří, proto je nahradí tahy, které mají tloušťku v bodech obrazu.
+export const farFace = `
+  float farAway = inked * smoothstep(3.0, 5.5, pixel);
+  if (farAway > 0.0 && vHead.z > 0.0) {
+    float dot1 = pixel * 0.707; // milimetrů na bod
+    float thick = clamp(0.8 * dot1, 1.5, 5.0), blur = 0.5 * dot1;
+    vec2 mouth = vec2(lipShape.y, lipShape.x) * 1000.0;
+    // Ústa: tmavá linka mezi rty a pod ní sytější spodní ret.
+    float lower = skinSegment(faceXY, vec2(0.0, mouth.y - 5.5), vec2(mouth.x * 0.5, mouth.y - 4.5)).x;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.82, 0.42, 0.42), farAway * 0.8 * (1.0 - smoothstep(4.0, 5.0 + dot1, lower)));
+    float lips = skinSegment(faceXY, vec2(0.0, mouth.y), vec2(mouth.x * 0.92, mouth.y - 0.5)).x;
+    // Nos: stín pod špičkou a jedna strana hřbetu.
+    float under = skinSegment(faceXY, vec2(0.0, -44.0), vec2(13.0, -41.0)).x;
+    float side = skinSegment(skinUV, vec2(9.0, -10.0), vec2(15.0, -37.0)).x;
+    diffuseColor.rgb *= 1.0 - farAway * 0.62 * (1.0 - smoothstep(thick, thick + 2.0 * blur, side));
+    float stroke = max(0.95 * (1.0 - smoothstep(thick - blur, thick + blur, lips)), 0.85 * (1.0 - smoothstep(thick - blur, thick + blur, under)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.012, 0.01), farAway * stroke);
+  }
+`;
+
 // Prokrvení po oblastech těla: ruce, chodidla, kolena a lokty jsou u skutečné kůže červenější než trup,
 // protože tam je víc krve blízko povrchu (barva kůže = melanin + hemoglobin). Atribut blood 0–1 z vah kostí.
 const BLOODY = [[/^(hand|thumb|index|middle|ring|pinky)_/, 0.75], [/^(foot|ball)_/, 0.6]];
