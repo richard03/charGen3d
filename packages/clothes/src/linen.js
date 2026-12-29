@@ -710,6 +710,7 @@ export class Wardrobe {
         }
         const supports = below.map(layer => layer.mesh);
         if (armor) supports.push(armor);
+        if (belt && !supports.includes(belt)) supports.push(belt);
         const built = this.build(key, g, under, index, covers.get(key), solid, supports, still);
         const style = key === 'cape:clasp' ? 'clasp' : item === 'legs' ? 'armor' : g.type === 'coif' ? 'mail' : item;
         if (mesh && (mesh.fabric !== g.material || mesh.style !== style)) {
@@ -841,7 +842,7 @@ export class Wardrobe {
     if (item === 'cape') {
       const pattern = { covered: () => false };
       if (key === 'cape:clasp') return { geometry: this.parts.get('cape:tube').cloth.clasp, pattern };
-      const cloth = new Cape(shape, SHELLS.cape.tube(landmarks(shape, true), g), under, g.material, this.parts.has('armor'), this.parts.get('belt'));
+      const cloth = new Cape(shape, SHELLS.cape.tube(landmarks(shape, true), g), still, g.material, supports);
       return { geometry: cloth.geometry, pattern, height: 1000, cloth };
     }
     if (item === 'armor' || item === 'legs') {

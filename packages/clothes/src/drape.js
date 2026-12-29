@@ -36,14 +36,14 @@ const GRIP = 25;             // 1/s, tření látky ležící na stehně
 const AROUND = 12;           // sousedů bodu kůže
 
 // Povrch dolní poloviny těla: poloha a normála v póze, stejně jako je počítá shader kůže včetně korekcí kloubů.
-class Surface {
+export class Surface {
   constructor(shape, under) {
     const { mesh, position, normal } = shape.skin;
     const { share } = cuttingMap(shape);
     const L = landmarks(shape, true);
     const { skinIndex, skinWeight, joint, jointAxis } = mesh.geometry.attributes;
     const at = [];
-    for (let i = 0; i < position.count; i++) if (share[4*i+1] < 0.3 && share[4*i+3] < 0.3 && position.getY(i) < L.waist + 0.07) at.push(i);
+    for (let i = 0; i < position.count; i++) if (this.near(share, i, position, L)) at.push(i);
     const stride = Math.max(1, Math.round(at.length / BODY));
     const ids = at.filter((_, k) => k % stride === 0);
     const n = this.n = ids.length;
@@ -64,8 +64,7 @@ class Surface {
     });
     this.push = new Float64Array(3); this.scale = scale;
     this.pad(under); this.fit(shape);
-    this.head = new Int32Array(TABLE); this.next = new Int32Array(n);
-    this.cell = CELL * scale;
+    this.table(scale);
     this.settle();
     // Sousedé každého bodu kůže: mezi kroky stačí k nejbližšímu bodu dojít po nich.
     this.around = new Int32Array(AROUND * n).fill(-1);
@@ -80,6 +79,9 @@ class Surface {
       for (const [d, q] of found) { if (c === AROUND) break; if (d - last > 1e-9) { this.around[AROUND*k + c++] = q; last = d; } }
     }
   }
+
+  // Které body kůže se látky mohou dotknout.
+  near(share, i, position, L) { return share[4*i+1] < 0.3 && share[4*i+3] < 0.3 && position.getY(i) < L.waist + 0.07; }
 
   // Odstup látky od každého bodu kůže: tloušťka toho, co je pod ní (m), a mezera.
   pad(under) { this.ids.forEach((i, k) => { this.offset[k] = (under[i] + GAP) * this.scale; }); }
@@ -285,6 +287,8 @@ class Surface {
     return true;
   }
 
+  table(scale) { this.head = new Int32Array(TABLE); this.next = new Int32Array(this.n); this.cell = CELL * scale; }
+
   hash() {
     const { head, next, p, cell } = this;
     head.fill(-1);
@@ -320,7 +324,7 @@ class Surface {
     return best;
   }
 }
-const slot = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & (TABLE - 1);
+export const slot = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & (TABLE - 1);
 
 // Ušití: síť nitek (osnova a útek) upevněná v pase. Délky nitek určuje střih, ne tvar těla: lem je širší než obvod boků
 // a přebytek se sám složí do záhybů. Výsledek rest je klidový tvar na stojící postavě.

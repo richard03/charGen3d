@@ -8,7 +8,7 @@ const { smoothstep } = THREE.MathUtils;
 // - Vrchní kus je o STEP blíž než ten pod ním.
 // - Co má být podle střihu schované pod šosy (nad jejich lemem), ustoupí za každé z nich o RETREAT. Platí to i pro nohy.
 // - Na odvrácené straně těla je vidět rub látky, ta ustoupí za všechno, co je uvnitř.
-// - Ruce a rukávy jsou před vším, jinak by se bořily do šosů, o které se opírají.
+// - Ruce a rukávy jsou před vším kromě pláště, jinak by se bořily do šosů, o které se opírají.
 // Atribut lift: x = posun na přivrácené straně (m, kladný ke kameře), y = kost pánve, z = výška pasu v klidu,
 // w = posun na odvrácené straně, 1 pro ruce. Síť bez atributu má x = 0, w = 1 a neposouvá se.
 const STEP = 0.02;
@@ -20,7 +20,7 @@ const ARM = /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, size) {
   const items = [...new Set(layers.map(([, item]) => item))].filter((item) => LOOSE.has(item));
   const { bones } = skin.skeleton, pelvis = bones.findIndex((b) => b.name === 'pelvis'), arm = bones.map((b) => ARM.test(b.name));
-  const top = items.length * STEP;
+  const top = (items.length - (items.at(-1) === 'cape')) * STEP;
   // Volné šosy: výška lemu, a jestli jsou vpředu rozepnuté (pak zakrývají jen záda).
   const skirts = layers.flatMap(([key, item], order) => {
     const mesh = parts.get(key), rest = mesh?.geometry.attributes.restPosition;

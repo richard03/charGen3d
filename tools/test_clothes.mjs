@@ -323,7 +323,7 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     body.shapeUsed = params;
     for (const garment of [piece('skirt'), piece('skirt', undefined, { width: 'narrow' }),
       piece('tunic', undefined, { length: 'knee' }), piece('shirt', undefined, { length: 'above' }),
-      piece('coat',undefined,{length:'knee'}), piece('coat',undefined,{length:'calf',closure:'open'}), piece('cape')]) {
+      piece('coat',undefined,{length:'knee'}), piece('coat',undefined,{length:'calf',closure:'open'})]) { // plášť hlídá test_cape.mjs
       rig.apply(new Map());
       wardrobe.update([garment]);
       const cloth = wardrobe.parts.get(garment.item + ':tube');
@@ -373,94 +373,6 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
         for (let f = 0; f < 10; f++) wardrobe.animate(1 / 60);
         assert.ok(cloth.geometry.attributes.position.array.every(Number.isFinite));
         assert.equal(crossings(skin, cloth), 0, [garment.item, garment.width, sex, lod, JSON.stringify(params), name].join(' '));
-        if (garment.item === 'cape' && name === 'klid') {
-          const clasp = wardrobe.parts.get('cape:clasp').geometry.attributes.position;
-          const p = cloth.geometry.attributes.position;
-          const width = p.count / (cloth.cloth.rows + 1);
-          const hem = p.count - width;
-          const back = (width - 1) / 2;
-          assert.ok(clasp.getZ(0) > landmarks(shape, true).neckZ, 'Spona je vpředu');
-          for (const tip of [0, width - 1]) {
-            assert.ok(Math.abs(p.getY(tip) - clasp.getY(0)) < 0.01 * shape.metrics.size,
-              'Oba cípy horního lemu končí uprostřed spony');
-          }
-          assert.ok(p.getX(hem) > 0 && p.getX(p.count - 1) < 0 && p.getZ(hem) > 0, 'Plášť se rozevírá vpředu');
-          const waist = Math.round(cloth.cloth.rows / 2) * width;
-          assert.ok(Math.abs(p.getZ(hem + back) - p.getZ(waist + back)) < 0.12 * shape.metrics.size,
-            'Zadní lem splývá pod pasem');
-        }
-      }
-    }
-  }
-  // Přidání měšce k už oblečenému plášti musí změnit i jeho obrys.
-  shape.apply({});
-  update(shape.params);
-  body.shapeUsed = {};
-  rig.apply(new Map());
-  const layers = [piece('braies'), piece('trousers', undefined, {fit:'tight', length:'calf'}),
-    piece('shirt', undefined, {sleeves:'short', length:'hip'}), piece('vest', undefined, {closure:'closed'})];
-  const cape = piece('cape', undefined, {length:'calf'});
-  wardrobe.update([...layers, cape]);
-  wardrobe.update([...layers, piece('belt', undefined, {pouch:'yes'}), cape]);
-  const pouchBelt = wardrobe.parts.get('belt'), cloak = wardrobe.parts.get('cape:tube');
-  for (const [name, pose] of Object.entries(poses)) {
-    rig.apply(new Map(Object.entries(pose)));
-    wardrobe.animate(1 / 60);
-    assert.equal(crossings(pouchBelt, cloak) + crossings(cloak, pouchBelt), 0,
-      `Opasek s měšcem pod pláštěm ${sex} LOD${lod} ${name}`);
-  }
-  // Při mávání prochází ruka rozparkem pod sponou, krční otvor zůstane u těla.
-  for (const side of [1, -1]) for (const clasp of ['center', 'left', 'right']) {
-    rig.apply(new Map());
-    wardrobe.update([piece('cape', undefined, { clasp })]);
-    const mesh = wardrobe.parts.get('cape:tube');
-    const pin = wardrobe.parts.get('cape:clasp').geometry.attributes.position;
-    const p = mesh.geometry.attributes.position;
-    const width = p.count / (mesh.cloth.rows + 1);
-    const edge = side === 1 ? 0 : width - 1;
-    const wave = ACTIONS.wave.keys({ side })[1][1];
-    for (const k of [0, 0.35, 0.5, 1, 0.5, 0]) {
-      rig.apply(new Map(Object.entries(wave).map(([joint, angle]) => [joint, k * angle])));
-      wardrobe.animate(1 / 60);
-      assert.equal(crossings(skin, mesh), 0, `Mávání ${sex} LOD${lod} ${side} ${clasp} ${k}`);
-      for (const tip of [0, width - 1]) {
-        assert.ok(Math.hypot(p.getX(tip) - pin.getX(0), p.getY(tip) - pin.getY(0),
-          p.getZ(tip) - pin.getZ(0)) < 0.023 * shape.metrics.size, 'Spona drží oba cípy');
-      }
-      if (k === 1) {
-        const waist = Math.floor(mesh.cloth.rows * 0.6) * width;
-        assert.ok(p.getZ(waist + edge) < landmarks(shape, true).neckZ, 'Lem ustoupil za mávající paži');
-        assert.ok(p.getZ(waist + width - 1 - edge) > landmarks(shape, true).neckZ, 'Druhý cíp zůstal vpředu');
-        const lateral = pin.getX(0) / shape.metrics.size;
-        assert.ok(clasp === 'center' ? Math.abs(lateral) < 0.03 : lateral * (clasp === 'left' ? 1 : -1) > 0.08,
-          'Spona zůstala na zvolené straně');
-      }
-    }
-    for (let f = 0; f < 40; f++) wardrobe.animate(1 / 60);
-    assert.ok(p.getZ(p.count - width + edge) > landmarks(shape, true).neckZ, 'Po mávání lem opět splývá vpředu');
-  }
-  // Obě paže mohou současně projít předním rozparkem v libovolném směru.
-  for (const clasp of ['center', 'left', 'right']) {
-    rig.apply(new Map());
-    wardrobe.update([piece('cape', undefined, { clasp })]);
-    const mesh = wardrobe.parts.get('cape:tube');
-    const p = mesh.geometry.attributes.position;
-    const width = p.count / (mesh.cloth.rows + 1);
-    const waist = Math.floor(mesh.cloth.rows * 0.6) * width;
-    for (const [action, frame] of [['jump', 1], ['jump', 2], ['armsForward', 1], ['armsOut', 1], ['armsUp', 1]]) {
-      const pose = new Map();
-      for (const [key, value] of Object.entries(ACTIONS[action].keys()[frame][1])) {
-        if (/^(upperarm|lowerarm|clavicle)\./.test(key)) {
-          for (const side of ['_l', '_r']) pose.set(key.replace('.', side + '.'), value);
-        } else pose.set(key, value);
-      }
-      rig.apply(pose);
-      wardrobe.animate(1 / 60);
-      const label = `${action} ${frame} ${clasp} ${sex} LOD${lod}`;
-      assert.equal(crossings(skin, mesh), 0, label);
-      const raised = action !== 'jump' || frame === 2;
-      for (const edge of [waist, waist + width - 1]) {
-        assert.equal(p.getZ(edge) < landmarks(shape, true).neckZ, raised, label);
       }
     }
   }
