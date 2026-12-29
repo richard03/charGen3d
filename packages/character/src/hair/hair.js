@@ -258,14 +258,17 @@ const LASHES = { male: 0.5, female: 1.15 };
 
 const CUT = 0.6; // od jakého krytí bitmapy kreslí vlasy neprůhledné jádro
 const MIN_LINKS = 10; // minimum článků v culíku nebo copu
-const CHAIN_STEP = 1 / 120; // krok simulace v sekundách
-// Chování řetízků. pins: kolik článků od kořene drží tělo; damping: kolik rychlosti článek za krok podrží
-// (zbytek sebere vzduch a tření vlasů); stiff: jak silně ho táhne cíl u kořene a na konci; hang: jak moc cíl
+const CHAIN_STEP = 1 / 120; // nejdelší krok simulace v sekundách
+// Chování řetízků. pins: kolik článků od kořene drží tělo; drag: jak rychle pohyb utlumí vzduch
+// a tření vlasů (1/s); stiff: jak silně ho táhne cíl u kořene a na konci (1/s²); hang: jak moc cíl
 // na konci visí dolů místo toho, aby se otáčel s hlavou; gravity: tíže navíc, aby se vlasy při švihu prověsily.
 // tail: ohon (zužuje se, nepřeloží se), apart: odtlačuje se od ostatních ohonů.
-const TAIL = { tail: true, apart: true, pins: 2, damping: 0.86, stiff: [0.02, 0.006], hang: 0.9, gravity: 0.3, spine: false };
-const LOOSE = { pins: 2, damping: 0.86, stiff: [0.05, 0.012], hang: 0.5, gravity: 0.3, spine: true };
+const TAIL = { tail: true, apart: true, pins: 2, drag: 9, stiff: [160, 25], hang: 0.9, gravity: 0.6, spine: false };
+const LOOSE = { pins: 2, drag: 14, stiff: [700, 140], hang: 0.5, gravity: 0.3, spine: true };
 const GRAVITY = 9.81;
+const RECOIL = 0.9; // jak velká část tahu se vrací předchozímu článku (Müller: Fast Simulation of Inextensible Hair)
+const BEND = [0.04, 0.5]; // tuhost copu v mírném oblouku a v ostrém ohybu
+const WAKE = 0.85; // jakou část rychlosti chůze má i vzduch kolem vlasů; bez toho by je i pomalá chůze odfoukla dozadu
 
 export class Hair {
   constructor(body, skinMaterial, simplify, onCount) {
@@ -761,7 +764,6 @@ export class Hair {
       floats.set([a.t, ...a.offset.toArray(), b.t, ...b.offset.toArray(), w, ...[0, 1, 2].map((k) => geo.attributes.normal.getComponent(v, k))], i * 12);
     });
     this.bound = { n, ints, floats };
-    this.chainTime = 0;
     // Tělo, kterým vlasy neprojdou, z polygonů postavy.
     this.field = this.chains.length ? new BodyField(this.surface.data, this.skin.skeleton) : null;
   }
@@ -1364,12 +1366,12 @@ export class Hair {
     const unturn = turns[0].clone().invert();
     const upright = new THREE.Matrix3().setFromMatrix4(mesh.matrixWorld); // klidová síť ve scéně, bez ohnutí kostí
     this.field.pose(mesh);
-    this.chainTime = Math.min(this.chainTime + dt, 0.1);
-    const steps = Math.floor(this.chainTime / CHAIN_STEP);
-    this.chainTime -= steps * CHAIN_STEP;
+    // Kroky vyplní celý snímek. Pevný krok by se se snímky míjel a vlasy by při každém jiném počtu kroků cukly.
+    const steps = Math.ceil(dt / CHAIN_STEP - 0.01);
+    const h = dt / steps;
     const a = vec();
     const b = vec();
-    const axis = vec();
+    const wind = vec();
     const middle = vec();
     for (const chain of this.chains) {
       const { path, kind } = chain;
@@ -1388,29 +1390,40 @@ export class Hair {
         const start = kind.spine ? carried : goal;
         chain.pos = start.map((p) => p.clone());
         chain.prev = start.map((p) => p.clone());
+        chain.goal = goal;
+        chain.h = h;
+        chain.wind = vec();
       }
       const { pos, prev } = chain;
       const pins = kind.pins;
-      for (let i = 0; i < pins; i++) pos[i].copy(goal[i]);
+      const from = chain.goal;
+      chain.goal = goal;
+      // Vzduch se nese s postavou: vyhlazená vodorovná rychlost kořene.
+      wind.subVectors(goal[0], from[0]).divideScalar(dt).setY(0);
+      chain.wind.lerp(wind, 1 - Math.exp(-4 * dt));
+      wind.copy(chain.wind).multiplyScalar(WAKE * h);
+      const keep = Math.exp(-kind.drag * h);
+      for (let i = pins; i < n; i++) prev[i].lerpVectors(pos[i], prev[i], h / chain.h); // rychlost je posun za krok
+      chain.h = h;
       for (let step = 0; step < steps; step++) {
+        const t = (step + 1) / steps;
+        for (let i = 0; i < pins; i++) pos[i].lerpVectors(from[i], goal[i], t);
         for (let i = pins; i < n; i++) {
           const k = (i - pins) / Math.max(1, n - 1 - pins);
-          const velocity = a.subVectors(pos[i], prev[i]).multiplyScalar(kind.damping);
+          const velocity = a.subVectors(pos[i], prev[i]).sub(wind).multiplyScalar(keep).add(wind);
           prev[i].copy(pos[i]);
-          pos[i].add(velocity).y -= GRAVITY * kind.gravity * CHAIN_STEP * CHAIN_STEP;
-          pos[i].lerp(goal[i], lerp(kind.stiff[0], kind.stiff[1], k));
+          pos[i].add(velocity).y -= GRAVITY * kind.gravity * h * h;
+          const pull = lerp(kind.stiff[0], kind.stiff[1], k) * h * h;
+          pos[i].lerp(b.lerpVectors(from[i], goal[i], t), pull / (1 + pull));
         }
+        if (kind.tail) settleTail(pos, chain.lengths, pins);
         for (let i = pins; i < n; i++) {
           const length = chain.lengths[i];
           const d = a.subVectors(pos[i], pos[i - 1]);
-          // Cop ani dred se nesmí přeložit zpět na předchozí článek.
-          if (kind.tail) {
-            axis.subVectors(pos[i - 1], pos[i - 2]).normalize();
-            const along = d.dot(axis);
-            const minAlong = 0.6 * Math.sqrt(Math.max(0, d.lengthSq() - along * along));
-            if (along < minAlong) d.addScaledVector(axis, Math.max(minAlong, 1e-6) - along);
-          }
+          b.copy(pos[i]);
           pos[i].copy(pos[i - 1]).addScaledVector(d, length / (d.length() || 1));
+          // Článek táhne za předchozí stejnou silou, jakou předchozí za něj. Bez toho by délka dodávala energii a konec by kmital.
+          if (i > pins) prev[i - 1].addScaledVector(b.sub(pos[i]), -RECOIL);
         }
       }
       // Po omezení délky znovu ověř kontakt. Poslední slovo má povrch kůže.
@@ -1425,8 +1438,13 @@ export class Hair {
             this.field.pushSegment(pos[i-1], pos[i], (chain.gaps[i-1] + chain.gaps[i]) * 0.5 + extra, middle);
           if (!this.field.pushOut(pos[i], chain.gaps[i]+extra) && !contact) break;
         }
-        // Korekce nesmí přidat rychlost.
+        // Korekce nesmí přidat rychlost a po dotyku zmizí i ta, která míří do těla. Jinak by vlasy o záda drncaly.
         prev[i].add(b.subVectors(pos[i], b));
+        if (b.lengthSq() > 1e-12) {
+          b.normalize();
+          const into = a.subVectors(pos[i], prev[i]).dot(b);
+          if (into < 0) prev[i].addScaledVector(b, into);
+        }
       }
       chain.carried = carried;
     }
@@ -1491,6 +1509,27 @@ export class Hair {
     normals.needsUpdate = true;
   }
 
+}
+
+// Délka a ohyb culíku nebo copu. Každá oprava působí na všechny své články souměrně, takže nepřidává hybnost a cop nekmitá.
+const link = new THREE.Vector3();
+function settleTail(pos, lengths, pins) {
+  for (let pass = 0; pass < 8; pass++) for (let i = pins; i < pos.length; i++) {
+    const [a, b, c] = [pos[i - 2], pos[i - 1], pos[i]];
+    const [wa, wb] = [i - 2 < pins ? 0 : 1, i - 1 < pins ? 0 : 1];
+    if (a) {
+      link.addVectors(a, c).multiplyScalar(0.5).sub(b); // o kolik prostřední článek vybočuje ze spojnice sousedů
+      const k = lerp(...BEND, smoothstep(link.length() / lengths[i], 0.08, 0.25)) / (wa / 4 + wb + 0.25);
+      b.addScaledVector(link, wb * k);
+      a.addScaledVector(link, -wa * k / 2);
+      c.addScaledVector(link, -k / 2);
+    }
+    link.subVectors(c, b);
+    const size = link.length() || 1;
+    link.multiplyScalar((size - lengths[i]) / size / (wb + 1));
+    b.addScaledVector(link, wb);
+    c.sub(link);
+  }
 }
 
 // Rozdělí dráhu na daný počet stejně dlouhých úseků.

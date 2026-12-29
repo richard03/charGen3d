@@ -17,6 +17,12 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
   const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000);
   const body = new BodyShape(new Rig(scene, skin), meshes, sex);
+  // Hubená žena si na rozdíl od muže nechá větší část objemu: její základ je štíhlý sám o sobě.
+  const calf = (params) => { body.apply(params); return body.byName.get('calf_l').plan.radius[1]; };
+  const [starved, slim] = [calf({ fat: -1, muscle: -1 }), calf({ fat: -0.5 })];
+  assert.ok(sex === 'female' ? starved > 0.7 && starved < 0.8 && slim > 0.93 : starved < 0.62, `${sex}: hubená postava ${starved}, štíhlá ${slim}`);
+  assert.ok(starved < slim && slim < 1);
+  body.apply({});
   const { position, position0 } = body.skin;
   const { y } = body.face.eye;
   // Nejbližší vrchol na původním povrchu, souřadnice v mm vůči výšce očí.

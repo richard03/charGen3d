@@ -79,9 +79,13 @@ export function shapeValue(key, value) {
 // Váha kladné a záporné půlky parametru: hubnout jde míň než tloustnout.
 const pick = (v, plus, minus) => (v > 0 ? v * plus : v * minus);
 
+// Žena je štíhlá už v základu, stejný úbytek jako u muže by ji vysušil na kost. Slabší hubnutí hned, plnější až na dorazu.
+const lean = (v, share) => (v < 0 ? v * (share + 0.3 * -v) : v);
+
 // Trup: měřítko do šířky (x) a do hloubky (z). Končetiny: tloušťka na začátku, uprostřed a na konci kosti.
-function bonePlan(name, p) {
-  const { fat, muscle, belly, chest, shoulders, hips } = p;
+function bonePlan(name, p, sex) {
+  const { belly, chest, shoulders, hips } = p;
+  const [fat, muscle] = sex === 'female' ? [lean(p.fat, 0.36), lean(p.muscle, 0.36)] : [p.fat, p.muscle];
   const base = name.replace(/_[lr]$/, '').replace(/_twist_\d+$/, '');
   const waist = Math.min(0, belly);
   const limb = (f, fMinus, m, length = 1) => ({
@@ -245,7 +249,7 @@ export class BodyShape {
   layout(p) {
     const size = 1 + pick(p.height, 0.17, 0.16);
     for (const b of this.ordered) {
-      b.plan = bonePlan(b.name, p);
+      b.plan = bonePlan(b.name, p, this.sex);
       b.next = b.pos.clone();
       const parent = this.bones[b.parent];
       if (!parent) continue;
