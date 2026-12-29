@@ -16,7 +16,7 @@ const STEP = 0.02;
 const RETREAT = 0.1;
 const ARMS = 0.5; // na rukou a rukávech stačí mezi vrstvami menší odstup, platí ale v každé výšce
 // legs = pláty na nohou.
-const LOOSE = new Set(['shirt', 'skirt', 'tunic', 'vest', 'gambeson', 'mail', 'coat', 'legs', 'armor', 'belt', 'cape']);
+const LOOSE = new Set(['shirt', 'skirt', 'tunic', 'vest', 'gambeson', 'mail', 'coat', 'legs', 'armor', 'belt', 'gloves', 'cape']);
 const ARM = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 
 // layers: [klíč, položka] zevnitř ven, parts: sítě podle klíče, skin: síť kůže, geometry: její úplná geometrie.

@@ -50,6 +50,18 @@ for (const sex of ['male', 'female']) {
     assert.ok(legs.near[1] < shifts(tube('tunic'), ...thigh, true).near[0], `${sex} ${closure}: tělo je za tunikou`);
     assert.ok(low.near[0] > 0, `${sex} ${closure}: pod lemem kabátu tunika neustupuje`);
   }
+  // Na předloktí má vrchní vrstva přednost: rukavice před rukávem.
+  for (const under of ['shirt', 'tunic', 'gambeson']) {
+    wardrobe.update([piece(under, undefined, { sleeves: 'long' }), piece('gloves', undefined, { cuff: 'long' })]);
+    const wrists = (key) => {
+      const { lift, position, restPosition = position } = wardrobe.parts.get(key).geometry.attributes, out = [];
+      const { x } = shape.byName.get('hand_l').pos;
+      for (let i = 0; i < lift.count; i++) if (lift.getW(i) >= 1 && Math.abs(restPosition.getX(i)) > Math.abs(x) - 0.1) out.push(lift.getW(i));
+      assert.ok(out.length, `${sex}: ${key} na předloktí`);
+      return out;
+    };
+    assert.ok(Math.min(...wrists('gloves')) > Math.max(...wrists(under)), `${sex}: rukavice má přednost před rukávem (${under})`);
+  }
   // Opasek v pase má přednost před šosy, které se pod ním nadouvají.
   wardrobe.update([piece('gambeson'), piece('mail'), piece('belt')]);
   const strap = wardrobe.parts.get('belt').geometry, { center } = strap.userData;
