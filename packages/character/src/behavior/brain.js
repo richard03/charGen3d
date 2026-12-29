@@ -746,6 +746,9 @@ export class Brain {
     const after = { ...this.feet, [m.cur.f]: m.cur };
     if (m.cur.pivot !== undefined) after[stand] = this.pivoted(m.planted, stand, m.cur.pivot, IDLE_STANCE.toe);
     m.after = after;
+    // Po otočení zůstala pata na špičce protočené nohy v cestě té druhé, která ji musí minout.
+    m.detour = m.turned && m.cur.step && m.cur.dir > 0 ? this.detour(m.start, m.cur, m.planted, sign(m.cur.f)) : null;
+    m.turned = m.cur.pivot !== undefined;
     m.to = m.cur.body ?? this.center(after);
     m.origin = m.from;
     this.aimBody();
@@ -851,6 +854,7 @@ export class Brain {
       const { go, up } = walkSwing(u);
       const roll = (phase) => { const a = walkFoot(phase, s.step) * s.roll; return a > 0 ? a * lerp(0.45, 1, m.trail) : a * s.land; };
       for (const key of ['x', 'z', 'yaw', 'toe']) foot[key] = lerp(m.start[key], s[key], go);
+      if (m.detour) m.detour(foot, go);
       foot.y = up * (s.lift ?? 1) * LEG * this.stride * lerp(0.6, 1, m.trail) * clamp(s.step / 0.6, 0.4, 1);
       foot.pitch = u < 1 ? roll(0.5 + u / 2) + (m.start.pitch - roll(0.5)) * (1 - smooth(u / 0.2)) : roll(0);
       // Náklon přechází z bříška na patu. Bez zaoblení by se kotník uprostřed švihu zlomil.
@@ -883,7 +887,21 @@ export class Brain {
     body.z = this.feet[f].z + Math.sin(body.yaw) * side - Math.cos(body.yaw) * ahead;
   }
 
-  // Stojná noha se točí na špičce s tělem, druhá ji obejde obloukem.
+  // Přímá dráha nohy se vychýlí jen o tolik, aby minula bod by. side = na které straně dráhy noha prochází (1 vlevo od bodu).
+  detour(from, to, by, side, most = Infinity) {
+    const [dx, dz] = [to.x - from.x, to.z - from.z], length = Math.hypot(dx, dz) || 1;
+    const [nx, nz] = [(dz / length) * side, (-dx / length) * side];
+    const past = (from.x - by.x) * nx + (from.z - by.z) * nz; // jak daleko by prošla přímo
+    const closest = clamp(((by.x - from.x) * dx + (by.z - from.z) * dz) / length ** 2, 0.25, 0.75);
+    const clear = Math.min(most, 2 * ((WALK_STANCE.width + 0.015 + (this.rig.legRoom ?? 0)) * this.stride + this.build.stance));
+    const aside = Math.max(0, clear - past) / Math.sin(Math.PI * closest);
+    return (foot, go) => {
+      foot.x += nx * aside * Math.sin(Math.PI * go);
+      foot.z += nz * aside * Math.sin(Math.PI * go);
+    };
+  }
+
+  // Stojná noha se točí na špičce s tělem. Na místě ji druhá obejde obloukem, při vykročení jde přímo a jen ji těsně mine.
   pivotFeet(m, u, swing) {
     const s = m.cur;
     const f = other(s.f);
@@ -899,9 +917,16 @@ export class Brain {
     let sweep = wrap(b - a);
     if (sweep * s.spin < 0 && Math.abs(s.spin) + Math.abs(sweep) > Math.PI) sweep += 2 * Math.PI * Math.sign(s.spin);
     const go = smooth(swing);
-    const at = a + sweep * go;
-    foot.x = x + Math.sin(at) * lerp(near, far, go);
-    foot.z = z + Math.cos(at) * lerp(near, far, go);
+    const length = Math.hypot(s.x - m.start.x, s.z - m.start.z);
+    if (s.around || length < 0.02 || Math.abs(sweep) > 3.6) {
+      const at = a + sweep * go;
+      foot.x = x + Math.sin(at) * lerp(near, far, go);
+      foot.z = z + Math.cos(at) * lerp(near, far, go);
+    } else {
+      foot.x = lerp(m.start.x, s.x, go);
+      foot.z = lerp(m.start.z, s.z, go);
+      this.detour(m.start, s, { x, z }, -Math.sign(sweep), Math.min(near, far))(foot, go);
+    }
     foot.yaw = lerp(m.start.yaw, s.yaw, smooth((u - 0.15) / 0.75));
   }
 

@@ -245,6 +245,26 @@ for (const sex of ['male', 'female']) {
   assert.ok(knee.land < 18 && knee.stand < 14 && knee.swing > 48 && speed > 1.05 && speed < 1.35, `${sex}: chůze ${JSON.stringify(knee)} ${speed.toFixed(2)} m/s`);
 }
 
+// Při vykročení s otočením jde noha skoro přímo a stojnou jen těsně mine, neopisuje kolem ní široký oblouk.
+for (const angle of [45, 90, 120, 135, 150, -150, 179, -179]) {
+  const brain = new Brain();
+  brain.setRig(loadRig('male'));
+  for (let i = 0; i < 60; i++) brain.update(DT);
+  brain.walkTo(4 * Math.sin(angle * Math.PI / 180), 4 * Math.cos(angle * Math.PI / 180));
+  let step = null, from = null, count = 0;
+  for (let t = 0; t < 10 && count < 4; t += DT) {
+    const before = { l: { ...brain.feet.l }, r: { ...brain.feet.r } };
+    brain.update(DT);
+    if (!brain.move) continue;
+    const { cur } = brain.move;
+    if (cur !== step) { step = cur; from = before[cur.f]; count++; }
+    const foot = brain.feet[cur.f], stand = brain.feet[cur.f === 'l' ? 'r' : 'l'], length = Math.hypot(cur.x - from.x, cur.z - from.z);
+    const aside = Math.abs((foot.x - from.x) * (cur.z - from.z) - (foot.z - from.z) * (cur.x - from.x)) / length;
+    assert.ok(aside < 0.2, `otočení ${angle}°, krok ${count}: noha zanáší ${(100 * aside).toFixed(0)} cm do strany`);
+    assert.ok(Math.hypot(foot.x - stand.x, foot.z - stand.z) > 0.1, `otočení ${angle}°, krok ${count}: noha naráží do stojné`);
+  }
+  assert.equal(count, 4, `otočení ${angle}°: postava nevykročila`);
+}
 // Otočení na místě zvládne jedním krokem, před chůzí se otočí při vykročení. Špička stojné nohy přitom neklouže.
 for (const sex of ['male', 'female']) for (const params of Object.values(SHAPES)) for (const angle of [30, -90, 135, 180, -180]) {
   for (const way of ['turn', 'walk', 'near', 'home']) {
