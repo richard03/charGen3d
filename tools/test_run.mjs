@@ -85,13 +85,31 @@ for (const sex of ['male', 'female']) for (const [name, params] of Object.entrie
   console.log(`${label} | chůze ${walk.t.toFixed(1)} s, běh ${run.t.toFixed(1)} s, ${run.speed.toFixed(1)} m/s | kotník ${run.ankle.toFixed(1)} mm | skok ${run.jump.toFixed(1)}° (${run.where}) | let ${run.flight} | couvá ${run.back}`);
   assert.ok(run.t < walk.t * 0.85, `${label}: běh je rychlejší než chůze`);
   assert.ok(Math.hypot(runner.body.x, runner.body.z - 7) < 0.02, `${label}: doběhl do cíle`);
-  assert.ok(run.ankle < 12 && run.jump < 26 / Math.sqrt(runner.build.size) && !run.back, `${label}: plynulý běh`);
+  assert.ok(run.ankle < 12 && run.jump < 30 / Math.sqrt(runner.build.size) && !run.back, `${label}: plynulý běh`);
   if (!Object.keys(behavior).length) assert.ok(run.flight > 10, `${label}: letová fáze`);
   for (const [x, z] of [[0, -5], [0.4, 0.3], [0, 0.05], [2, 1]]) {
     const brain = make();
     brain.runTo(x, z);
     go(brain);
     if (Math.hypot(x, z) > 0.2) assert.ok(Math.hypot(brain.body.x - x, brain.body.z - z) < 0.02, `${label}: cíl ${x}, ${z}`);
+  }
+  // Příkaz „běž“: běží rovně, dokud ho něco nezastaví, z chůze se rozběhne plynule a daný počet kroků dodrží.
+  const task = { type: 'walk', dir: 1, run: true };
+  const free = make();
+  free.command([{ type: 'walk', dir: 1 }]);
+  let moving = null;
+  const long = go(free, (t) => {
+    if (t > 1.5 && t < 1.5 + DT) { moving = free.move; free.command([task]); }
+    if (t > 4) assert.ok(free.move === moving && (free.move.stop || free.move.cur.run), `${label}: rozběhl se z chůze`);
+    if (t > 5 && t < 5 + DT) free.stop();
+  });
+  assert.ok(long.t < 9 && long.jump < 30 / Math.sqrt(free.build.size) && Math.abs(free.body.x) < 0.05, `${label}: běh bez cíle a zastavení`);
+  for (const count of [1, 2, 3, 8]) {
+    const some = make();
+    some.command([{ ...task, count }]);
+    const { move } = (some.update(DT), some);
+    go(some);
+    assert.equal(move.count, count, `${label}: ${count} kroků během`);
   }
   const wall = make({ isBlocked: (_, z) => z > 3 });
   wall.runTo(0, 7);

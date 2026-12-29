@@ -48,7 +48,12 @@ check('otoč se o 90 stupňů doprava', [['all', 'turn', -90, 0]]);
 check('čelem vzad', [['all', 'turn', 180, 0]]);
 check('ukloň se', [['all', 'bow', 1, 0]]);
 check('úklon vpravo', [['all', 'sideBend', 1, -1]]);
-check('běž doleva, stůj', [['all', 'turn', 90, 0], ['all', 'walk', null, 1], ['all', 'stop', null, 0]]);
+check('jdi doleva, stůj', [['all', 'turn', 90, 0], ['all', 'walk', null, 1], ['all', 'stop', null, 0]]);
+for (const text of ['běž', 'běh', 'utíkej', 'rozběhni se', 'sprintuj']) assert.deepEqual(parseCommand(text).orders[0].tasks, [{ type: 'walk', dir: 1, count: undefined, run: true }], text);
+check('běž doprava 5 kroků', [['all', 'turn', -90, 0], ['all', 'walk', 5, 1]]);
+check('kotoul', [['all', 'roll', 1, 0]]);
+check('dva kotouly vzad a skoč', [['all', 'roll', 2, 0], ['all', 'jump', 1, 0]]);
+assert.equal(parseCommand('kotoul dozadu').orders[0].tasks[0].back, true);
 assert.deepEqual(parseCommand('blabla').unknown, ['blabla']);
 
 // Popis postavy. Slova znamenají konkrétní hodnoty, nikdy posun od současné.

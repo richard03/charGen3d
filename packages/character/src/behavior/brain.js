@@ -3,11 +3,13 @@ import { ACTIONS, FIDGETS, RELAXED } from './actions.js';
 import { Leg } from './leg.js';
 import { solveArms } from './arms.js';
 import { runArm, runLeg, toeOff } from './gait.js';
+import { CHAIN, ROLL_TIME, Roll } from './roll.js';
 import { DEFAULT_BEHAVIOR, lame } from './behavior.js';
 import { AFTER_ORDER, AFTER_STOP, PAUSES, mannerOf } from './manners.js';
 
 const { clamp, lerp, degToRad, radToDeg } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
+const AHEAD_OVER = new THREE.Vector3(1, 0, 0); // osa, kolem které se tělo převaluje dopředu
 const GRAVITY = 9.81;
 const LEG = 0.79; // délka nohy původní postavy, pro kterou jsou zadané délky kroků
 const SIDES = ['l', 'r'];
@@ -25,10 +27,22 @@ const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 const RUN = { length: 1.4, time: [0.35, 0.325], turn: [18, 42], strike: 0.5 };
 const RUN_POSE = { 'pelvis.flex': 6, 'spine_03.flex': -2, 'neck_01.flex': -2, 'head.flex': -5, 'lowerarm.flex': 84, 'upperarm.flex': -16, 'upperarm.abduct': 5, 'upperarm.rotate': -8,
   ...Object.fromEntries(FINGERS.flatMap((f) => [[`${f}_01.flex`, 34], [`${f}_02.flex`, 40], [`${f}_03.flex`, 22]])) };
+const ENDLESS = 1e4; // cíl běhu bez cíle (m)
 const SAME_GOAL = 0.3; // druhé kliknutí dvojkliku nemusí být přesně tam, kde první (m)
 const HEEL_SPEED = 60; // nejrychlejší návrat automaticky zvednuté paty (°/s)
 const COM_AHEAD = 0.045; // těžiště stojícího člověka je kousek před kotníky
 const FASTEST = 2; // rychlejší kroky už nohy nestíhají plynule
+const ROLL_BLEND = [0.35, 0.5]; // jak dlouho postava přechází do kotoulu a z něj (s)
+const ROLL_FROM = [0.12, 0.3]; // kde v dráze kotoulu začne ten, kdo jde a kdo běží (s): dřep vynechá, tělo jde k zemi rovnou
+const ROLL_JOIN = 0.6; // kdy už se pohyb z chůze a běhu kryje s dráhou kotoulu (s)
+const ROLL_OUT = [2.08, 2.4]; // odkud se dá z kotoulu rovnou vykročit a odkud dělat cokoli jiného (s)
+const ROLL_FADE = 0.4; // jak dlouho přitom kotoul doznívá (s)
+const LEG_LOOSE = 0.34; // za jak dlouho se odražená noha sbalí k tělu (s)
+const STEER = 34; // o kolik nejvýš chodec zatočí jedním krokem (°)
+const SHARP = 110; // do ostřejší zatáčky chodec radši zastaví (°)
+const RETHINK = { walk: 0.58, run: 0.4 }; // do jaké části opory jde ještě změnit další krok
+const GESTURE_TAIL = 0.2; // jaký díl návratu do stoje už překryje další pohyb
+const EARLY = 0.3; // o kolik dřív, než chodidlo dosedne, může začít další pohyb (s)
 const smooth = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
 const rand = (a, b) => a + Math.random() * (b - a);
 const other = (f) => (f === 'l' ? 'r' : 'l');
@@ -83,6 +97,8 @@ export class Brain {
     this.queue = [];
     this.gesture = null;
     this.move = null;
+    this.roll = null; // probíhající kotoul
+    this.pelvis = null; // poloha, rychlost a předklon pánve v posledním snímku
     this.body = { x, z, yaw };
     this.feet = Object.fromEntries(SIDES.map((f) => [f, { ...this.footAt(this.body, f, IDLE_STANCE), y: 0, pitch: 0, auto: 0 }]));
     this.stance = IDLE_STANCE;
@@ -163,7 +179,13 @@ export class Brain {
   // --- příkazy ---
   // Příkaz má přednost před vlastní činností: ta se přeruší a postava se k ní po splnění za chvíli vrátí.
   command(tasks) {
-    if (tasks.length) this.takeOver();
+    if (!tasks.length) return;
+    this.takeOver();
+    // Cesta bez konce i cesta na kliknutí nový příkaz neodkládá. Co jde dělat za chůze, ji nechá být.
+    if (tasks.some((task) => !ACTIONS[task.name]?.upper)) {
+      this.queue = this.queue.filter((task) => !task.goal);
+      if (this.travels) this.move.released = true;
+    }
     for (const task of tasks) {
       if (task.type === 'stop') {
         this.stop();
@@ -184,7 +206,15 @@ export class Brain {
     this.takeOver();
     if (this.move?.run && !this.move.stop) {
       this.queue = [];
-      this.move.goal = { x, z };
+      Object.assign(this.move, { goal: { x, z }, endless: false, limit: undefined, released: false, changed: true });
+      return;
+    }
+    // Chodec zatočí za chůze, jen dozadu a hodně blízko se radši otočí na místě.
+    const at = this.move?.cur?.at;
+    if (at && this.move.cur.dir > 0 && !this.move.stop && Math.hypot(x - at.x, z - at.z) > 1.6 * this.stride
+      && Math.abs(radToDeg(wrap(Math.atan2(x - at.x, z - at.z) - at.yaw))) < SHARP) {
+      this.queue = [];
+      Object.assign(this.move, { aim: { x, z }, goal: null, heading: null, endless: false, released: false, changed: true, speed: this.tempo(CLICK_SPEED) });
       return;
     }
     this.stop();
@@ -195,8 +225,9 @@ export class Brain {
   runTo(x, z) {
     const near = (task) => task?.goal && !task.stop && Math.hypot(task.goal.x - x, task.goal.z - z) < SAME_GOAL;
     const task = this.own ? null : [this.move, ...this.queue].find(near);
-    if (task) { task.run = true; return; }
+    if (task) { task.run = true; task.changed = true; return; }
     this.walkTo(x, z);
+    if (this.move?.aim) { Object.assign(this.move, { run: true, goal: this.move.aim, aim: null }); return; }
     if (this.queue[0]) this.queue[0].run = true;
   }
 
@@ -204,10 +235,27 @@ export class Brain {
     this.queue = [];
     if (this.gesture?.def.finish) this.gesture.left = 1;
     else this.gesture = null;
-    if (this.move) this.move.stop = true;
+    this.halt();
   }
 
-  get busy() { return Boolean(this.gesture || this.move?.task || this.queue.length); }
+  // Postoj, do kterého se zastavuje: když čeká dřep nebo box, nohy se postaví rovnou pro něj.
+  stopStance() {
+    const next = (this.move.stop || !this.travels) && this.queue[0];
+    return this.move.stance = (next && ACTIONS[next.name]?.stance) || IDLE_STANCE;
+  }
+
+  // Je na cestě, kterou nový příkaz přeruší? Daný počet kroků vždycky dokončí.
+  get travels() {
+    const { move } = this;
+    return Boolean(move && !move.limit && (move.endless || move.goal || move.aim));
+  }
+
+  // Zastaví, jakmile to krok dovolí.
+  halt() {
+    if (this.move && !this.move.stop) Object.assign(this.move, { stop: true, changed: true });
+  }
+
+  get busy() { return Boolean(this.gesture || this.roll || this.move?.task || this.queue.length); }
 
   // Vlastní činnost bez příkazu. Místo, kde se postava zdržuje, je tam, kde skončil poslední příkaz.
   liveOwnLife(dt) {
@@ -234,16 +282,41 @@ export class Brain {
 
   think() {
     const next = this.queue[0];
-    if (this.gesture || !next) return;
+    if (!next) return;
     const def = next.type === 'gesture' && ACTIONS[next.name];
-    // Gesta horní poloviny těla jdou dělat i za chůze, ostatní úkoly nekonečnou chůzi ukončí.
-    if (this.move && !(def?.upper && this.move.endless)) {
-      if (this.move.endless && this.move.count >= 4) this.move.stop = true;
-      return;
+    if (this.gesture) {
+      // Poslední úsek gesta je jen návrat do klidu, další pohyb může začít místo něj.
+      const { t, left, tracks: { frames } } = this.gesture;
+      const [before, last] = [frames.at(-3)?.[0] ?? 0, frames.at(-2)[0]];
+      const end = this.gesture.def.upper ? last : last - GESTURE_TAIL * (last - before);
+      if (left > 1 || t < end) return;
+      this.gesture = null;
     }
-    if (def?.stance && this.stance !== def.stance) {
-      this.startMove(this.restance(def.stance), { task: true, stance: def.stance });
-      return;
+    if (this.roll && !this.leaveRoll(next)) return;
+    const { move } = this;
+    if (move) {
+      if (this.travels && !move.stop) {
+        // Gesta horní poloviny těla jdou dělat i za chůze, ostatní úkoly ji ukončí.
+        if (!def?.upper) {
+          if (!move.released && !(move.endless && move.count >= 4)) return;
+          if (this.redirect(next)) return;
+          if (!this.canDive(next)) this.halt();
+          return;
+        }
+      } else {
+        // Po posledním z daného počtu kroků se nezastavuje, když se dá rovnou pokračovat.
+        if (!move.stop && !def && move.next && (!move.next.at || move.next.over) && this.redirect(next)) return;
+        // Než poslední krok dosedne, gesto už se rozbíhá.
+        const landing = def && !move.next && !(move.prep > 0) && move.cur.time - move.t < EARLY;
+        if (!landing || (def.stance && move.stance !== def.stance)) return;
+      }
+    } else {
+      // Do kotoulu jde i z rozkročení po dřepu, jen nohy musí být vedle sebe.
+      const stance = next.type === 'roll' && !this.roll && (!this.stance || this.stance.ahead) ? IDLE_STANCE : def?.stance;
+      if (stance && this.stance !== stance) {
+        this.startMove(this.restance(stance), { task: true, stance });
+        return;
+      }
     }
     this.queue.shift();
     // Otočení před chůzí je součástí prvního kroku.
@@ -252,7 +325,8 @@ export class Brain {
       return;
     }
     if (def) this.gesture = { def, t: 0, left: next.count, tracks: this.compile(def.keys(next)) };
-    else if (next.type === 'walk') this.startMove(this.walkSteps(next), { task: true, endless: !next.count && !next.to, speed: next.speed, goal: next.goal, run: next.run });
+    else if (next.type === 'walk') this.startMove(this.walkSteps(next), { task: true, endless: !next.count && !next.to, speed: next.speed, goal: next.goal, run: next.run, limit: next.run && next.count });
+    else if (next.type === 'roll') this.startRoll(next);
     else if (next.type === 'sidestep') this.startMove(this.sideSteps(next), { task: true });
     else if (next.type === 'turn') this.startMove(this.turnSteps(next), { task: true });
     else if (next.type === 'face') {
@@ -262,6 +336,68 @@ export class Brain {
       // Trasu počítáme až po dokončení kroků z předchozího příkazu.
       this.queue.unshift(...this.wayTo({ ...next, arrive: true }, this.center()));
     } else if (next.type === 'home') this.queue.unshift(...this.wayHome());
+  }
+
+  // Změna směru nebo přechod mezi chůzí a během bez zastavení. Vrací, jestli to jde.
+  redirect(next) {
+    const { move } = this;
+    const at = move.cur.at;
+    const flow = at && move.cur.dir > 0 && this.flowsInto(next);
+    if (!flow) return false;
+    const { then, angle } = flow;
+    const yaw = (move.heading ?? at.yaw) + degToRad(angle);
+    const ahead = { x: at.x + Math.sin(yaw) * ENDLESS, z: at.z + Math.cos(yaw) * ENDLESS };
+    const way = { endless: true, released: false, limit: undefined, changed: true, aim: null, heading: yaw, count: 4 };
+    if (then.type === 'walk') {
+      if (then.count) Object.assign(way, { endless: false, limit: then.count, count: 0 });
+      Object.assign(move, way, { run: Boolean(then.run), goal: then.run ? ahead : null, speed: this.tempo(1) });
+      this.queue.splice(0, angle ? 2 : 1);
+      return true;
+    }
+    if (!angle) return false;
+    // „Kotoul doleva“: nejdřív zatočí a pak se překulí.
+    Object.assign(move, way, { released: true, goal: move.run ? ahead : null });
+    this.queue.shift();
+    return true;
+  }
+
+  // Dá se do úkolu next přejít za chůze nebo běhu? Otočení před ním se změní v zatáčku.
+  flowsInto(next) {
+    const angle = next?.type === 'turn' ? next.angle : 0;
+    const then = angle ? this.queue[1] : next;
+    if (then?.type === 'walk' && then.dir > 0 && !then.to) return then.run || this.move.run || Math.abs(angle) <= SHARP ? { then, angle } : null;
+    return then?.type === 'roll' && !then.back && Math.abs(angle) <= SHARP ? { then, angle } : null;
+  }
+
+  // Jde kotoul udělat rovnou z chůze nebo běhu? Začne, až dopadne chodidlo.
+  canDive(next) {
+    const at = this.move.cur.at;
+    if (next.type !== 'roll' || next.back || !at || this.move.cur.dir < 0) return false;
+    const { heading } = this.move;
+    const yaw = heading ?? at.yaw;
+    const far = 2.8 * this.build.size; // kotoul i s doletem
+    return this.isFree(at, yaw, far);
+  }
+
+  isFree({ x, z }, yaw, far) {
+    const steps = Math.ceil(Math.abs(far) / 0.2);
+    for (let i = 1; i <= steps; i++) {
+      const d = far * i / steps;
+      if (this.isBlocked(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d, x, z)) return false;
+    }
+    return true;
+  }
+
+  // Další pohyb nečeká, až postava po kotoulu úplně vstane.
+  leaveRoll(next) {
+    const { roll } = this;
+    if (roll.out !== null) return true;
+    if (next.type === 'roll') return roll.t >= CHAIN[roll.plan.back ? 'back' : 'ahead'].out;
+    const walks = next.type === 'walk' && next.dir > 0 && !(Math.abs(next.turn) >= TURN.step) && !roll.plan.back;
+    if (roll.t < ROLL_OUT[walks ? 0 : 1]) return false;
+    this.finishRoll();
+    roll.out = roll.t;
+    return true;
   }
 
   wayTo({ x, z, arrive = false, own = false, goal, run }, from) {
@@ -317,10 +453,11 @@ export class Brain {
   // Generátory vydávají jednotlivé došlapy. Čtou se o krok napřed, aby tělo znalo směr dalšího pohybu.
   // pivot = směr, do kterého se během kroku protočí stojná noha, heading = kam se postava celkem otáčí (hlava a trup jdou napřed).
   // push/strike/pre = náklon chodidla ve ° při odrazu, při došlapu a před odrazem, gain = míra přenesení váhy.
-  *walkSteps({ dir, count, to, arrive, turn = 0 }) {
-    const c = this.center();
+  // on = krok, na který chůze plynule navazuje.
+  *walkSteps({ dir, count, to, arrive, turn = 0, on }) {
+    const c = on ? { ...on.at } : this.center();
     const { yaw } = c;
-    let f = this.load.x >= 0 ? 'r' : 'l'; // vykročí odlehčená noha
+    let f = on ? other(on.f) : this.load.x >= 0 ? 'r' : 'l'; // vykročí odlehčená noha
     const turning = Math.abs(turn) >= TURN.step;
     c.yaw += degToRad(turn);
     if (turning) {
@@ -364,9 +501,23 @@ export class Brain {
     const line = { x: c.x, z: c.z };
     let advance = step;
     let made = 0;
-    while (made < (count ?? Infinity) && !this.move.stop) {
+    const { aim } = this.move;
+    while (made < (count ?? this.move.limit ?? Infinity) && !this.move.stop) {
+      const { heading } = this.move;
+      const wanted = this.move.aim ? Math.atan2(this.move.aim.x - line.x, this.move.aim.z - line.z) : heading;
+      if (dir > 0 && !this.move.run && (this.move.aim ? this.move.aim !== aim || !to : heading != null)) {
+        // Zatáčka za chůze: každý krok kus. K cíli pak dojde rovně.
+        const off = wrap(wanted - c.yaw);
+        c.yaw += clamp(off, -degToRad(STEER), degToRad(STEER));
+        if (this.move.aim && Math.abs(off) <= degToRad(STEER)) {
+          yield* this.walkSteps({ dir, to: this.move.aim, arrive: true, on: { at: { ...line, yaw: c.yaw }, f: other(f) } });
+          return;
+        }
+      }
       if (this.move.run) {
-        yield* this.runSteps({ ...line, yaw: made ? at.yaw : c.yaw }, f, made > 0 ? advance : 0);
+        // Bez cíle běží rovně, dokud ho něco nezastaví.
+        this.move.goal ??= { x: line.x + Math.sin(c.yaw) * ENDLESS, z: line.z + Math.cos(c.yaw) * ENDLESS };
+        yield* this.runSteps({ ...line, yaw: made ? at.yaw : c.yaw }, f, made > 0 ? advance : on?.length ?? 0);
         return;
       }
       advance = ahead(f) * fix * (made ? 1 : short);
@@ -385,14 +536,19 @@ export class Brain {
       const spin = turning && (made === 0 || (made === 1 && part < 1)) ? angle * (made ? 1 - part : part) : 0;
       const facing = turning && !made ? yaw + spin : c.yaw;
       Object.assign(at, { x, z, yaw: facing + (drunk && !last ? degToRad(rand(-5, 5)) : 0) });
-      this.move.count = ++made;
+      made++;
+      this.move.count++;
       const stance = arrive && last ? IDLE_STANCE : drunk ? { width: rand(0.075, 0.115), toe: 11 } : walkStance;
       const shape = gaitOf(f, advance);
       if (spin) Object.assign(shape, { pivot: facing, spin, heading: c.yaw, time: Math.max(shape.time, 0.6 + 0.26 * Math.abs(spin)), strike: shape.strike * 0.4 });
-      yield { f, ...this.footAt(at, f, stance), ...shape };
+      // Z kroku s otočením se nenavazuje, dokud se otočení nedokončí.
+      yield { f, ...this.footAt(at, f, stance), ...shape, dir, length: advance, at: !spin && { ...line, yaw: c.yaw } };
       f = other(f);
     }
-    if (made) yield { f, ...this.footAt(at, f, IDLE_STANCE), ...gaitOf(f, advance), strike: 0, time: time * 1.1 };
+    if (!made && !on) return;
+    const end = this.stopStance();
+    yield { f, ...this.footAt(at, f, end), ...gaitOf(f, advance), strike: 0, time: time * (end === IDLE_STANCE ? 1.1 : 0.85) };
+    if (end !== IDLE_STANCE) yield { f: other(f), ...this.footAt(at, other(f), end), time: 0.32, push: 10, strike: 0, gain: 0.6 };
   }
 
   // Kde je kotník proti kyčli (dopředu a nahoru) ve fázi běhového cyklu.
@@ -430,7 +586,7 @@ export class Brain {
       const land = this.runAnkle(0, speed).ahead - this.ankleOver(strike).ahead;
       const leave = this.runAnkle(toeOff(speed), speed).ahead - this.ankleOver(push).ahead;
       const flight = clamp(1 - (land - leave) / Math.max(length, 0.01), 0, 0.6);
-      const step = { f, ...this.footAt(line, f, stance), run: true, first, flight, power, speed, time, push, strike, pre: push * 0.5, swing: 1, gain: 0.25,
+      const step = { f, ...this.footAt(line, f, stance), run: true, first, flight, power, speed, time, push, strike, pre: push * 0.5, swing: 1, gain: 0.25, dir: 1, length, at: { ...line },
         body: { x: line.x - Math.sin(line.yaw) * land, z: line.z - Math.cos(line.yaw) * land, yaw: line.yaw } };
       first = false;
       return step;
@@ -445,8 +601,31 @@ export class Brain {
       return far;
     };
     let brake = null; // zbývající brzdné kroky
-    for (let count = 0; count < 400; count++) {
+    // Bez určeného počtu kroků přejde na příkaz do chůze: krok zkrátí a tělo přestane létat.
+    const slowed = () => !this.move.run && !this.move.stop;
+    for (let count = 0; this.move.endless || count < 400; count++) {
+      if (slowed()) {
+        const walk = 0.74 * LEG * this.stride * this.manner.step;
+        while (last > walk * 1.35 && slowed()) {
+          last = Math.max(walk * 1.1, last * 0.62);
+          if (this.move.heading != null) line.yaw += clamp(wrap(this.move.heading - line.yaw), -degToRad(STEER), degToRad(STEER));
+          if (clear(last) < last) break;
+          line.x += Math.sin(line.yaw) * last;
+          line.z += Math.cos(line.yaw) * last;
+          this.move.count++;
+          const step = make(last);
+          yield last > walk * 1.35 ? step : { ...step, flight: 0, body: undefined, push: 36, pre: 18 };
+          f = other(f);
+        }
+        if (slowed()) { yield* this.walkSteps({ dir: 1, on: { at: { ...line }, f: other(f), length: last } }); return; }
+      }
       const { goal } = this.move;
+      const flow = this.flowsInto(this.queue[0]);
+      // Když se dá rovnou pokračovat dalším příkazem, před koncem se nebrzdí.
+      const dive = flow && (flow.then.type === 'walk' || flow.angle || clear(2.8 * this.build.size) >= 2.8 * this.build.size);
+      const { limit } = this.move; // kolik kroků má uběhnout
+      const over = Boolean(limit && dive && this.move.count >= limit); // krok navíc jen drží tempo, než naváže další příkaz
+      if (limit && !dive && !brake && this.move.count >= Math.max(1, limit - 2)) brake = [0.6, 0.3].slice(0, Math.max(0, limit - this.move.count)).map((k) => k * last);
       const dx = goal.x - line.x;
       const dz = goal.z - line.z;
       const left = Math.hypot(dx, dz);
@@ -479,11 +658,12 @@ export class Brain {
       last = length;
       this.move.count++;
       this.effort = Math.min(1, this.effort + 0.035);
-      yield make(length);
+      yield { ...make(length), over };
       f = other(f);
     }
     if (first) return;
-    for (let i = 0; i < 2; i++, f = other(f)) yield { ...make(0, IDLE_STANCE), body: { ...line }, flight: 0, strike: 0, push: 14, time: 0.34 / pace };
+    const end = this.stopStance();
+    for (let i = 0; i < 2; i++, f = other(f)) yield { ...make(0, end), body: { ...line }, at: null, flight: 0, strike: 0, push: 14, time: 0.34 / pace };
   }
 
   *sideSteps({ side, count }) {
@@ -520,7 +700,7 @@ export class Brain {
 
   *restance(stance) {
     const c = this.center();
-    for (const f of SIDES) yield { f, ...this.footAt(c, f, stance), time: 0.4, push: 10, strike: 0, gain: 0.6 };
+    for (const f of SIDES) yield { f, ...this.footAt(c, f, stance), time: 0.32, push: 10, strike: 0, gain: 0.6 };
   }
 
   // Menší postava dělá kratší, ale rychlejší kroky.
@@ -529,8 +709,11 @@ export class Brain {
     return step && { ...step, time: step.time * Math.sqrt(this.build.size) / (step.run ? 1 : this.move.speed) };
   }
 
+  tempo(speed) { return Math.min(Math.max(FASTEST, speed), speed * this.manner.speed); }
+
   startMove(steps, { speed = 1, ...opts } = {}) {
-    this.move = { steps, speed: opts.task ? Math.min(Math.max(FASTEST, speed), speed * this.manner.speed) : speed, count: 0, ...opts, from: this.center(), slope: { x: 0, z: 0, yaw: 0 }, t: 0, prep: PREP };
+    // Z kotoulu vykročí rovnou, váha už se přenáší.
+    this.move = { steps, speed: opts.task ? this.tempo(speed) : speed, count: 0, ...opts, from: this.center(), slope: { x: 0, z: 0, yaw: 0 }, t: 0, prep: this.roll ? 0 : PREP };
     this.move.cur = this.nextStep(steps);
     if (!this.move.cur) { this.move = null; return; } // cesta je hned zablokovaná
     this.move.next = this.nextStep(steps);
@@ -543,6 +726,8 @@ export class Brain {
     m.airborne = m.takeoff ? m.flown : 0;
     m.takeoff = null;
     m.lifted = null;
+    m.since = 0; // od které části kroku platí dráha těla
+    m.placed = 0; // v které části kroku tělo naposledy bylo
     const { x, z, yaw } = m.start;
     m.lift = (m.cur.lift ?? 1) * this.stride * (0.018 + 0.03 * Math.min(1, (Math.hypot(m.cur.x - x, m.cur.z - z) + Math.abs(m.cur.yaw - yaw) * 0.2) / 0.5));
     m.settle = this.feet[other(m.cur.f)].pitch; // noha, která právě došlápla
@@ -550,19 +735,57 @@ export class Brain {
     m.planted = { ...this.feet[stand] };
     const after = { ...this.feet, [m.cur.f]: m.cur };
     if (m.cur.pivot !== undefined) after[stand] = this.pivoted(m.planted, stand, m.cur.pivot, IDLE_STANCE.toe);
+    m.after = after;
     m.to = m.cur.body ?? this.center(after);
+    m.origin = m.from;
+    this.aimBody();
+  }
+
+  // Rychlost těla na konci kroku podle toho, kam povede další.
+  aimBody() {
+    const m = this.move;
+    const { after } = m;
     m.endSlope = { x: 0, z: 0, yaw: 0 };
     if (m.next) {
       const beyond = m.next.body ?? this.center({ ...after, [m.next.f]: m.next,
         ...(m.next.pivot !== undefined && { [other(m.next.f)]: this.pivoted(after[other(m.next.f)], other(m.next.f), m.next.pivot, IDLE_STANCE.toe) }) });
       const flow = m.next.f === m.cur.f ? 0.3 : 1; // když jde znovu tatáž noha, musí se mezitím odrazit ze země
-      for (const k of ['x', 'z', 'yaw']) m.endSlope[k] = flow * (beyond[k] - m.from[k]) / (m.cur.time + m.next.time);
+      for (const k of ['x', 'z', 'yaw']) m.endSlope[k] = flow * (beyond[k] - m.origin[k]) / (m.cur.time + m.next.time);
     }
+  }
+
+  // Další krok je naplánovaný předem. Když mezitím přišel příkaz, naplánuje se znovu a tělo na něj naváže odtud, kde je.
+  rethink() {
+    const m = this.move;
+    const { cur } = m;
+    const u = clamp(m.t / cur.time, 0, 1);
+    if (u > (cur.run ? RETHINK.run * (1 - cur.flight) : RETHINK.walk)) return;
+    m.changed = false;
+    if (!cur.at) return;
+    if (m.next?.at) m.count--;
+    m.steps = cur.run ? this.runSteps(cur.at, other(cur.f), cur.length) : this.walkSteps({ dir: cur.dir, on: cur });
+    m.next = this.nextStep(m.steps);
+    if (m.placed > m.since) {
+      const slope = this.bodySpeed(m.placed);
+      m.from = { ...this.body };
+      m.slope = slope;
+      m.since = m.placed;
+    }
+    this.aimBody();
+  }
+
+  bodySpeed(u) {
+    const m = this.move;
+    const T = m.cur.time * (1 - m.since);
+    const v = (u - m.since) / (1 - m.since);
+    return Object.fromEntries(['x', 'z', 'yaw'].map((k) => [k, (m.to[k] - m.from[k]) * 6 * v * (1 - v) / T
+      + m.slope[k] * (1 - v) * (1 - 3 * v) - m.endSlope[k] * v * (2 - 3 * v)]));
   }
 
   updateMove(dt) {
     const m = this.move;
     if (!m) return;
+    if (m.changed) this.rethink();
     if (m.prep > 0) {
       // Nejdřív se přenese váha a odlehčená pata se začne zvedat.
       m.prep -= dt * m.speed;
@@ -578,12 +801,15 @@ export class Brain {
     else this.walkFeet(m, u);
 
     // Tělo jede plynule mezi středy došlapů (Hermitova křivka).
+    const v = (u - m.since) / (1 - m.since);
     for (const key of ['x', 'z', 'yaw']) {
-      this.body[key] = lerp(m.from[key], m.to[key], smooth(u))
-        + T * (m.slope[key] * u * (1 - u) ** 2 - m.endSlope[key] * u * u * (1 - u));
+      this.body[key] = lerp(m.from[key], m.to[key], smooth(v))
+        + T * (1 - m.since) * (m.slope[key] * v * (1 - v) ** 2 - m.endSlope[key] * v * v * (1 - v));
     }
+    m.placed = u;
     if (s.around && u < 1) this.bodyAround(m, u);
     if (u < 1) return;
+    if (this.dive()) return;
     m.from = m.to;
     m.slope = m.endSlope;
     m.t -= T;
@@ -673,6 +899,176 @@ export class Brain {
       m.flown = s.time * s.flight;
       fly(stand, m.takeoff, m.next, ((u - ground) * s.time) / (m.flown + m.next.time));
     }
+  }
+
+  // --- kotoul ---
+  // Připraví kotoul od místa origin. Vrátí false, když na něj není místo.
+  startRoll({ back = false, count = 1 }, enter = null) {
+    const { rig, legs } = this;
+    const prior = this.roll;
+    const plan = prior?.plan.back === back && prior.plan.rig === rig ? prior.plan : new Roll(rig, { legs, rest: this.pelvisRest, masses: MASSES, ahead: COM_AHEAD, back });
+    // Druhý kotoul za sebou začíná rovnou ve dřepu, ve kterém první skončil.
+    enter ??= prior && { t: CHAIN[back ? 'back' : 'ahead'].from, join: CHAIN[back ? 'back' : 'ahead'].from + CHAIN.join };
+    const from = enter?.landing ? this.diveFrom(plan, enter) : this.center();
+    // Kotoul nejde zastavit uprostřed, musí na něj být místo celou cestu.
+    if (!this.isFree(from, from.yaw, plan.distance)) {
+      this.queue = this.queue.filter((task) => task.type !== 'roll');
+      if (prior && prior.out === null) prior.last = true;
+      return false;
+    }
+    if (count > 1) this.queue.unshift({ type: 'roll', back, count: count - 1 });
+    const to = { x: from.x + Math.sin(from.yaw) * plan.distance, z: from.z + Math.cos(from.yaw) * plan.distance, yaw: from.yaw };
+    const feet = Object.fromEntries(SIDES.map((f) => [f, { from: { ...this.feet[f] }, to: this.footAt(to, f, IDLE_STANCE), loose: null }]));
+    this.roll = { plan, from, to, feet, t: enter?.t ?? 0, w: 0, now: null, out: null, enter, prior, start: { ...this.body } };
+    if (enter) {
+      const { pos, speed, over } = this.pelvis;
+      Object.assign(enter, { pos: pos.clone(), over, speed: speed.clone().divideScalar(this.rollRate(this.roll)) });
+      if (enter.landing) this.loosen(other(enter.landing));
+    }
+    this.effort = Math.min(1, this.effort + 0.16);
+    return true;
+  }
+
+  // Rychlost přehrávání: menší postava se překulí rychleji, z běhu má kotoul zpočátku větší švih.
+  rollRate({ t, enter }) {
+    return Math.min(1.25, this.manner.speed) / Math.sqrt(this.build.size) * (1 + 0.25 * (enter?.run ?? 0) * (1 - smooth(t / 1.8)));
+  }
+
+  // Došlápnutím se chůze nebo běh změní v kotoul: odrazí se jen noha, která právě dopadla.
+  dive() {
+    const m = this.move;
+    const next = this.queue[0];
+    if (next?.type !== 'roll' || next.back || this.gesture || m.stop || !m.cur.at || m.cur.dir < 0) return false;
+    const under = this.travels;
+    if (under && m.next?.at && !m.released && !(m.endless && m.count >= 4)) return false;
+    if (!under && m.next?.at && !m.next.over) return false; // daný počet kroků nejdřív dojde
+    if (m.heading != null && Math.abs(wrap(m.heading - this.body.yaw)) > 0.12) return false;
+    const speed = Math.hypot(m.endSlope.x, m.endSlope.z);
+    const run = clamp((speed / this.stride - 1.2) / 2.4, 0, 1);
+    const { queue } = this;
+    this.queue = queue.slice(1);
+    if (this.startRoll(next, { t: lerp(...ROLL_FROM, run), join: ROLL_JOIN, landing: m.cur.f, run })) { this.move = null; return true; }
+    this.queue = queue;
+    this.halt();
+    return false;
+  }
+
+  // Odkud by musel kotoul začínat, aby na něj tělo plynule navázalo svou rychlostí.
+  diveFrom(plan, { t, join }) {
+    const { yaw } = this.body;
+    const { pos, speed } = this.pelvis;
+    const rate = this.rollRate({ t, enter: null });
+    const now = plan.read(join);
+    const after = (plan.read(join + 0.02).s - now.s) / 0.02;
+    const ahead = speed.x * Math.sin(yaw) + speed.z * Math.cos(yaw);
+    const d = (Math.max(0, ahead) / rate + after) / 2 * (join - t) - now.s;
+    return { x: pos.x + Math.sin(yaw) * d, z: pos.z + Math.cos(yaw) * d, yaw };
+  }
+
+  // Noha se pustí země a z úhlů, které právě má, se plynule sbalí.
+  loosen(f) {
+    const { roll } = this;
+    roll.feet[f].loose = { t: roll.t, angles: this.pelvis.legs.filter(([ch]) => ch.includes(`_${f}.`)) };
+  }
+
+  // Volná noha se pokrčí, aby chodidlo prošlo aspoň room nad podlahou.
+  tuck(f, pos, quat, room) {
+    const { pose } = this;
+    const [thigh, calf] = [`thigh_${f}.flex`, `calf_${f}.flex`];
+    const [hip, knee] = [pose.get(thigh), pose.get(calf)];
+    const bend = (a) => { pose.set(calf, Math.min(knee + a, 140)); pose.set(thigh, Math.min(hip + a * 0.55, 125)); return this.legs[f].clearance(pos, quat, pose); };
+    if (bend(0) >= room) return;
+    let [low, high] = [0, 90];
+    for (let i = 0; i < 8; i++) { const a = (low + high) / 2; if (bend(a) < room) low = a; else high = a; }
+    bend(high);
+  }
+
+  finishRoll() {
+    const r = this.roll;
+    for (const f of SIDES) Object.assign(this.feet[f], r.feet[f].to, { y: 0, pitch: 0 });
+    Object.assign(this.body, r.to);
+    this.stance = IDLE_STANCE;
+  }
+
+  updateRoll(dt, r = this.roll) {
+    if (!r) return;
+    if (r.prior) {
+      this.updateRoll(dt, r.prior);
+      if (r.t > r.enter.join) r.prior = null;
+    }
+    const current = r === this.roll;
+    r.t += dt * this.rollRate(r);
+    if (current && (r.t >= ROLL_TIME || (r.out !== null && r.t > r.out + ROLL_FADE))) {
+      if (r.out === null) this.finishRoll();
+      this.rig.tumble = null;
+      this.roll = null;
+      return;
+    }
+    const now = r.now = r.plan.read(r.t);
+    const { enter } = r;
+    r.join = enter ? smooth((r.t - enter.t) / (enter.join - enter.t)) : 1; // 1 = drží se spočítané dráhy
+    r.w = enter ? r.join : smooth(r.t / ROLL_BLEND[0]);
+    r.w *= r.out === null ? smooth((ROLL_TIME - r.t) / ROLL_BLEND[1]) : r.outWeight * (1 - smooth((r.t - r.out) / ROLL_FADE));
+    if (r.out === null) r.outWeight = smooth((ROLL_TIME - r.t) / ROLL_BLEND[1]);
+    if (!current || r.out !== null) return;
+    const begin = enter?.t ?? 0.18 * ROLL_TIME;
+    const go = smooth((r.t - begin) / (0.73 * ROLL_TIME - begin));
+    for (const k of ['x', 'z']) this.body[k] = lerp(r.start[k], r.to[k], go);
+    const sin = Math.sin(r.from.yaw);
+    const cos = Math.cos(r.from.yaw);
+    for (const f of SIDES) {
+      const foot = this.feet[f];
+      const { from, to } = r.feet[f];
+      const { s, x, y, pitch } = now.feet[f];
+      if (enter?.landing === f && !r.feet[f].loose && now.start < 0.98) this.loosen(f);
+      const held = r.feet[f].loose ? 0 : now.start;
+      const free = 1 - held - now.end;
+      foot.x = from.x * held + to.x * now.end + (r.from.x + sin * s + cos * x) * free;
+      foot.z = from.z * held + to.z * now.end + (r.from.z + cos * s - sin * x) * free;
+      const k = r.feet[f].loose ? 1 : r.join; // stojící chodidlo přejde ze svého náklonu do náklonu v kotoulu
+      Object.assign(foot, { y: lerp(from.y, y, k), pitch: k < 1 ? radToDeg(wrap(degToRad(from.pitch))) + radToDeg(wrap(degToRad(pitch - from.pitch))) * k : pitch, yaw: r.from.yaw, fly: null,
+        toe: lerp(3, lerp(from.toe, to.toe, smooth(r.t / ROLL_TIME)), enter ? lerp(1, now.toe, r.join) : now.toe) });
+    }
+  }
+
+  // Úhly těla v kotoulu přes klidovou pózu. Navazující kotoul se prolíná s předchozím.
+  rollPose(pose, r = this.roll) {
+    if (r.prior) this.rollPose(pose, r.prior);
+    for (const [ch, v] of r.now.pose) pose.set(ch, lerp(pose.get(ch) ?? 0, v, r.w));
+  }
+
+  // Kde má v kotoulu být pánev a o kolik se tělo převalilo (°).
+  rollBody(pos) {
+    const r = this.roll;
+    const { now, enter, join, from } = r;
+    const [sin, cos] = [Math.sin(from.yaw), Math.cos(from.yaw)];
+    const at = { x: from.x + sin * now.s, z: from.z + cos * now.s, y: now.y };
+    if (enter && join < 1 && r.out === null) {
+      // Hladký oblouk z dosavadní polohy a rychlosti na dráhu kotoulu.
+      const T = enter.join - enter.t;
+      const u = (r.t - enter.t) / T;
+      const end = r.plan.read(enter.join);
+      const later = r.plan.read(enter.join + 0.02);
+      const v = (key) => (later[key] - end[key]) / 0.02;
+      const arc = (p, a, q, b) => lerp(p, q, smooth(u)) + T * (a * u * (1 - u) ** 2 - b * u * u * (1 - u));
+      at.x = arc(enter.pos.x, enter.speed.x, from.x + sin * end.s, sin * v('s'));
+      at.z = arc(enter.pos.z, enter.speed.z, from.z + cos * end.s, cos * v('s'));
+      at.y = arc(enter.pos.y, enter.speed.y, end.y, v('y'));
+      Object.assign(pos, { x: at.x, z: at.z });
+    } else {
+      pos.x = lerp(pos.x, at.x, r.w);
+      pos.z = lerp(pos.z, at.z, r.w);
+    }
+    return at.y;
+  }
+
+  get rollTurn() {
+    const r = this.roll;
+    if (!r) return 0;
+    const short = wrap(degToRad(r.now.turn)); // vůči nejbližší svislé poloze
+    if (r.out !== null) return radToDeg(short) * r.w;
+    if (r.join === 1) return r.now.turn;
+    return r.enter.over + radToDeg(wrap(degToRad(r.now.turn - r.enter.over))) * r.join;
   }
 
   // --- klidové chování ---
@@ -858,7 +1254,7 @@ export class Brain {
   // Ruce v bok, založené nebo za zády. Když ruku potřebuje gesto, pustí se a pak se vrátí.
   holdArms(out, dt) {
     const names = this.gesture?.tracks.names;
-    const used = Object.fromEntries(SIDES.map((f) => [f, Boolean(names?.has(`upperarm_${f}.flex`) || names?.has(`upperarm_${f}.abduct`))]));
+    const used = Object.fromEntries(SIDES.map((f) => [f, Boolean((this.roll && this.roll.out === null) || names?.has(`upperarm_${f}.flex`) || names?.has(`upperarm_${f}.abduct`))]));
     const { arms } = this.behavior;
     if (arms === 'crossed' || arms === 'behind') used.l = used.r = used.l || used.r;
     const swinging = arms === 'hips' && this.move?.task; // za chůze ruce v bok nedrží
@@ -930,6 +1326,7 @@ export class Brain {
     this.liveOwnLife(dt);
     this.think();
     this.updateMove(dt);
+    this.updateRoll(dt);
     this.updateIdle(dt);
     this.updateHands(dt);
     const step = this.move?.cur;
@@ -963,7 +1360,12 @@ export class Brain {
       add(`upperarm_${f}.abduct`, (this.build.arms + (this.rig?.armRoom ?? 0)) * (1 - smooth(raised)) * (1 - this.holds[f].x));
     }
 
+    // Kotoul má celou pózu spočítanou, klidové pohyby se do něj jen prolnou na začátku a na konci.
+    if (this.roll) this.rollPose(pose);
+
+    const last = this.pelvis;
     this.place(dt, value('root.drop'), Math.max(0, value('root.heel')), air);
+    this.pelvis.speed = last ? this.pelvis.pos.clone().sub(last.pos).divideScalar(dt) : new THREE.Vector3();
     this.rig.apply(pose, dt);
     this.measureBalance(dt);
   }
@@ -984,7 +1386,10 @@ export class Brain {
     const ahead = COM_AHEAD * this.build.size + this.noise.swayZ(this.time) * 0.008 * still + Math.sin(degToRad(heel)) * 0.1 * this.build.size;
     const run = clamp(this.running.x * 1.6, 0, 1); // běžec není v rovnováze nad chodidly: tělo jen veze
 
+    const { roll: rolling, rollTurn } = this;
+    const roll = rolling?.out === null ? rolling : null; // doznívající kotoul už tělo nenese
     const rootQuat = new THREE.Quaternion().setFromAxisAngle(UP, body.yaw);
+    if (rolling) rootQuat.multiply(new THREE.Quaternion().setFromAxisAngle(AHEAD_OVER, degToRad(rollTurn)));
     const pelvisQuat = rootQuat.clone().multiply(this.pelvisRest.quat);
     for (const d of rig.joints.get('pelvis').dofs) {
       pelvisQuat.multiply(new THREE.Quaternion().setFromAxisAngle(d.axis, degToRad(rig.value(pose, 'pelvis', d) - d.rest)));
@@ -994,22 +1399,39 @@ export class Brain {
       body.z - sin * side + (cos * ahead - (this.comOffset?.z.x ?? 0)) * (1 - run),
     );
 
+    const rollY = rolling && this.rollBody(pos);
+
     // Výška pánve: co nejvýš, kam nohy dosáhnou, minus podřep.
     let limit = Infinity;
     for (const f of SIDES) {
-      if (this.feet[f].fly) continue;
+      if (this.feet[f].fly || (roll && (roll.now.start + roll.now.end < 0.5 || (roll.feet[f].loose && roll.now.end < 0.5)))) continue;
       const leg = this.legs[f];
       const goal = this.footTarget(f, heel, 0);
       const hip = leg.hip(pos, pelvisQuat);
       const reach = leg.reach * 0.996;
       const rise = Math.sqrt(Math.max(0.01, reach ** 2 - (hip.x - goal.pos.x) ** 2 - (hip.z - goal.pos.z) ** 2));
-      limit = Math.min(limit, goal.pos.y + rise - hip.y);
+      const most = goal.pos.y + rise - hip.y;
+      // Na odrazovou nohu už tělo při doletu nedosáhne: pustí se země.
+      if (roll?.enter?.landing === f && !roll.feet[f].loose && rollY > most && (hip.x - goal.pos.x) * sin + (hip.z - goal.pos.z) * cos > 0) { this.loosen(f); continue; }
+      limit = Math.min(limit, most);
     }
     const planned = this.move?.cur.run ? this.runHeight() - this.legs.l.hip(new THREE.Vector3(), pelvisQuat).y - (drop + 0.012) * this.legs.l.reach : null;
-    if (limit === Infinity) limit = planned;
+    if (limit === Infinity) limit = roll ? rollY : planned;
     const want = limit - (drop + 0.014 * this.soft.x) * this.legs.l.reach;
     this.height ??= new Spring(want);
     pos.y = Math.min(limit, this.height.to(planned === null ? want : lerp(want, planned, run), 55, dt)) + air;
+    if (roll) {
+      pos.y = Math.min(limit, lerp(pos.y, rollY, roll.enter && roll.join < 1 ? 1 : roll.w));
+      Object.assign(this.height, { x: pos.y, v: 0 });
+      const stand = this.legs.l.reach;
+      const over = roll.now.turn;
+      rig.tumble = { yaw: body.yaw, pivot: this.pelvisRest.pos, lift: Math.max(0, stand - pos.y) * smooth((over - 30) / 100) * smooth((350 - over) / 100) };
+    }
+    if (rolling && !roll) {
+      pos.y = Math.min(limit, lerp(pos.y, rollY, rolling.w));
+      rig.tumble = { yaw: body.yaw, pivot: this.pelvisRest.pos, lift: 0 };
+      Object.assign(this.height, { x: pos.y, v: 0 });
+    }
     for (const f of SIDES) if (this.feet[f].fly) this.flyFoot(f, pos, pelvisQuat);
     for (const f of SIDES) {
       const foot = this.feet[f];
@@ -1024,10 +1446,20 @@ export class Brain {
       }
       // Na zemi drží prsty naplocho, ve vzduchu se uvolní.
       const lifted = foot.fly ? smooth(foot.fly.p / 0.3) * 1.5 : clamp((foot.y + air) / 0.05, 0, 1);
-      pose.set(`ball_${f}.flex`, Math.max(0, this.footPitch(f, heel)) * (1 - 0.6 * lifted));
+      const raised = this.footPitch(f, heel);
+      pose.set(`ball_${f}.flex`, Math.max(0, raised > 180 ? raised - 360 : raised) * (roll ? Math.max(roll.now.start + roll.now.end, 1 - foot.y / 0.2) : 1 - 0.6 * lifted));
+      const loose = roll?.feet[f].loose;
+      if (loose) {
+        const k = smooth((roll.t - loose.t) / LEG_LOOSE);
+        if (k < 1) {
+          for (const [ch, v] of loose.angles) pose.set(ch, lerp(v, pose.get(ch) ?? 0, k));
+          this.tuck(f, pos, pelvisQuat, 0.035 * this.build.size * smooth((roll.t - loose.t) / 0.12));
+        }
+      }
     }
     rig.root.quaternion.copy(rootQuat);
     rig.root.position.copy(this.pelvisRest.pos).applyQuaternion(rootQuat).negate().add(pos);
+    this.pelvis = { pos: pos.clone(), speed: null, legs: [...pose].filter(([ch]) => /^(thigh|calf|foot|ball)_/.test(ch)), over: radToDeg(wrap(degToRad(rollTurn))) };
   }
 
   // Výška kyčlí při běhu: v opoře podle ohnutí stojné nohy, za letu po parabole mezi odrazem a došlapem.

@@ -190,9 +190,11 @@ export class Body {
   // still = ruční póza bez mrkání, face = výraz tváře (viz FaceMotion.update).
   update(dt, { mind = STILL, still = false, face = 0 } = {}) {
     this.life.update(dt, mind, still, face);
-    this.hair.update(dt);
-    this.flesh.update(dt);
-    for (const attachment of this.attachments) attachment.animate(dt);
+    this.rig.upright(() => {
+      this.hair.update(dt);
+      this.flesh.update(dt);
+      for (const attachment of this.attachments) attachment.animate(dt);
+    });
   }
 }
 

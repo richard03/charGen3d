@@ -14,7 +14,7 @@ Postava (i s chováním), oblečení, scéna a jejich společné nástroje jsou 
 
 Aplikace se otevře na záložce **Scéna**. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
 
-Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běží. Když za běhu kliknete jinam, bez zastavení zatočí a doběhne tam. Otočí se jedním krokem: hlava jde napřed a stojná noha se protočí na špičce. Před chůzí je otočení součástí vykročení. Při běhu tempo a styl chůze neplatí. Kulhání, belhání, vrávorání a nálada běh zpomalují nebo mění.
+Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běží. Příkaz „běž“ ji rozběhne rovně, dokud neřeknete „stůj“ nebo nenarazí na překážku. Když za běhu kliknete jinam, bez zastavení zatočí a doběhne tam. Otočí se jedním krokem: hlava jde napřed a stojná noha se protočí na špičce. Před chůzí je otočení součástí vykročení. Při běhu tempo a styl chůze neplatí. Kulhání, belhání, vrávorání a nálada běh zpomalují nebo mění.
 
 Pole **Scéna (JSON)** popisuje celou scénu a jde upravovat. V seznamu `characters` má každá postava jedinečné jméno `name`, místo `position` (`x` a `z` v metrech od středu), natočení `rotation` ve stupních a úplný vzhled `config` ve stejném tvaru jako JSON postavy. Smazáním položky postava ze scény zmizí. Scéna se mezi spuštěními neukládá, zkopírujte si ji z tohoto pole.
 
@@ -111,7 +111,7 @@ V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou vý
 
 ## Pohyb a kolize
 
-V kartě Kostra lze nastavit pózu ručně. V ostatních kartách pohyb řídí příkazy, například „3 dřepy a pak mávni“. Paže se při kontaktu s trupem, stehny nebo druhým předloktím odtahují podle zjednodušeného obrysu těla (trup z elips, nohy z kapslí). Poloha kostry se proto může mírně lišit od zadaného úhlu.
+V kartě Kostra lze nastavit pózu ručně. V ostatních kartách pohyb řídí příkazy, například „3 dřepy a pak mávni“. „Běž“ znamená běh, „jdi“ chůzi. „Kotoul“ a „kotoul vzad“ potřebují asi dva metry volného místa, jinak ho postava neudělá. Nový příkaz přeruší chůzi i běh k cíli a pohyby na sebe navazují bez zastavení: z běhu nebo chůze jde postava rovnou do kotoulu, z kotoulu se rovnou rozběhne a směr mění za pohybu. Příkaz s počtem, například „10 dřepů“, se vždycky dokončí a další na něj naváže bez pauzy. Návaznost kontroluje `node tools/test_flow.mjs`. Paže se při kontaktu s trupem, stehny nebo druhým předloktím odtahují podle zjednodušeného obrysu těla (trup z elips, nohy z kapslí). Poloha kostry se proto může mírně lišit od zadaného úhlu.
 
 Vousy bez copu a nakrouceného kníru jsou hladký objem, prameny se do něj obtisknou jako textura s výškou a směrem (`packages/character/src/hair/painted.js`). Jen asi dvě stě pramenů na okrajích zůstává skutečných.
 

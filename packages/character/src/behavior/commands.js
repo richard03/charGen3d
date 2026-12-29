@@ -14,6 +14,13 @@ function walk(p) {
   if (p.side) return [turn(p.side * 90), { type: 'walk', dir: 1, count: p.count }];
   return [{ type: 'walk', dir: p.back ? -1 : 1, count: p.count }];
 }
+function run(p) {
+  const angle = p.side ? p.side * 90 : p.back ? 180 : 0;
+  return [...(angle ? [turn(angle)] : []), { type: 'walk', dir: 1, count: p.count, run: true }];
+}
+function roll(p) {
+  return [...(p.side ? [turn(p.side * 90)] : []), { type: 'roll', back: p.back, count: p.count ?? 1 }];
+}
 function step(p) {
   if (p.side) return [{ type: 'sidestep', side: p.side, count: p.count ?? 1 }];
   return [{ type: 'walk', dir: p.back ? -1 : 1, count: p.count ?? 1 }];
@@ -30,12 +37,14 @@ function rotate(p) {
 const RULES = [
   [/\b(stuj|stop|zastav|dost|prestan)/, () => [{ type: 'stop' }]],
   [/\b(vrat se|domu|na misto)/, () => [{ type: 'home' }]],
+  [/\b(kotoul|kotrmel|koulej|prekul|preval)/, roll],
   [/\b(drep|podrep)/, gesture('squat')],
   [/\b(vyskoc|vyskok|skoc|skok|skakej|hop)/, gesture('jump')],
   [/\b(otoc|obrat|celem vzad|toc se)/, rotate],
+  [/\b((roz|po)?be[zh]|utik|utec|sprint)/, run],
   [/\bustup/, (p) => step({ ...p, back: true })],
   [/\b(krok|kroc|vykroc)/, step],
-  [/\b(jdi|bez|chod|pojd|kracej)/, walk],
+  [/\b(jdi|chod|pojd|kracej)/, walk],
   [/\b(box|rohov)/, gesture('box')],
   [/\b(mavni|mavej|zamavej|ahoj|pozdrav)/, gesture('wave')],
   [/\b(poklon|uklon)/, (p) => gesture(p.side ? 'sideBend' : 'bow')(p)],

@@ -146,6 +146,25 @@ export class Rig {
     this.root.updateMatrixWorld(true);
   }
 
+  // Vlasy a látky se během kotoulu počítají, jako by postava stála zpříma: odstředivá síla je drží u těla stejně jako jindy tíže
+  // a výsledek se s tělem převalí. tumble nastavuje mozek: { yaw, pivot: pánev v klidu, lift: o kolik postavu zvednout }.
+  upright(run) {
+    const { root, tumble } = this;
+    if (!tumble) { run(); return; }
+    const place = root.position.clone();
+    const turn = root.quaternion.clone();
+    root.position.add(v.copy(tumble.pivot).applyQuaternion(turn));
+    root.quaternion.setFromAxisAngle(v.set(0, 1, 0), tumble.yaw);
+    root.position.sub(v.copy(tumble.pivot).applyQuaternion(root.quaternion)).y += tumble.lift;
+    root.updateMatrixWorld(true);
+    this.skin.skeleton.update();
+    run();
+    root.position.copy(place);
+    root.quaternion.copy(turn);
+    root.updateMatrixWorld(true);
+    this.skin.skeleton.update();
+  }
+
   // Matice kostí v jiné póze, v souřadnicích sítě. Zobrazená póza zůstane, jak byla.
   matricesIn(pose) {
     const { skeleton, bindMatrix, matrixWorld } = this.skin;

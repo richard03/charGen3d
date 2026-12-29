@@ -78,6 +78,19 @@ export class Leg {
     return this.thigh.bone.position.clone().applyQuaternion(pelvisQuat).add(pelvisPos);
   }
 
+  // Jak vysoko nad podlahou je při dané póze spodek paty a bříška chodidla (nižší z nich).
+  clearance(pelvisPos, pelvisQuat, pose) {
+    const p = pelvisPos.clone();
+    const r = pelvisQuat.clone();
+    for (const [name, joint] of [['thigh', this.thigh], ['calf', this.calf], ['foot', this.foot]]) {
+      p.add(joint.bone.position.clone().applyQuaternion(r));
+      r.multiply(joint.rest);
+      for (const d of joint.dofs) r.multiply(q.setFromAxisAngle(d.axis, degToRad(clamp(pose.get(`${name}_${this.side}.${d.key}`) ?? d.rest, d.min, d.max) - d.rest)));
+    }
+    r.multiply(this.restQuat.clone().invert());
+    return Math.min(...[this.ballRel, this.heelRel].map((v) => p.y + v.clone().applyQuaternion(r).y));
+  }
+
   solve(pelvisPos, pelvisQuat, target, pose) {
     const inv = pelvisQuat.clone().invert();
     const goal = target.pos.clone().sub(this.hip(pelvisPos, pelvisQuat)).applyQuaternion(inv);
@@ -93,7 +106,10 @@ export class Leg {
     // Kyčel a kotník: Gaussova–Newtonova metoda s omezením na rozsahy kloubů.
     const dofs = [...this.thigh.dofs, ...this.foot.dofs];
     const WEIGHT = 10; // poloha chodidla má přednost před jeho natočením
-    for (let iter = 0; iter < 6; iter++) {
+    let best = Infinity; // na dorazech může krok polohu i zhoršit, platí proto nejlepší nalezená
+    let kept = this.x;
+    const before = [...this.x];
+    for (let iter = 0; iter < 7; iter++) {
       const r = this.thigh.rest.clone();
       const axes = [];
       const turnBy = (i) => {
@@ -109,6 +125,11 @@ export class Leg {
       const s = dq.w < 0 ? -2 : 2;
       const e = goal.clone().sub(at).multiplyScalar(WEIGHT);
       const error = [e.x, e.y, e.z, dq.x * s, dq.y * s, dq.z * s];
+      // Na dorazu kotníku bývají dvě skoro stejně dobrá řešení. Noha mezi nimi nesmí přeskočit.
+      const flip = Math.max(...this.x.map((v, i) => Math.abs(v - before[i])));
+      const off = Math.hypot(...error) + 0.3 * Math.max(0, degToRad(flip - 15));
+      if (off < best) { best = off; kept = [...this.x]; }
+      if (iter === 6) break;
       const J = axes.map((a, i) => {
         const move = i < 3 ? a.clone().cross(at).multiplyScalar(WEIGHT) : new THREE.Vector3();
         return [move.x, move.y, move.z, a.x, a.y, a.z];
@@ -130,6 +151,7 @@ export class Leg {
         if (ok) this.x[i] = clamp(this.x[i] + clamp(dx[i], -25, 25), dofs[i].min, dofs[i].max);
       });
     }
+    this.x = kept;
     dofs.forEach((d, i) => pose.set(`${i < 3 ? 'thigh' : 'foot'}_${this.side}.${d.key}`, this.x[i]));
     pose.set(`calf_${this.side}.flex`, flex);
   }
