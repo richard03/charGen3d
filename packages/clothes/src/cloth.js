@@ -1,4 +1,5 @@
 import { cuttingMap, landmarks } from './shell.js';
+import { thin } from './drape.js';
 import { Matrix4, Vector3, MathUtils } from 'three';
 
 const { clamp, smoothstep } = MathUtils;
@@ -25,6 +26,7 @@ export class Cloth {
     this.open = open;
     this.segments = segments;
     this.M = M;
+    this.N = N;
     this.scale = shape.metrics.size;
     this.fabric = fabrics[material];
     const attr = mesh.geometry.attributes;
@@ -123,9 +125,11 @@ export class Cloth {
   step(dt, layers = []) {
     const steps = Math.min(4, Math.max(1, Math.ceil(dt * 60)));
     for (let i=0; i<steps; i++) this.integrate(dt / steps);
-    this.separate(layers);
+    this.separate(layers.filter((layer) => !layer.flowing)); // splývavá látka se vejde pod šosy sama (drape.js)
     this.deform();
   }
+
+  thin(cut, target) { return thin(this.segments, this.N, cut, target); }
 
   integrate(dt) {
     const { mesh, points, capsules, scale, M } = this;

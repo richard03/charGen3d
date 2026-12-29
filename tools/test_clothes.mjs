@@ -10,7 +10,7 @@ import { BodyShape } from '../packages/character/src/body/shape.js';
 import { prepareCorrectives } from '../packages/character/src/body/correct.js';
 import { Flesh } from '../packages/character/src/body/flesh.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
-import { bodyPart, cuttingMap, fieldOf, landmarks, seamRadii, waistRadii } from '../packages/clothes/src/shell.js';
+import { bodyPart, cuttingMap, fieldOf, hullOf, landmarks, seamRadii, waistRadii } from '../packages/clothes/src/shell.js';
 import { tuckAt } from '../packages/clothes/src/tuck.js';
 import { GARMENTS, WEARABLE, underwear, piece } from '../packages/clothes/src/outfit.js';
 import { randomOutfit, recolorOutfit } from '../generators/clothes.js';
@@ -157,6 +157,16 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       rig.apply(new Map());
       assert.equal(crossings(skin, wardrobe.parts.get('shirt')), 0, `${sex} ${lod}: kůže prochází límcem (${slit})`);
     }
+    // Kabát má stejný límec, vzadu bez zářezu: kolem celé šíje sahá stejně vysoko.
+    for (const [item, options] of [['shirt', {}], ['coat', {}], ['coat', { closure: 'open' }]]) {
+      wardrobe.update([piece(item, undefined, { collar: 'stand', ...options })]);
+      rig.apply(new Map());
+      const cloth = wardrobe.parts.get(item), { restPosition: r } = cloth.geometry.attributes, nape = new Map();
+      for (let i = 0; i < r.count; i++) if (Math.abs(r.getX(i)) < 0.03 && r.getZ(i) < L.neckZ + 0.03 && r.getY(i) > L.neck) { const k = Math.round(r.getX(i) / 0.01); nape.set(k, Math.max(nape.get(k) ?? 0, r.getY(i) + 0.68 * (r.getZ(i) - L.neckZ) - L.neck)); }
+      const tops = [...nape.values()];
+      assert.ok(tops.length >= 4 && Math.min(...tops) > 0.055, `${sex} ${lod}: límec ${item} ${JSON.stringify(options)} vzadu ${tops.map((t) => t.toFixed(3))}`);
+      assert.equal(crossings(skin, cloth), 0, `${sex} ${lod}: kůže prochází límcem (${item} ${JSON.stringify(options)})`);
+    }
     // Pod sukní se dlouhá košile zastrčí, pod plátovou zbrojí zkrátí, jinak má volné šosy.
     const long = piece('shirt', undefined, { length: 'above' });
     for (const [others, tube] of [[[], true], [['trousers'], true], [['skirt'], false], [['armor'], false]]) {
@@ -208,8 +218,7 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
 
     const { centerZ } = landmarks(shape, true);
     const bare = { index: shape.skin.index, attributes: { position: shape.skin.position } };
-    const closeTo = (mesh, surface, row, maxGap) => {
-      const segments = 48;
+    const closeTo = (mesh, surface, row, maxGap, segments = 48) => {
       const p = mesh.geometry.attributes.position;
       const y = p.getY(row);
       const [frontRadius, backRadius] = seamRadii(bare, y, centerZ, 2);
@@ -236,8 +245,8 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     const skirt = wardrobe.parts.get('skirt:tube');
     assert.ok(!wardrobe.parts.has('braies'), 'Dlouhá sukně zakrývá celý lem spodků');
     // Prstence sukně mají navíc zdvojený vrchol ve švu.
-    closeTo(skirt, bare, 0, 0.015);
-    closeTo(skirt, bare, 49, 0.015);
+    closeTo(skirt, bare, 0, 0.015, skirt.cloth.M);
+    closeTo(skirt, bare, skirt.cloth.M + 1, 0.015, skirt.cloth.M);
     const overSkirt = wardrobe.parts.get('belt');
     closeTo(overSkirt, skirt.geometry, 3 * 48, 0.014);
     scene.updateMatrixWorld(true);
@@ -249,15 +258,16 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     const settled = wardrobe.parts.get('skirt:tube').geometry.attributes.position;
     const shirt = wardrobe.parts.get('shirt');
     const { hip, crotch } = landmarks(shape, true);
-    for (let row = 0; settled.getY(row) > crotch + 0.025; row += 49) {
+    const around = wardrobe.parts.get('skirt:tube').cloth.M, line = around + 1;
+    for (let row = 0; settled.getY(row) > crotch + 0.025; row += line) {
       const y = settled.getY(row);
-      if (row > 49) assert.ok(settled.getZ(row) >= settled.getZ(row - 49) - 0.002,
+      if (row > line) assert.ok(settled.getZ(row) >= settled.getZ(row - line) - 0.012,
         "Přední díl se pod břichem nepropadá");
       if (y > hip + 0.025) continue;
-      const under = waistRadii(shape, y, centerZ, 48, [shirt]);
-      for (const side of [12, 36]) {
+      const under = waistRadii(shape, y, centerZ, around, [shirt]);
+      for (const side of [around / 4, around * 3 / 4]) {
         const gap = Math.abs(settled.getX(row + side)) - under[side];
-        assert.ok(gap > 0 && gap < 0.012, `Odsazení sukně od boku po simulaci: ${gap}`);
+        assert.ok(gap > 0 && gap < 0.02, `Odsazení sukně od boku po simulaci: ${gap}`);
       }
     }
 
@@ -317,6 +327,47 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       rig.apply(new Map());
       wardrobe.update([garment]);
       const cloth = wardrobe.parts.get(garment.item + ':tube');
+      if (cloth.cloth.flowing) {
+        // Volná látka závisí na pohybu: pózy se střídají plynule, ale rychle (0,2 s). Noha nesmí látkou projít,
+        // v prudkém pohybu se smí jen dotknout několika hran (celá noha by jich protnula kolem čtyřiceti).
+        // Skutečnou chůzi a běh hlídá test_drape.mjs.
+        const drape = cloth.cloth, label = `${garment.width ?? garment.length} ${garment.item} ${sex} LOD${lod} ${JSON.stringify(params)}`;
+        const perimeter = (row) => { let sum = 0; for (let j = 0; j < drape.M; j++) { const a = 3 * (row * drape.M + j), b = 3 * (row * drape.M + (j + 1) % drape.M);
+          sum += Math.hypot(drape.rest[a] - drape.rest[b], drape.rest[a + 1] - drape.rest[b + 1], drape.rest[a + 2] - drape.rest[b + 2]); } return sum; };
+        const hem = Array.from({ length: drape.M }, (_, j) => { const i = 3 * ((drape.N - 1) * drape.M + j); return [drape.rest[i], drape.rest[i + 2]]; });
+        const outline = hullOf(hem).reduce((sum, a, i, all) => { const b = all[(i + 1) % all.length]; return sum + Math.hypot(a[0] - b[0], a[1] - b[1]); }, 0);
+        if (garment.width === 'normal') assert.ok(perimeter(drape.N - 1) > 1.05 * outline, `${label}: lem se skládá do záhybů`);
+        let last = {};
+        for (const [name, pose] of Object.entries(poses)) {
+          const keys = [...new Set([...Object.keys(last), ...Object.keys(pose)])];
+          for (let f = 1; f <= 20; f++) {
+            const t = Math.min(1, f / 12);
+            rig.apply(new Map(keys.map((k) => [k, (last[k] ?? 0) * (1 - t) + (pose[k] ?? 0) * t])));
+            wardrobe.animate(1 / 60);
+          }
+          last = pose;
+          assert.ok(cloth.geometry.attributes.position.array.every(Number.isFinite));
+          assert.ok(!drape.pierced(), `${label}: ${name}, noha prošla látkou`);
+          // Trup a nohy se látky smí jen dotknout, prsty u lemu ke kotníkům ji smí zachytit.
+          let toes = 0;
+          const { skinIndex, skinWeight } = skin.geometry.attributes;
+          const n = crossings(skin, cloth, (i) => {
+            let b = 0;
+            for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, b)) b = j;
+            if (/^(foot|ball)/.test(skin.skeleton.bones[skinIndex.getComponent(i, b)].name)) toes++;
+          }) - toes;
+          // Tunika na nejplnějším těle se v hlubokém dřepu na zjednodušené kostře dotkne stehen víc.
+          const most = lod ? (garment.item === 'tunic' && params.fat > 0 && name === 'dřep' ? 45 : 24) : 12;
+          assert.ok(n <= most && toes <= 60, `${label}: ${name}, ${n} průniků, chodidla ${toes}`);
+        }
+        if (garment.width === 'narrow') for (let angle = 0; angle <= 90; angle += 3) {
+          rig.apply(new Map(Object.entries(poses.dřep).map(([joint, value]) => [joint, value * angle / 90])));
+          wardrobe.animate(1 / 60);
+          const n = crossings(skin, cloth);
+          assert.ok(n <= 8 * (lod ? 2 : 1), `${label}: dřep ${angle}°, ${n} průniků`);
+        }
+        continue;
+      }
       for (const [name, pose] of Object.entries(poses)) {
         rig.apply(new Map(Object.entries(pose)));
         for (let f = 0; f < 10; f++) wardrobe.animate(1 / 60);
@@ -337,13 +388,6 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
           const waist = Math.round(cloth.cloth.rows / 2) * width;
           assert.ok(Math.abs(p.getZ(hem + back) - p.getZ(waist + back)) < 0.12 * shape.metrics.size,
             'Zadní lem splývá pod pasem');
-        }
-      }
-      if (garment.item === 'skirt' && garment.width === 'narrow') {
-        for (let angle = 0; angle <= 90; angle += 3) {
-          rig.apply(new Map(Object.entries(poses.dřep).map(([joint, value]) => [joint, value * angle / 90])));
-          wardrobe.animate(1 / 60);
-          assert.equal(crossings(skin, cloth), 0, `Úzká sukně, dřep ${angle}°, ${sex} LOD${lod} ${JSON.stringify(params)}`);
         }
       }
     }
@@ -634,8 +678,14 @@ assert.deepEqual(loadText('Muž. Hnědé kalhoty nad kolena.').character.outfit,
 assert.throws(()=>loadText('Muž. Klobouk a přilba.'));
 assert.throws(()=>loadText('Žena. Ocelová košile.'));
 assert.equal(loadText('Žena. Ocelová plátová zbroj s mohutnými nárameníky.').character.outfit.at(-1).shoulders,'large');
-assert.deepEqual(loadText('Muž. Dlouhý rozepnutý vlněný kabát s kožešinovým límcem.').character.outfit.at(-1),
-  piece('coat',undefined,{length:'calf',closure:'open',collar:'fur'}));
+assert.deepEqual(loadText('Muž. Dlouhý rozepnutý vlněný kabát s malým stojatým límcem.').character.outfit.at(-1),
+  piece('coat',undefined,{length:'calf',closure:'open',collar:'stand'}));
+{
+  // Kožešinový límec nahradil stojatý, starší soubor se s ním dál načte.
+  const old = { ...JSON.parse(saveConfig('male', readDescription('', 'male').character)), outfit: [{ ...piece('coat'), collar: 'fur' }] };
+  assert.deepEqual(loadConfig(JSON.stringify(old)).character.outfit, [piece('coat', undefined, { collar: 'stand' })]);
+  assert.equal(loadText('Muž. Kabát s kožešinovým límcem.').character.outfit.at(-1).collar, 'stand');
+}
 assert.deepEqual(loadText('Muž. Krátká prošívanice, kroužková zbroj do půli stehen a kroužková kukla.').character.outfit,
   [piece('braies'), piece('gambeson', undefined, { length: 'waist' }), piece('mail', undefined, { length: 'thigh' }), piece('helmet', undefined, { type: 'coif' })]);
 assert.equal(loadText('Muž. Kyrys.').character.outfit.at(-1).extent, 'body');

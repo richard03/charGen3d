@@ -135,7 +135,7 @@ window.compareClothes = async (who, mode) => {
     'Bílá košile. Klobouk. Hnědá vesta. Černé kalhoty. Boty.',
     'Bílá košile. Klobouk se širokou krempou. Rozepnutá červená vesta. Kalhoty. Boty.',
     'Opasek s měšcem. Přilba. Plátová zbroj. Modrá prošívanice. Kalhoty. Vysoké boty.',
-    'Dlouhý rozepnutý zelený kabát s kožešinovým límcem. Košile. Kalhoty. Vysoké boty.',
+    'Dlouhý rozepnutý zelený kabát se stojatým límcem. Košile. Kalhoty. Vysoké boty.',
     'Červený plášť. Kroužková košile. Kalhoty. Vysoké boty.',
     'Opasek. Modrý kabát ke kolenům. Kalhoty. Boty.',
     'Bílá košile. Zelená sukně. Boty.',

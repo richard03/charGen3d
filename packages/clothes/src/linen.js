@@ -4,6 +4,7 @@ import { SkinSource, breathe, correctiveShader } from '@chargen/character';
 import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/common';
 import { Cape } from './cape.js';
 import { Cloth } from './cloth.js';
+import { Drape, under as tuckUnder } from './drape.js';
 import { articulate, rigidGear, gearMaterial } from './gear.js';
 import { mailCoif, plateArmor } from './armor.js';
 import { GARMENTS, garments, SURFACE } from './outfit.js';
@@ -186,7 +187,7 @@ const MATERIALS = {
 
 function fabric(body, height, item, material) {
   if (item === 'clasp') return new THREE.MeshStandardMaterial({ color: '#dca854', metalness: 0.55, roughness: 0.32, vertexColors: true, side: THREE.DoubleSide });
-  if (item === 'collar' || GARMENTS[item].rigid) return gearMaterial({material, item});
+  if (GARMENTS[item].rigid) return gearMaterial({material, item});
   const { weave, roughness, sheen, sheenColor } = MATERIALS[material];
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
@@ -232,7 +233,7 @@ function fabric(body, height, item, material) {
       float seam = abs(q.z - 0.01 - 0.014*sin(q.y*7.0));
       if (outerStyle != 5.0) diffuseColor.rgb *= 1.0 + 0.04 * joint * sin(phase) - 0.18 * (1.0-smoothstep(0.0007,0.002+fwidth(seam),seam));
       if (shoe) diffuseColor.rgb *= mix(0.32, 1.0, smoothstep(0.013,0.017,q.y));
-      // Šev, kterým je stojatý límec přišitý ke košili.
+      // Šev, kterým je stojatý límec přišitý ke košili nebo kabátu.
       if (standCollar && abs(q.x) < 0.12) {
         float level = abs(q.y - neckBase.x + ${STAND.slope.toFixed(3)} * (q.z - neckBase.y));
         diffuseColor.rgb *= 1.0 - 0.42 * (1.0 - smoothstep(0.0008, 0.0018 + fwidth(level), level));
@@ -297,6 +298,10 @@ function dye(mesh, g) {
 
 // Kus se rozpadá na části: tunika = slupka trupu a rukávů + trubice šosů.
 // Jen tyto kusy se kladou přes šosy sukně; ostatní (boty, rukavice) leží na těle.
+const ROOM = 0.03; // m, o kolik nejvýš volná spodní vrstva zesílí nohu pod splývavými šosy
+const THICK = 0.045; // m
+// Kusy se splývavou látkou: šosy nesou svislé prameny (drape.js), ostatní zatím počítá cloth.js.
+const FLOWING = new Set(['skirt','tunic','coat']);
 const OVER_TUBES = new Set(['tunic','gambeson','mail','coat','armor','cape','belt']);
 // Leží kus g přes vrstvu pod ním? Nízké boty jdou pod nohavice kalhot, vysoké přes ně.
 const lies = (g, layer) => !layer.key.endsWith(':tube') || OVER_TUBES.has(g.item) || (g.item === 'vest' && layer.item === 'shirt');
@@ -309,7 +314,6 @@ const partsOf = (g) => {
   if (tube) parts.push(g.item + ':tube');
   if (g.item === 'cape') parts.push('cape:clasp');
   if (g.item === 'armor' && g.extent === 'full') parts.push('armor:legs');
-  if (g.collar === 'fur') parts.push(g.item + ':collar');
   return parts;
 };
 // Části prádla úplně zakryté svrchními kusy se nekreslí.
@@ -412,23 +416,60 @@ function maskSkirts(parts, shape) {
   const scale = shape.metrics.size;
   const span = (attr) => attr.array.reduce(([lo, hi], v, i) => (i % 3 === 1 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]), [Infinity, -Infinity]);
   // Horní část volných šosů je zasunutá pod tuhými lamelami šorcu.
-  let limit = parts.has('armor') ? landmarks(shape, true).hip + 0.035 * scale : Infinity;
-  for (const key of ['mail:tube', 'gambeson:tube']) {
+  // loose: totéž pro splývavou látku.
+  let limit = parts.has('armor') ? landmarks(shape, true).hip + 0.035 * scale : Infinity, loose = limit;
+  for (const key of ['coat:tube', 'mail:tube', 'gambeson:tube', 'tunic:tube', 'shirt:tube', 'skirt:tube']) {
     const mesh = parts.get(key);
-    if (!mesh) continue;
+    if (!mesh || mesh.cloth.open) continue; // rozepnutý kabát vpředu nic nezakrývá
     const rest = mesh.geometry.attributes.restPosition;
     const [bottom, top] = span(rest);
     mesh.cloth.skirtFit = parts.get('armor')?.skirtFit;
-    mesh.cloth.hidden = Math.max(0, Math.min(1, (top - limit) / (top - bottom)));
+    const edge = mesh.cloth.flowing ? loose : limit;
+    mesh.cloth.hidden = Math.max(0, Math.min(1, (top - edge) / (top - bottom)));
     let index = mesh.fullIndex;
-    if (limit < top) {
+    if (edge < top) {
       const keep = [], idx = index.array;
-      for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((c) => rest.getY(idx[t + c]) < limit)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((c) => rest.getY(idx[t + c]) < edge)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       index = new THREE.BufferAttribute(Uint32Array.from(keep), 1);
     }
     swapIndex(mesh.geometry, index);
     mesh.cutIndex = index;
     limit = Math.min(limit, bottom + OVERLAP * scale);
+    loose = Math.min(loose, bottom + (mesh.cloth.flowing ? 0.1 : 0.06) * scale);
+  }
+}
+
+// Kusy, jejichž splývavé šosy leží nahoře těsně na vlastním živůtku až k jeho okraji.
+const seatedParts = (parts) => ['tunic', 'coat'].filter((item) => parts.get(item + ':tube')?.cloth.seated);
+
+// Vrstvy pod šosy položenými na živůtku nejsou vidět a nekreslí se.
+function seatMask(parts, shape) {
+  const { position: y, position0: at } = shape.skin, { waist } = landmarks(shape, true), { neckZ } = landmarks(shape), seated = seatedParts(parts);
+  for (const item of ['tunic', 'coat']) {
+    const envelope = parts.get(item)?.envelope;
+    // U rozepnutých předních krajů je spodní vrstva vidět i kousek pod látkou.
+    const inside = (i) => !parts.get(item + ':tube').cloth.open || at[3 * i + 2] < neckZ || Math.abs(at[3 * i]) > 0.12;
+    if (envelope) envelope.mask = seated.includes(item) ? Float32Array.from(envelope.field, (f, i) => (y.getY(i) < waist && f > 0.004 && inside(i) ? f + MASKED : f)) : undefined;
+  }
+}
+
+// Živůtek pod vlastními šosy není vidět, jeho okraj by jimi jen vykukoval. Stejně tak horní okraj spodků, pokud kus není rozepnutý.
+function trimSeat(parts, shape) {
+  const seated = seatedParts(parts), { waist } = landmarks(shape, true), size = shape.metrics.size;
+  const trim = (mesh, index, hidden) => {
+    const idx = index.array, keep = [];
+    for (let t = 0; t < idx.length; t += 3) if (![0, 1, 2].every((c) => hidden(idx[t + c]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    mesh.cutIndex = new THREE.BufferAttribute(Uint32Array.from(keep), 1);
+    swapIndex(mesh.geometry, mesh.cutIndex);
+  };
+  for (const item of seated) {
+    const bodice = parts.get(item), { restPosition: p } = bodice.geometry.attributes, { part } = bodice.geometry.userData;
+    trim(bodice, bodice.cutIndex, (i) => part[i] !== 'arm' && p.getY(i) < waist - 0.012 * size);
+  }
+  const braies = parts.get('braies'), closed = seated.some((item) => !parts.get(item + ':tube').cloth.open);
+  if (braies) {
+    const p = braies.geometry.attributes.restPosition;
+    trim(braies, braies.fullIndex, (i) => closed && p.getY(i) > waist - 0.095 * size);
   }
 }
 
@@ -453,6 +494,45 @@ function maskInnerLayers(layers) {
     }
     geo.setIndex(keep);
     mesh.cutIndex = geo.index;
+  }
+}
+
+// Krátký kabát nebo vesta drží na těle. Splývavá látka se pod nimi hýbe s nimi, jinak by jimi při kroku prošla.
+function coverDrapes(layers, shape, belt) {
+  const scale = shape.metrics.size, skin = shape.skin.position, { centerZ } = landmarks(shape, true);
+  // Opasek látku stáhne: v pásu kolem něj smí být jen tak daleko od kůže, kde leží jeho řemen.
+  const strap = belt?.geometry.attributes.position, around = 72, ring = new Float32Array(around).fill(Infinity);
+  let low = Infinity, high = -Infinity;
+  const turn = (x, z) => ((Math.round(Math.atan2(x, z) / (2 * Math.PI) * around) % around) + around) % around;
+  if (strap) {
+    const level = belt.geometry.userData.center;
+    for (let i = 0; i < strap.count; i++) if (Math.abs(strap.getY(i) - level) < 0.019 * scale) {
+      const x = strap.getX(i), z = strap.getZ(i) - centerZ, a = turn(x, z);
+      ring[a] = Math.min(ring[a], Math.hypot(x, z));
+      low = Math.min(low, strap.getY(i)); high = Math.max(high, strap.getY(i));
+    }
+    for (let pass = 0; pass < 3; pass++) for (let a = 0; a < around; a++) if (ring[a] === Infinity) ring[a] = Math.min(ring[(a + 1) % around], ring[(a + around - 1) % around]);
+  }
+  const strapped = (i) => {
+    const y = skin.getY(i);
+    if (y < low - 0.012 * scale || y > high + 0.012 * scale) return Infinity;
+    const x = skin.getX(i), z = skin.getZ(i) - centerZ;
+    return ring[turn(x, z)] - Math.hypot(x, z) - 0.003 * scale;
+  };
+  for (const [i, { mesh }] of layers.entries()) {
+    if (!mesh.cloth?.cover) continue;
+    const top = mesh.cloth.rest[1], { surface } = mesh.cloth;
+    let hem = top;
+    // Pod slupkou svrchního kusu se látka přitiskne k tělu, aby ji nenadouvala.
+    const shells = layers.slice(i + 1).filter((l) => PRESS[l.item] && l.mesh.envelope).map((l) => l.mesh.envelope);
+    surface.cap = shells.length || strap ? Float32Array.from(surface.ids, (a) => shells.reduce((d, e) => (e.field[a] > 0 ? Math.min(d, (e.inner[a] - e.hem - 0.001) * scale) : d), strapped(a))) : null;
+    for (const { mesh: over } of layers.slice(i + 1)) {
+      if (over.cloth || !over.envelope) continue;
+      const p = over.geometry.attributes.position;
+      // Lem uprostřed vpředu a vzadu, rukávy sem nezasahují.
+      for (let v = 0; v < p.count; v++) if (Math.abs(p.getX(v)) < 0.05 * scale) hem = Math.min(hem, p.getY(v));
+    }
+    mesh.cloth.cover((top - hem) / scale);
   }
 }
 
@@ -484,16 +564,25 @@ export class Wardrobe {
       else {
         // Odkrytá kůže u lemů nesmí látkou projít.
         const skin = this.source && this.skinPiece(this.bare?.index ?? this.body.shape.skin.mesh.geometry.index.array);
-        await reduceCover(this.simplify, this.pieces(), this.budget, { obstacles: skin && this.obstacle([skin]) });
+        // Síť splývavé látky se ředí pravidelně, její podíl odpovídá velikosti. Zjednodušení podle klidu by v pohybu řezalo nohy.
+        let rest = this.budget;
+        for (const mesh of this.parts.values()) if (mesh.cloth?.thin) {
+          const index = mesh.cloth.thin(mesh.cutIndex, this.budget * mesh.cutIndex.count / 3 / total);
+          swapIndex(mesh.geometry, index);
+          rest -= index.count / 3;
+        }
+        await reduceCover(this.simplify, this.pieces(true), Math.max(1, rest), { obstacles: skin && this.obstacle([skin]) });
       }
       if (this.simplify && this.bare) await this.reduceSkin(this.bare);
       this.onCount?.();
     });
   }
 
-  pieces() {
+  // reduced = jen kusy, které se zjednodušují; splývavá látka má vlastní pravidelné ředění.
+  pieces(reduced = false) {
     const matrices = this.skinSource.bends();
     return [...this.parts.values()].map((mesh, i) => {
+      if (reduced && mesh.cloth?.thin) return null;
       const { geometry } = mesh;
       const position = mesh.still ?? geometry.attributes.position.array.slice();
       return {
@@ -502,7 +591,7 @@ export class Wardrobe {
         bends: matrices.map((m) => (mesh.still ? position : bent(geometry.attributes, position, m))),
         layer: mesh.still ? -1 : i,
       };
-    });
+    }).filter(Boolean);
   }
 
   skinPiece(index) {
@@ -600,17 +689,19 @@ export class Wardrobe {
       const signature = below.map((layer) => layer.key + layer.cut).join(';') + JSON.stringify([cut, covers.get(key)?.signature, armor?.revision, belt?.revision]);
       if (!mesh || dirty || mesh.signature !== signature) {
         // under: vnější povrch spodních vrstev, solid: jen jejich pevná látka (viz SOLID níže).
-        const under = new Float32Array(n), solid = new Float32Array(n);
+        // still: jen to, co se hýbe s tělem, bez volně visících šosů.
+        const under = new Float32Array(n), solid = new Float32Array(n), still = new Float32Array(n);
         for (const layer of below) {
           for (let i = 0; i < n; i++) {
             under[i] = Math.max(under[i], layer.thickness[i]);
             solid[i] = Math.max(solid[i], layer.solid[i]);
+            if (!layer.mesh.cloth) still[i] = Math.max(still[i], layer.thickness[i]);
           }
         }
         const supports = below.map(layer => layer.mesh);
         if (armor) supports.push(armor);
-        const built = this.build(key, g, under, index, covers.get(key), solid, supports);
-        const style = key === 'cape:clasp' ? 'clasp' : key.endsWith(':collar') ? 'collar' : item === 'legs' ? 'armor' : g.type === 'coif' ? 'mail' : item;
+        const built = this.build(key, g, under, index, covers.get(key), solid, supports, still);
+        const style = key === 'cape:clasp' ? 'clasp' : item === 'legs' ? 'armor' : g.type === 'coif' ? 'mail' : item;
         if (mesh && (mesh.fabric !== g.material || mesh.style !== style)) {
           mesh.material.dispose();
           mesh.material = fabric(body, built.height, style, g.material);
@@ -634,7 +725,7 @@ export class Wardrobe {
         if (mesh.material.cutHeight) mesh.material.cutHeight.value = built.height;
         mesh.fabric = g.material;
         mesh.style = style;
-        mesh.cloth = built.cloth ?? (built.grid ? new Cloth(mesh, built.grid, body.shape, g.material) : null);
+        mesh.cloth = built.cloth ?? (built.grid && FLOWING.has(item) ? new Drape(mesh, { ...built.grid, width: g.width ?? item, still: built.still }, body.shape, g.material, built.under) : built.grid ? new Cloth(mesh, built.grid, body.shape, g.material) : null);
         mesh.revision = ++this.revision;
         mesh.signature = signature;
         mesh.thickness = built.thickness;
@@ -664,8 +755,11 @@ export class Wardrobe {
     this.signature = signature;
     // Zakryté kusy si ponechají objem i původní index pro další převlečení.
     if (changed) {
+      coverDrapes(layers, body.shape, this.parts.get('belt'));
       fitInnerLayers(layers, body.shape);
+      seatMask(this.parts, body.shape);
       maskInnerLayers(layers);
+      trimSeat(this.parts, body.shape);
       maskSkirts(this.parts, body.shape);
     }
     // Nejvyšší místo oděvů v klidové póze: změna tvaru nad ním oděvy nepřestaví.
@@ -702,7 +796,7 @@ export class Wardrobe {
 
   animate(dt) {
     let updated = false;
-    const panels = [];
+    const panels = [], tucked = new Map();
     for (const mesh of this.moving ?? []) {
       if (!updated) {
         const skeleton = mesh.skeleton;
@@ -713,13 +807,21 @@ export class Wardrobe {
       if (mesh.articulation) articulate(mesh);
       else {
         mesh.cloth.step(dt, panels);
-        if (mesh.cloth.points) panels.push(mesh.cloth);
+        if (!mesh.cloth.points) continue;
+        // Splývavá látka se vejde pod šosy, které jsou přes ni.
+        if (!mesh.cloth.flowing) for (const inner of panels) if (inner.flowing) { tuckUnder(inner, mesh.cloth, inner.scale); tucked.set(inner, [...tucked.get(inner) ?? [], mesh.cloth]); }
+        panels.push(mesh.cloth);
       }
+    }
+    for (const [cloth, covers] of tucked) {
+      cloth.clearLegs();
+      for (const cover of covers) tuckUnder(cloth, cover, cloth.scale, true);
+      cloth.write(cloth.frames);
     }
   }
 
   // Geometrie, maska zakryté kůže a tloušťka pro další vrstvy.
-  build(key, g, under, index, covers, solid, supports) {
+  build(key, g, under, index, covers, solid, supports, still) {
     const item = g.item;
     const shape = this.body.shape;
     const n = shape.skin.position0.length / 3;
@@ -733,10 +835,9 @@ export class Wardrobe {
       return plateArmor(shape, g, item === 'legs' ? 'legs' : 'body');
     }
     if (g.type === 'coif') return mailCoif(shape, under, this.parts.has('armor'));
-    if (key.endsWith(':collar')) return rigidGear(shape, { ...g, item:'collar' }, under);
     if (GARMENTS[item].rigid) return rigidGear(shape, g, under, supports);
     if (key.endsWith(':tube')) {
-      const segments = 48;
+      const segments = item === 'skirt' ? { narrow: 84, wide: 116 }[g.width] ?? 96 : FLOWING.has(item) ? 84 : 48, rowStep = FLOWING.has(item) ? 0.028 : undefined;
       // Šosy začínají pod živůtkem, spodní vrstvy jsou u jejich horního okraje schované: mačkají se celé.
       const pressed = under.map((u, i) => solid[i] + (u - solid[i]) * (1 - (PRESS[item] ?? 0)));
       // Delší šosy prošívanice košile obejme až u lemu, výš jsou pod ní schované.
@@ -745,8 +846,22 @@ export class Wardrobe {
         const L = landmarks(shape, true), { bottom } = SHELLS.mail.tube(L, g), y = shape.skin.position;
         for (let i = 0; i < n; i++) pressed[i] = Math.max(pressed[i], longer.thickness[i] * (1 - smoothstep(y.getY(i), bottom + 0.05, bottom + 0.2)));
       }
-      const { geometry, thickness, grid, radius } = skirtTube(shape, SHELLS[item].tube, pressed, { ...g, segments }, binding, this.parts.get(item)?.geometry, supports);
-      return { geometry, grid, radius, pattern: { covered: () => false }, height: 1000, thickness, 
+      const { geometry, thickness, grid, radius } = skirtTube(shape, SHELLS[item].tube, pressed, { ...g, segments, rowStep }, binding, this.parts.get(item)?.geometry, supports);
+      // Splývavé šosy padají i přes spodní okraj vlastního živůtku.
+      const bodice = this.parts.get(item)?.thickness;
+      // Volný lem to, co je pod ním, nezmáčkne: od boků dolů počítá s celým objemem kalhot.
+      const marks = landmarks(shape, true), height = shape.skin.position, size = shape.metrics.size;
+      // Šosy košile visí daleko od nohou a tunika by se od nich odrážela: na nohou vrstvy pod látkou nezaberou víc než THICK.
+      const loose = supports.some((m) => m.cloth && !m.cloth.flowing);
+      const contact = pressed.map((t, i) => {
+        const y = height.getY(i), most = !loose ? Infinity : lerp(THICK, 0.2, smoothstep(y, marks.crotch - 0.02 * size, marks.crotch + 0.06 * size));
+        const thin = Math.min(t, most), full = lerp(thin, Math.max(thin, Math.min(under[i], most)), smoothstep(marks.waist - y, 0.05 * size, (item === 'coat' && g.closure !== 'open' ? 0.3 : 0.15) * size));
+        // U švu jde látka zevnitř živůtku plynule ven.
+        return bodice ? lerp(bodice[i] - 0.013, Math.max(full, bodice[i] - 0.004), smoothstep(marks.waist - y, 0, 0.07 * size)) : full;
+      });
+      // V pohybu se počítá tloušťka nohy jen s kalhotami a malou rezervou (ROOM). Volnou látku pod sebou si šosy hlídají zvlášť, ta se hýbe jinak než noha.
+      const limb = contact.map((c, i) => Math.min(c, Math.max(still[i] + ROOM, bodice?.[i] ?? 0)));
+      return { geometry, grid, radius, under: contact, still: limb, pattern: { covered: () => false }, height: 1000, thickness, 
         // Šosy košile nic nepřitiskne k tělu, kratší i delší šosy nad nimi je obejmou celé.
         solid: item === 'shirt' ? thickness : thickness.map((t) => Math.min(t, 0.004)) };
     }

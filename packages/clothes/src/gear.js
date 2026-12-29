@@ -123,6 +123,7 @@ function belt(rings, shape, g, layers) {
   const scale = shape.metrics.size;
   const onSkirt = layers.some(mesh => mesh.cloth?.full);
   const center = waist - (onSkirt ? 0.022 * scale : 0);
+  rings.center = center; // výška řemene, podle ní opasek stáhne volnou látku
   const [frontRadius, backRadius] = waistRadii(shape, center, pelvisZ, 2, []);
   // Střed pánve je blízko zad. Střed průřezu rozloží vzorky rovnoměrně i po bocích.
   const centerZ = frontRadius && backRadius ? pelvisZ + (frontRadius - backRadius) / 2 : pelvisZ;
@@ -179,23 +180,12 @@ function belt(rings, shape, g, layers) {
   }
 }
 
-function collar(rings, shape) {
-  const {neck,neckZ} = landmarks(shape,true), scale = shape.metrics.size;
-  const steps = Array.from({length:13},(_,i)=>i*tau/12);
-  rings.add('spine_03',steps,(t,a)=>{
-    const nap = Math.sin(17*a+3*t)*Math.sin(11*a-4*t);
-    const r = scale*(0.102+(0.037+0.006*nap)*Math.cos(t));
-    return [r*Math.sin(a),neck+scale*(0.041*Math.sin(t)-0.055*Math.cos(a)-0.009),
-      neckZ + 0.024*scale + r*Math.cos(a)*1.08,0.3+0.16*nap];
-  },64);
-}
-
 export function rigidGear(shape, g, under, layers) {
   const rings = new Rings(shape);
   if (g.item === 'belt') belt(rings,shape,g,layers);
-  else if (g.item === 'collar') collar(rings,shape);
   else crown(rings,shape,g);
   const geometry = rings.finish();
+  geometry.userData.center = rings.center;
   return {geometry, pattern:{covered:()=>false}, height:0};
 }
 

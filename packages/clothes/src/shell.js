@@ -94,16 +94,22 @@ const neckline = (v, L, drop) => {
 // nad ní) a má všude stejnou výšku. Rozparek je klín od krku dolů, límec bez rozparku má vpředu aspoň zářez.
 export const STAND = { back: 0.024, slope: 0.68, height: 0.036 };
 const SLIT = { none: [0, 0], small: [0.075, 0.02], large: [0.16, 0.034] }; // hloubka a šířka jedné strany nahoře
+const FRONT = 0.03; // m před kloubem krku; ten leží těsně u šíje, vpředu je až to, co je dál
 const standLevel = (v, L) => v.y - L.neck - STAND.back + STAND.slope * (v.z - L.neckZ);
+// Volnost a tuhost límce: nahoře trochu odstává od krku a uhlazení ho nesmí odtáhnout do trychtýře k ramenům.
+const standEase = (v, L, o) => (o.collar === 'stand' ? 0.003 * smoothstep(standLevel(v, L), 0, STAND.height) : 0);
+const standStiff = (v, L, o) => (o.collar === 'stand' ? smoothstep(standLevel(v, L), -0.012, 0.004) : 0);
 const shirtNeck = (v, L, o) => {
   const stand = o.collar === 'stand';
   const neck = stand ? STAND.height - standLevel(v, L) : neckline(v, L, 0.045);
   const [cut, wide] = SLIT[o.slit] ?? SLIT.none;
   const depth = cut + (stand ? STAND.height : 0);
-  if (!depth || v.z < L.neckZ) return neck;
+  if (!depth || v.z < L.neckZ + FRONT) return neck;
   const edge = L.neck - (stand ? 0.002 : 0.057); // horní okraj vpředu
   return Math.min(neck, Math.abs(v.x) - (wide || 0.007) * (v.y - edge + depth) / depth);
 };
+// Límec kabátu je stejný jako u košile bez rozparku.
+const standNeck = (v, L) => shirtNeck(v, L, { collar: 'stand' });
 // Pravidlo podle převažující části těla, jinde kus nesahá.
 const by = (v, rules) => {
   let best = TRUNK;
@@ -121,10 +127,11 @@ const shoeTop = (L, height) => ({ low: L.ankle + 0.035, ankle: L.ankle + 0.085, 
 const UNDERARM = 0.45;
 const ARMHOLE = 0.06; // m, na jaké vzdálenosti váhy zhruba přejdou
 const armhole = (v, end) => (v.share[LIMB_ARM] ? Math.max(end - v.a, (v.share[TRUNK] - v.share[LIMB_ARM] - UNDERARM) * ARMHOLE) : Infinity);
-const top = (v, L, drop, sleeves, hem, neck = neckline(v, L, drop)) => {
+// stand: stojatý límec sahá vzadu i na místa, která už patří k hlavě.
+const top = (v, L, drop, sleeves, hem, neck = neckline(v, L, drop), stand = false) => {
   const end = sleeveEnd(L, sleeves);
   const hole = sleeves === 'none' ? armhole(v, end) : Infinity; // rukáv vede přes podpaží bez okraje
-  return by(v, { trunk: Math.min(neck, v.y - hem, hole), arm: Math.min(neck, sleeves === 'none' ? hole : end - v.a), leg: v.y - hem });
+  return by(v, { trunk: Math.min(neck, v.y - hem, hole), arm: Math.min(neck, sleeves === 'none' ? hole : end - v.a), leg: v.y - hem, head: stand ? neck : -1 });
 };
 
 // Střihy: field(vrchol, míry, vlastnosti) > 0 = kus zakrývá. gap je odsazení od toho, co je pod kusem (m),
@@ -133,13 +140,14 @@ const top = (v, L, drop, sleeves, hem, neck = neckline(v, L, drop)) => {
 // u spodního lemu mírně odstávají. Stejné pole řídí střih i viditelnost.
 function outerTop(v, L, o) {
   const vest = o.item === 'vest';
-  const hem = o.item === 'coat' && o.length === 'hip' ? L.hip - 0.055 : L.waist - 0.055;
-  const cut = top(v, L, vest ? 0.055 : 0.022, vest ? 'none' : 'long', hem);
+  const hem = o.item !== 'coat' ? L.waist - 0.055 : o.length === 'hip' ? L.hip - 0.055 : L.waist - 0.082;
+  const drop = vest ? 0.055 : 0.022;
+  const cut = top(v, L, drop, vest ? 'none' : 'long', hem, o.collar === 'stand' ? standNeck(v, L) : neckline(v, L, drop), o.collar === 'stand');
   const x = Math.abs(v.x);
   const opening = o.closure === 'open' ? 0.046 + Math.max(0, L.waist - v.y) * 0.2 : 0;
   const collar = vest ? (v.y - L.neck + 0.185) * 0.52 : 0;
   const slit = Math.max(opening, collar);
-  return slit > 0 ? Math.min(cut, Math.max(L.neckZ - v.z, x - slit)) : cut;
+  return slit > 0 ? Math.min(cut, Math.max(L.neckZ + FRONT - v.z, x - slit)) : cut;
 }
 
 function outerProfile(v, L, o) {
@@ -163,8 +171,8 @@ const armorSkirt = (L, o) => o.length === 'waist' ? null : { top: L.waist + 0.01
 
 export const SHELLS = {
   vest: outer, gambeson: { ...outer, tube: armorSkirt }, mail: { ...outer, field: (v,L) => top(v,L,0.036,'elbow',L.waist-0.055), tube: armorSkirt },
-  coat: { ...outer, tube: (L,o) => o.length === 'hip' ? null : {
-    top: L.waist + 0.015, bottom: legEnd(L,o.length), flare:0.065, gap:0.011 } },
+  coat: { ...outer, widen: (v, L, o) => outerProfile(v, L, o) + standEase(v, L, o), stiff: standStiff,
+    tube: (L, o) => (o.length === 'hip' ? null : { top: L.waist + 0.018, bottom: legEnd(L, o.length), flare: 0.04, gap: 0.002, reserve: 0.003, settle: 0.16, seat: 0.07 }) },
   cape: { tube: (L, o) => ({ top: L.neck, bottom: legEnd(L, o.length), clasp: o.clasp }) },
   hose: { gap: 0.0012, smooth: 0.15, last: true, field: (v, L) => by(v, { trunk: L.waist - v.y, leg: L.waist - v.y }) },
   trousers: { gap: 0.003, smooth: 0.5,
@@ -173,10 +181,8 @@ export const SHELLS = {
     // Rovné nohavice padají od půli stehna kolmo dolů, široké už od rozkroku a dole se rozšiřují. Úzké kopírují nohu.
     drape: (L, o) => (o.fit === 'tight' ? [] : [{ part: 'leg', start: o.fit === 'wide' ? L.crotch - 0.06 : lerp(L.crotch, L.knee, 0.4),
       slope: 0, straight: true, flare: o.fit === 'wide' ? 0.022 : 0.004, bottom: L.ankle }]) },
-  shirt: { gap: 0.005, smooth: 0.7, field: (v, L, o) => top(v, L, 0, o.sleeves, { crop: lerp(L.waist, L.chest, 0.4), waist: L.waist - 0.01, hip: L.crotch, above: L.waist - 0.082 }[o.length], shirtNeck(v, L, o)),
-    // Stojatý límec nahoře trochu odstává od krku. Je tuhý: uhlazení by ho jinak odtáhlo do trychtýře k ramenům.
-    widen: (v, L, o) => (o.collar === 'stand' ? 0.003 * smoothstep(standLevel(v, L), 0, STAND.height) : 0),
-    stiff: (v, L, o) => (o.collar === 'stand' ? smoothstep(standLevel(v, L), -0.012, 0.004) : 0),
+  shirt: { gap: 0.005, smooth: 0.7, field: (v, L, o) => top(v, L, 0, o.sleeves, { crop: lerp(L.waist, L.chest, 0.4), waist: L.waist - 0.01, hip: L.crotch, above: L.waist - 0.082 }[o.length], shirtNeck(v, L, o), o.collar === 'stand'),
+    widen: standEase, stiff: standStiff,
     drape: (L, o) => [{ part: 'trunk', start: L.chest, slope: 0.15, flare: 0, bottom: L.crotch - 0.05, tuck: o.tucked ? L.waist : -Infinity }],
     // Dlouhá košile má od pasu volné šosy jako tunika.
     tube: (L, o) => (o.length === 'above' ? { top: L.waist + 0.018, bottom: L.knee + 0.085, flare: 0.04, gap: 0.004 } : null) },
@@ -184,7 +190,7 @@ export const SHELLS = {
   // Tunika padá z hrudi: u hubených nekopíruje pas a břicho, u tlustých obepne břicho, které hruď přesahuje.
   tunic: { gap: 0.004, smooth: 0.8, field: (v, L, o) => top(v, L, 0.03, o.sleeves, o.length === 'hip' ? L.hip - 0.09 : L.waist - 0.082),
     drape: (L) => [{ part: 'trunk', start: L.chest, slope: 0.12, flare: 0, bottom: L.crotch - 0.1 }],
-    tube: (L, o) => (o.length === 'hip' ? null : ({ top: L.waist + 0.018, flare: o.length === 'thigh' ? 0.02 : 0.04, gap: 0.004,
+    tube: (L, o) => (o.length === 'hip' ? null : ({ top: L.waist + 0.018, flare: o.length === 'thigh' ? 0.02 : 0.04, gap: 0.002, reserve: 0.003, settle: 0.16, seat: 0.07,
       bottom: o.length === 'thigh' ? lerp(L.crotch, L.knee, 0.45) : o.length === 'knee' ? L.knee + 0.04 : legEnd(L, o.length) + 0.035 })) },
   gloves: { gap: 0.0017, smooth: 0.1, field: (v, L, o) => {
     const cuff = v.a - gloveCuff(L, o);
@@ -459,7 +465,7 @@ function frontDrape(nodes, { start, slope, bottom, tuck = -Infinity }) {
 // obrysem a pod výškou start už obrys nesmí být menší než o plátek výš (zmenšený o slope na metr výšky).
 // Látka tak visí přes prohlubně jako skutečná, flare ji ke spodnímu okraji rozšíří.
 const cross2 = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-function hullOf(points) {
+export function hullOf(points) {
   const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const half = (src) => {
     const out = [];
@@ -670,11 +676,23 @@ function shapeLast(nodes, ankle) {
 // Sukně a šosy tuniky: trubice kolem obou nohou. Obrys se v každé výšce změří na těle (i s oblečením pod ní)
 // a směrem dolů se jen rozšiřuje. Horní okraj se drží pánve, spodek se dělí mezi stehna.
 // Řez hotovým živůtkem. První prstenec šosů se schová těsně pod jeho povrch.
-export function seamRadii(geometry, y, z, count) {
-  return sectionRadii(geometry.attributes.position, geometry.index, y, z, count);
+export function seamRadii(geometry, y, z, count, angles) {
+  return sectionRadii(geometry.attributes.position, geometry.index, y, z, count, false, undefined, angles);
 }
 
-function sectionRadii(position, index, y, z, count, outer = false, include) {
+// Úhel, ve kterém ve výšce y začíná kraj rozepnutého živůtku.
+function seamEdge({ attributes: { position: p }, index }, y, z) {
+  let edge = Math.PI;
+  for (let i = 0; i < index.count; i++) {
+    const a = index.getX(i), b = index.getX(i % 3 === 2 ? i - 2 : i + 1), ya = p.getY(a), yb = p.getY(b);
+    if ((ya < y) === (yb < y)) continue;
+    const t = (y - ya) / (yb - ya);
+    edge = Math.min(edge, Math.abs(Math.atan2(lerp(p.getX(a), p.getX(b), t), lerp(p.getZ(a), p.getZ(b), t) - z)));
+  }
+  return edge;
+}
+
+function sectionRadii(position, index, y, z, count, outer = false, include, angles) {
   const ids = index.array;
   const ray = new THREE.Ray(new THREE.Vector3(0, y, z));
   const result = new Float32Array(count);
@@ -686,7 +704,7 @@ function sectionRadii(position, index, y, z, count, outer = false, include) {
     if (y < Math.min(a.y, b.y, c.y) || y > Math.max(a.y, b.y, c.y)) continue;
     if (include && !(include(ids[i]) && include(ids[i + 1]) && include(ids[i + 2]))) continue;
     for (let j = 0; j < count; j++) {
-      const t = j * 2 * Math.PI / count;
+      const t = angles ? angles[j] : j * 2 * Math.PI / count;
       ray.direction.set(Math.sin(t), 0, Math.cos(t));
       if (ray.intersectTriangle(a, b, c, false, hit)) {
         const d = ray.origin.distanceTo(hit);
@@ -705,7 +723,7 @@ export function waistRadii(shape, y, z, count, layers) {
   for (const mesh of layers) {
     const { attributes, userData } = mesh.geometry;
     // Šosy se za pohybu deformují a slupky se mohou splácnout. Střih měříme v klidovém tvaru.
-    const position = mesh.cloth ? attributes.restPosition
+    const position = mesh.cloth ? mesh.cloth.sewn ?? attributes.restPosition
       : userData.loose ? new THREE.BufferAttribute(userData.loose, 3) : attributes.position;
     const outsideSleeve = userData.part && (i => userData.part[i] !== 'arm');
     const layer = sectionRadii(position, mesh.fullIndex, y, z, count, true, outsideSleeve);
@@ -719,14 +737,24 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
   const pos = posAttr.array;
   const map = cuttingMap(shape);
   const L = landmarks(shape, true);
-  // reserve: vůle nad spodní vrstvou, settle: na jaké délce šosy přejdou ze švu živůtku do volného pádu (m)
-  const { top, bottom, flare, gap, reserve = 0.012, settle = 0.06 } = spec(L, options);
+  // seat: kam pod pas (m) šosy kopírují živůtek, pod ním splývají. reserve: vůle nad spodní vrstvou, settle: na jaké délce šosy přejdou ze švu živůtku do volného pádu (m)
+  const { top, bottom, flare, gap, reserve = 0.012, settle = 0.06, seat = 0 } = spec(L, options);
   const scale = shape.metrics.size;
-  const M = options.segments ?? 48, N = Math.max(12, Math.round((top - bottom) / (0.02 * 48 / M)) + 1); // prstenec po 2 cm
+  const M = options.segments ?? 48, N = Math.max(12, Math.round((top - bottom) / (options.rowStep ?? 0.02 * 48 / M)) + 1); // prstenec po 2 cm
   const open = options.closure === 'open';
   const cz = L.centerZ;
   const seam = bodice && seamRadii(bodice, top, cz, M);
   const heights = Array.from({ length: N }, (_, k) => lerp(top, bottom, k / (N - 1)));
+  const seats = bodice && seat ? heights.filter((y) => y > L.waist - seat * scale).length : 0;
+  // Rozepnuté šosy začínají přesně na krajích živůtku a dolů se zvolna rozevírají.
+  const slits = heights.map((y, k) => (!open ? 0 : seats ? seamEdge(bodice, heights[Math.min(k, seats - 1)], cz) + 0.15 * Math.max(0, k - seats + 1) / N : 0.32 + 0.19 * k / (N - 1)));
+  const around = (k, m) => slits[k] + (m / M) * (2 * Math.PI - 2 * slits[k]);
+  const seated = heights.slice(0, seats).map((y, k) => {
+    const r = seamRadii(bodice, y, cz, M + 1, Array.from({ length: M + 1 }, (_, m) => around(k, m)));
+    // Paprsek přesně podél kraje látku mine, platí pro něj soused.
+    for (let pass = 0; pass < 3; pass++) for (let m = 0; m <= M; m++) if (!r[m]) r[m] = r[m + 1] || r[m - 1] || 0;
+    return r;
+  });
   const radius = heights.map(() => new Float32Array(M));
   const step = (top - bottom) / (N - 1);
   for (let i = 0; i < pos.length / 3; i++) {
@@ -740,7 +768,7 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     const k = Math.round((top - y) / step);
     if (k >= 0 && k < N) radius[k][bin] = Math.max(radius[k][bin], r);
   }
-  const lowest = spec(L, options).settle ? [] : null; // povrch vrstvy pod šosy
+  const lowest = settle !== 0.06 && !seat ? [] : null; // povrch vrstvy pod šosy; splývavé šosy si odstup najdou při ušití
   for (let k = 0; k < N; k++) {
     const r = radius[k];
     // Prázdné směry (mezi nohama) doplní sousedé, pak se obrys vyklene jako napnutá látka.
@@ -800,8 +828,7 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     // Vzadu jde sukně s hýžděmi až pod rozkrok (v dřepu se hýždě roztáhnou dozadu).
     const bodyBack = Math.max(bodyFront, 1 - smoothstep(L.crotch - heights[k], 0.04, 0.2));
     for (let m = 0; m <= M; m++) {
-      const slit = open ? 0.32+0.19*down : 0;
-      const angle = slit + (m / M) * (2 * Math.PI - 2*slit);
+      const angle = around(k, m);
       const bin = Math.round(angle * M / (2*Math.PI)) % M;
       const body = lerp(bodyFront, bodyBack, smoothstep(-Math.cos(angle), 0, 0.6)) * followBody;
       // Pod kolenem jde sukně s lýtky: v dřepu lem zůstane dole u kotníků a látka vede přes kolena.
@@ -826,6 +853,8 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
         r = lerp(r, Math.max(r, line), front);
       }
       if (seam?.[bin]) r = lerp(seam[bin] - 0.001 * scale, r, smoothstep(top - heights[k], 0, settle * scale));
+      // Horní okraj je kousek uvnitř živůtku, další řady těsně nad ním.
+      if (seated[k]?.[m]) r = seated[k][m] + scale * (k ? 0.0025 : -0.001);
       if (lowest) r = Math.max(r, lowest[k][bin] + 0.001 * scale);
       const p = [Math.sin(angle) * r, heights[k] + 0.0025 * scale * fold * down ** 3, cz + Math.cos(angle) * r];
       outer[k][bin] = r;
@@ -884,7 +913,7 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     thickness[i] = Math.max(0, (r - Math.hypot(x, z)) / scale) + 0.005;
   }
   const radiusHere = (p) => (p.y > top || p.y < bottom ? null : { r: radiusAt(p.x, p.y, p.z - cz), cz });
-  return { geometry: finish(data, triangles), thickness, radius: radiusHere, grid: { M, N, open, full: skirt } };
+  return { geometry: finish(data, triangles), thickness, radius: radiusHere, grid: { M, N, open, full: skirt, seated: seats } };
 }
 
 export { SIZES };

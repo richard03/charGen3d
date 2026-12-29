@@ -24,6 +24,9 @@ const SLEEVES = {
 const LENGTH_ARMOR = { label: 'Délka', default: 'hip', values: {
   waist: ['krátká', 'kratk\\w*', 'before'], hip: ['přes boky', 'pres bok\\w*', 'after'],
   thigh: ['do půli stehen', 'do pul\\w* stehen', 'after'], knee: LENGTH_LEG.knee } };
+const COLLAR = { label: 'Límec', default: 'plain', values: {
+  plain: ['bez límce', 'bez limce', 'after'],
+  stand: ['se stojatým límcem', '(?:se? )?(?:mal\\w* )?stojat\\w* lime?c(?:em|kem)|s kozesinov\\w* limcem', 'after', 'malý stojatý'] } }; // kožešinový límec je ze starších popisů
 const closure = (fem) => ({ label: 'Zapínání', default: 'closed', values: {
   closed: [fem ? 'zapnutá' : 'zapnutý', 'zapnut\\w*', 'before'],
   open: [fem ? 'rozepnutá' : 'rozepnutý', 'rozepnut\\w*|rozevren\\w*', 'before'],
@@ -54,9 +57,7 @@ export const GARMENTS = {
         none: ['bez rozparku', 'bez rozparku', 'after'],
         small: ['s malým rozparkem', '(?:s )?(?:(?:mal|kratk)\\w* )?rozparkem(?: u krku)?', 'after', 'malý'],
         large: ['s velkým rozparkem', '(?:s )?(?:velk|dlouh|hlubok)\\w* rozparkem(?: u krku)?', 'after', 'velký'] } },
-      collar: { label: 'Límec', default: 'plain', values: {
-        plain: ['bez límce', 'bez limce', 'after'],
-        stand: ['se stojatým límcem', '(?:se? )?(?:mal\\w* )?stojat\\w* lime?c(?:em|kem)', 'after', 'malý stojatý'] } },
+      collar: COLLAR,
     } },
   skirt: { label: 'Sukně', name: 'sukně', form: 'fem', material: 'wool', color: '#47688a',
     nouns: ['sukn(?:e|i|emi|ich)', 'suknic(?:e|i)'], options: {
@@ -81,10 +82,7 @@ export const GARMENTS = {
     nouns:['krouzkov\\w* (?:kosil[ei]|zbroj(?:e|i)?)'],options:{ length: LENGTH_ARMOR } },
   coat: { label: 'Kabát', name: 'kabát', form: 'masc', material: 'wool', color: '#47688a',
     nouns: ['kabat(?:u|em|e)?'], options: { closure: closure(false),
-      collar:{label:'Límec',default:'plain',values:{
-        plain:['bez límce','bez limce','after'],
-        fur:['s kožešinovým límcem','s kozesinov\\w* limcem','after'],
-      }},
+      collar: COLLAR,
       length:{ label:'Délka',default:'hip',values:{
         hip:['krátký','kratk\\w*','before'], knee:LENGTH_LEG.knee,
         calf:['dlouhý','dlouh\\w*','before'],
@@ -188,6 +186,7 @@ export function loadOutfit(value, sex) {
   const OLD = { mitts: { item: 'gloves', fingers: 'none' }, boots: { item: 'shoes', height: 'knee' } };
   value.forEach((g, i) => {
     if (g && Object.hasOwn(OLD, g.item)) g = { ...g, ...OLD[g.item] };
+    if (g?.item === 'coat' && g.collar === 'fur') g = { ...g, collar: 'stand' }; // kožešinový límec nahradil stojatý
     if (g && Object.hasOwn(GARMENTS, g.item) && GARMENTS[g.item].off) return; // vypnutý kus se ze starého souboru vynechá
     const spec = g && typeof g.item === 'string' && Object.hasOwn(GARMENTS, g.item) ? GARMENTS[g.item] : null;
     // Starší soubory mají u kusu i materiál. Přečte se, ale neplatí.

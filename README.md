@@ -83,7 +83,7 @@ Příklady popisu postavy
 
 - Žena. Modré spodní prádlo. Bílá košile s krátkými rukávy. Dlouhá zelená sukně. Černé boty.
 - Muž. Hnědé široké kalhoty ke kolenům. Černé rukavice bez prstů.
-- Žena. Dlouhý rozepnutý zelený kabát s kožešinovým límcem. Košile. Kalhoty. Vysoké boty.
+- Žena. Dlouhý rozepnutý zelený kabát se stojatým límcem. Košile. Kalhoty. Vysoké boty.
 - Muž. Opasek s měšcem. Přilba. Plátová zbroj. Modrá prošívanice. Kalhoty. Vysoké boty.
 - Muž. Krátká prošívanice. Plátová zbroj bez plátů na nohou. Kalhoty. Boty.
 - Žena. Prošívanice ke kolenům. Kroužková košile do půli stehen. Kroužková kukla. Kalhoty.
@@ -93,13 +93,13 @@ Výčet svrchních kusů ponechá výchozí prádlo. Vynechat ho lze slovy „be
 
 Materiál zatím nejde zvolit, každý druh oblečení má svůj. Slovo jako „vlněná“ v popisu nic nezmění a editor na to upozorní, materiál ve starších souborech se přeskočí.
 
-Pořadí vrstev určuje typ oděvu. Pod rozepnutou vestou nebo kabátem je vidět spodní vrstva. V **Detailech** lze u kabátu zvolit délku, zapínání a límec. Košile může mít u krku malý nebo velký rozparek a malý stojatý límec („Modrá košile nad kolena s velkým rozparkem a stojatým límcem.“). Sahá nad pupek, do pasu, přes boky, nebo nad kolena; nejdelší má od pasu volné šosy. Pod sukní se zastrčí. Prošívanice a kroužková košile mají délku do pasu, přes boky, do půli stehen, nebo ke kolenům. Na hlavě může být buď klobouk, nebo přilba. Přilba je otevřená, nebo jako kroužková kukla, která schová vlasy a nechá volný obličej.
+Pořadí vrstev určuje typ oděvu. Pod rozepnutou vestou nebo kabátem je vidět spodní vrstva. V **Detailech** lze u kabátu zvolit délku, zapínání a malý stojatý límec. Košile může mít u krku malý nebo velký rozparek a malý stojatý límec („Modrá košile nad kolena s velkým rozparkem a stojatým límcem.“). Sahá nad pupek, do pasu, přes boky, nebo nad kolena; nejdelší má od pasu volné šosy. Pod sukní se zastrčí. Prošívanice a kroužková košile mají délku do pasu, přes boky, do půli stehen, nebo ke kolenům. Na hlavě může být buď klobouk, nebo přilba. Přilba je otevřená, nebo jako kroužková kukla, která schová vlasy a nechá volný obličej.
 
 Plátová zbroj se skládá z tuhých plátů, které se měří podle těla i vrstev pod nimi. Díly na ramenou, loktech, kolenou a v pase se při pohybu otáčejí jako celek, ohbí kloubů zůstává volné. **Rozsah** určuje, jestli zbroj kryje celé tělo, trup a paže, nebo jen trup. Nárameníky mohou být běžné, mohutné, nebo žádné. Dlouhou košili zbroj zkrátí, aby nekoukala zpod šorcu.  Po sejmutí pokrývky hlavy se obnoví původní účes.
 
 JSON ukládá do seznamu `outfit` jednotlivé kusy, jejich přesnou barvu a volby střihu. Starší soubory bez seznamu dostanou výchozí prádlo, prázdné pole zůstane prázdné. GLB zachová geometrii oděvů, barvy a vazbu na kostru. Simulace látky a detaily materiálu vykreslované shaderem zůstávají v editoru.
 
-Volné části sukně, tuniky, kabátu a pláště reagují na pohyb postavy a gravitaci. Při rychlém pohybu nebo v krajních pózách může látka místy pronikat tělem či jinou vrstvou. Příkaz `npm test` kontroluje mimo jiné průniky po ustálení látky v sedmi pózách. Příkaz `node tools/compare_faces.mjs --clothes` s místním Chromem vytvoří srovnávací snímky v `dist/clothes`. Pro svrchní oděvy použijte `node tools/compare_faces.mjs --outer`. Snímky obou modelů ze čtyř stran najdete v `dist/outer`.
+Volné části sukně, tuniky, kabátu a pláště reagují na pohyb postavy a gravitaci. Sukně a šosy tuniky i kabátu se při oblečení ušijí z rovné látky širší než boky, takže se samy složí do záhybů. V pohybu je nese několik desítek svislých pramenů s vahou a tlumením a jejich síť se při limitu polygonů ředí po celých řadách. Opasek látku stáhne a pod prošívanicí nebo kroužkovou košilí ji drží vrchní šosy. Chůzi a běh kontroluje `node tools/test_drape.mjs`. Při rychlém pohybu nebo v krajních pózách může látka místy pronikat tělem či jinou vrstvou. Příkaz `npm test` kontroluje mimo jiné průniky po ustálení látky v sedmi pózách. Příkaz `node tools/compare_faces.mjs --clothes` s místním Chromem vytvoří srovnávací snímky v `dist/clothes`. Pro svrchní oděvy použijte `node tools/compare_faces.mjs --outer`. Snímky obou modelů ze čtyř stran najdete v `dist/outer`.
 
 ## Chování
 
