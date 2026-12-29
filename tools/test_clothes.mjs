@@ -764,6 +764,12 @@ assert.equal(loadText('Muž. V černých botách.').character.outfit.at(-1).colo
 assert.deepEqual(loadText('Muž. Bez bot.').character.outfit, underwear('male'));
 assert.deepEqual(loadText('Muž. Odřená hnědá vesta s nýty, záplatované kalhoty.').character.outfit,
   [piece('braies'), piece('trousers', undefined, { wear: 'patched' }), piece('vest', undefined, { wear: 'worn', studs: 'yes' })]);
+for (const item of ['coat', 'shoes']) { // Kabát a boty nýty nemají, starší soubor s nimi se ale načte.
+  assert.ok(!('studs' in piece(item)));
+  assert.deepEqual(loadConfig(JSON.stringify({ ...legacy, outfit: [{ ...piece(item), studs: 'yes' }] })).character.outfit, [piece(item)]);
+}
+assert.deepEqual(loadText('Muž. Hnědý kabát ke kolenům s nýty.').character.outfit, loadText('Muž. Hnědý kabát ke kolenům.').character.outfit);
+assert.deepEqual(readDescription('Muž. Boty s nýty. Vesta s nýty.', 'male').ignored, ['Boty s nýty']);
 { // Starší soubor stav oblečení nezná.
   const { wear, ...old } = piece('trousers');
   assert.deepEqual(loadConfig(JSON.stringify({ ...legacy, outfit: [old] })).character.outfit, [piece('trousers')]);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { priorityVertex } from './priority.js';
 import { bodyPart, cuttingMap } from './shell.js';
 
 // Kůže, která v klidu leží v látce (paže přitisknutá k boku košile bez rukávů), se nekreslí,
@@ -132,7 +133,7 @@ export function tuckFragment(fragmentShader) {
 }
 
 export const tuckShader = (shader) => {
-  shader.vertexShader = tuckVertex(shader.vertexShader);
+  shader.vertexShader = priorityVertex(tuckVertex(shader.vertexShader));
   shader.fragmentShader = tuckFragment(shader.fragmentShader);
 };
 

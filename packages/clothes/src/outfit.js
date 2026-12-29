@@ -145,7 +145,7 @@ const ending = { plural: 'é', fem: 'á', masc: 'ý' };
 for (const [item, g] of Object.entries(GARMENTS)) {
   if (g.under) continue;
   const end = ending[g.form];
-  if (['vest', 'coat', 'gloves', 'shoes'].includes(item)) g.options.studs = { label: 'Nýty', default: 'no', values: {
+  if (['vest', 'gloves'].includes(item)) g.options.studs = { label: 'Nýty', default: 'no', values: {
     no: ['bez nýtů', 'bez nytu', 'after'], yes: ['s nýty', 's nyt(?:y|ami)|pobit\\w* nyty', 'after'] } };
   g.options.wear = { label: 'Stav', default: 'new', values: {
     new: [`nov${end}`, 'nov(?:y|a|e|ou|em|ych|ymi)|zachoval\\w*', 'before'],
@@ -187,6 +187,7 @@ export function loadOutfit(value, sex) {
   value.forEach((g, i) => {
     if (g && Object.hasOwn(OLD, g.item)) g = { ...g, ...OLD[g.item] };
     if (g?.item === 'coat' && g.collar === 'fur') g = { ...g, collar: 'stand' }; // kožešinový límec nahradil stojatý
+    if (['coat', 'shoes'].includes(g?.item) && 'studs' in g) { g = { ...g }; delete g.studs; } // kabát a boty dřív mohly mít nýty
     if (g && Object.hasOwn(GARMENTS, g.item) && GARMENTS[g.item].off) return; // vypnutý kus se ze starého souboru vynechá
     const spec = g && typeof g.item === 'string' && Object.hasOwn(GARMENTS, g.item) ? GARMENTS[g.item] : null;
     // Starší soubory mají u kusu i materiál. Přečte se, ale neplatí.
@@ -213,6 +214,7 @@ const MATERIAL = 'plsten\\w*|ocelov\\w*|zelezn\\w*|lnen\\w*|vlnen\\w*|kozen\\w*|
 const optionWords = (where) => Object.values(GARMENTS).filter((g) => !g.off).flatMap((g) => Object.values(g.options).flatMap((o) =>
   Object.values(o.values).filter(([, , place]) => place === where).map(([, re]) => re)));
 const BEFORE = [...new Set([COLOR, MATERIAL, 'polodlouh\\w*', ...optionWords('before')])].join('|');
+const STUDS = new RegExp(` *(?:${Object.values(GARMENTS.vest.options.studs.values).map(([, re]) => re).join('|')})(?![a-z])`, 'g');
 const AFTER = [...new Set(optionWords('after'))].join('|');
 const aliases = {
   cape: { kratk: 'knee', dlouh: 'ankle' },
@@ -265,7 +267,7 @@ export function clothesIn(text) {
   const chars = text.normalize('NFC').split('');
   for (const match of normalize(chars.join('')).matchAll(pattern)) {
     const [all, prefix, without, before, noun, tail] = match;
-    const after = tail.replace(/ a (?= *\S)/g, ' '); // „s rozparkem a stojatým límcem“
+    let after = tail.replace(/ a (?= *\S)/g, ' '); // „s rozparkem a stojatým límcem“
     if (noun === 'obleceni' && !without) continue;
     const item = /^(spodni|nah|obleceni)/.test(noun) ? null : itemOf(noun);
     const color = colors.get(new RegExp(`(?:^| )(${COLOR})(?= |$)`).exec(` ${before}`)?.[1]);
@@ -273,6 +275,12 @@ export function clothesIn(text) {
     const own = item ? GARMENTS[item].material : 'linen';
     // Ocelová košile je nesmysl, vlněná se jen ukáže z látky, kterou košile má.
     if (material && material !== own && !without) (material === 'steel' ? unsupported : ignored).push(chars.slice(match.index + prefix.length, match.index + all.length).join('').trim());
+    // Kabát a boty dřív mohly mít nýty. Starší popis se přečte bez nich.
+    if (['coat', 'shoes'].includes(item) && !without) {
+      const plain = after.replace(STUDS, '');
+      if (plain !== after) ignored.push(chars.slice(match.index + prefix.length, match.index + all.length).join('').trim());
+      after = plain;
+    }
     if (item) {
       // Nevyhazovat nerozpoznané vlastnosti jen proto, že platí pro jiný kus.
       if (!without && GARMENTS[item].head && [...items].some(([k,v]) => k !== item && v && GARMENTS[k]?.head)) {

@@ -63,7 +63,7 @@ Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.j
 
 Jizva může vést přes oko, po tváři nebo přes ústa, vlevo i vpravo: „jizva přes levé oko“, „jizva na pravé tváři“, „zjizvený obličej“. V JSON jsou to hodnoty `scarEye`, `scarCheek` a `scarMouth` od −1 (vpravo) do 1 (vlevo). Výrazné lícní kosti a hubené tváře vrhají stín do propadlé tváře.
 
-Kusy oblečení kromě spodního prádla mají stav: nové, obnošené, nebo záplatované. Kroužková košile, přilba a opasek záplaty nemají. Vesta, kabát, rukavice a boty mohou mít nýty: „Odřená hnědá vesta s nýty.“ Stav i nýty mění jen povrch, střih zůstává. Do exportu GLB se jizvy, stav ani nýty nepřenášejí.
+Kusy oblečení kromě spodního prádla mají stav: nové, obnošené, nebo záplatované. Kroužková košile, přilba a opasek záplaty nemají. Vesta a rukavice mohou mít nýty: „Odřená hnědá vesta s nýty.“ Stav i nýty mění jen povrch, střih zůstává. Do exportu GLB se jizvy, stav ani nýty nepřenášejí.
 
 ## Styl 2D
 
@@ -99,7 +99,7 @@ Plátová zbroj se skládá z tuhých plátů, které se měří podle těla i v
 
 JSON ukládá do seznamu `outfit` jednotlivé kusy, jejich přesnou barvu a volby střihu. Starší soubory bez seznamu dostanou výchozí prádlo, prázdné pole zůstane prázdné. GLB zachová geometrii oděvů, barvy a vazbu na kostru. Simulace látky a detaily materiálu vykreslované shaderem zůstávají v editoru.
 
-Volné části sukně, tuniky, kabátu a pláště reagují na pohyb postavy a gravitaci. Sukně a šosy tuniky i kabátu se při oblečení ušijí z rovné látky širší než boky, takže se samy složí do záhybů. V pohybu je nese několik desítek svislých pramenů s vahou a tlumením a jejich síť se při limitu polygonů ředí po celých řadách. Opasek látku stáhne a pod prošívanicí nebo kroužkovou košilí ji drží vrchní šosy. Chůzi a běh kontroluje `node tools/test_drape.mjs`. Při rychlém pohybu nebo v krajních pózách může látka místy pronikat tělem či jinou vrstvou. Příkaz `npm test` kontroluje mimo jiné průniky po ustálení látky v sedmi pózách. Příkaz `node tools/compare_faces.mjs --clothes` s místním Chromem vytvoří srovnávací snímky v `dist/clothes`. Pro svrchní oděvy použijte `node tools/compare_faces.mjs --outer`. Snímky obou modelů ze čtyř stran najdete v `dist/outer`.
+Volné části sukně, tuniky, kabátu a pláště reagují na pohyb postavy a gravitaci. Sukně a šosy tuniky i kabátu se při oblečení ušijí z rovné látky širší než boky, takže se samy složí do záhybů. V pohybu je nese několik desítek svislých pramenů s vahou a tlumením a jejich síť se při limitu polygonů ředí po celých řadách. Opasek látku stáhne a pod prošívanicí nebo kroužkovou košilí ji drží vrchní šosy. Chůzi, běh a dřep kontroluje `node tools/test_drape.mjs`. Kde se volné vrstvy pod pasem v pohybu přece jen protnou, vykreslí se ta vrchní; platí to pro všechny druhy oděvu bez zvláštního nastavení (`packages/clothes/src/priority.js`). Při rychlém pohybu nebo v krajních pózách může látka místy pronikat tělem či jinou vrstvou. Příkaz `npm test` kontroluje mimo jiné průniky po ustálení látky v sedmi pózách. Příkaz `node tools/compare_faces.mjs --clothes` s místním Chromem vytvoří srovnávací snímky v `dist/clothes`. Pro svrchní oděvy použijte `node tools/compare_faces.mjs --outer`. Snímky obou modelů ze čtyř stran najdete v `dist/outer`.
 
 ## Chování
 

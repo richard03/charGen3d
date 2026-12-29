@@ -1,3 +1,4 @@
+import { priorityVertex } from './priority.js';
 import { finish } from './finish.js';
 import * as THREE from 'three';
 import { cuttingMap, landmarks, waistRadii } from './shell.js';
@@ -198,6 +199,6 @@ export function gearMaterial(g) {
     mat.roughness = 0.21;
   }
   mat.look = { value: [0, 0, 0] };
-  mat.onBeforeCompile = shader => finish(shader, g.material, mat.look);
+  mat.onBeforeCompile = shader => { finish(shader, g.material, mat.look); shader.vertexShader = priorityVertex(shader.vertexShader); };
   return mat;
 }

@@ -8,6 +8,7 @@ import { Drape, under as tuckUnder } from './drape.js';
 import { articulate, rigidGear, gearMaterial } from './gear.js';
 import { mailCoif, plateArmor } from './armor.js';
 import { GARMENTS, garments, SURFACE } from './outfit.js';
+import { clearPriority, priorityVertex, setPriority } from './priority.js';
 import { clearTuck, computeTuck } from './tuck.js';
 import { SHELLS, STAND, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
 
@@ -283,6 +284,7 @@ function fabric(body, height, item, material) {
       diffuseColor.rgb *= 0.86 + 0.14*smoothstep(0.009,0.012,hem) - stitch*0.22 + dot(thread,vec2(0.055));
       `);
     finish(shader, material, mat.look);
+    shader.vertexShader = priorityVertex(shader.vertexShader);
   };
   return mat;
 }
@@ -418,18 +420,25 @@ function maskSkirts(parts, shape) {
   // Horní část volných šosů je zasunutá pod tuhými lamelami šorcu.
   // loose: totéž pro splývavou látku.
   let limit = parts.has('armor') ? landmarks(shape, true).hip + 0.035 * scale : Infinity, loose = limit;
+  // behind: totéž vzadu pod rozepnutým kabátem. Přední polovina zůstává, tu rozevřené šosy odkryjí.
+  let behind = Infinity;
+  const { centerZ } = landmarks(shape, true), back = (p, v) => p.getZ(v) < centerZ - 0.3 * Math.abs(p.getX(v));
   for (const key of ['coat:tube', 'mail:tube', 'gambeson:tube', 'tunic:tube', 'shirt:tube', 'skirt:tube']) {
     const mesh = parts.get(key);
-    if (!mesh || mesh.cloth.open) continue; // rozepnutý kabát vpředu nic nezakrývá
+    if (!mesh) continue;
     const rest = mesh.geometry.attributes.restPosition;
     const [bottom, top] = span(rest);
     mesh.cloth.skirtFit = parts.get('armor')?.skirtFit;
+    if (mesh.cloth.open) { // rozepnutý kabát vpředu nic nezakrývá
+      behind = Math.min(behind, bottom + 0.1 * scale);
+      continue;
+    }
     const edge = mesh.cloth.flowing ? loose : limit;
     mesh.cloth.hidden = Math.max(0, Math.min(1, (top - edge) / (top - bottom)));
     let index = mesh.fullIndex;
-    if (edge < top) {
+    if (Math.min(edge, behind) < top) {
       const keep = [], idx = index.array;
-      for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((c) => rest.getY(idx[t + c]) < edge)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].some((c) => { const v = idx[t + c], y = rest.getY(v); return y < edge && !(y > behind && back(rest, v)); })) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       index = new THREE.BufferAttribute(Uint32Array.from(keep), 1);
     }
     swapIndex(mesh.geometry, index);
@@ -622,6 +631,7 @@ export class Wardrobe {
     skin.geometry.dispose();
     skin.geometry = this.source;
     clearTuck(this.source);
+    clearPriority(this.source);
     this.source = this.bare = null;
   }
 
@@ -773,7 +783,10 @@ export class Wardrobe {
     this.shape = body.shapeUsed;
     this.index = index;
     if (changed) this.unmask();
-    if (!this.source && this.parts.size) this.mask(original, index);
+    if (!this.source && this.parts.size) {
+      setPriority([...keys].map(([key, g]) => [key, g.item]), this.parts, skin, skin.geometry, landmarks(body.shape, true), body.shape.metrics.size);
+      this.mask(original, index);
+    }
     this.reduceClothes();
   }
 
