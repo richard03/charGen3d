@@ -26,23 +26,26 @@ export function prepareCorrectives(mesh) {
   const axis = new Float32Array(n * 3);
   const p = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
-    // Dvě nejsilnější kosti vrcholu.
-    let a = -1; let b = -1;
+    // Váhy po hlavních kostech, pomocné kosti (twist) se počítají k nim. slot = nejsilnější položka vrcholu pro danou kost.
+    const parts = new Map();
     for (let k = 0; k < 4; k++) {
-      const w = skinWeight.getComponent(i, k);
-      if (a < 0 || w > skinWeight.getComponent(i, a)) { b = a; a = k; } else if (b < 0 || w > skinWeight.getComponent(i, b)) b = k;
+      const w = skinWeight.getComponent(i, k), id = main[skinIndex.getComponent(i, k)];
+      if (!w) continue;
+      const part = parts.get(id);
+      if (!part) parts.set(id, { sum: w, top: w, slot: k });
+      else { part.sum += w; if (w > part.top) { part.top = w; part.slot = k; } }
     }
-    const ba = skinIndex.getComponent(i, a);
-    const bb = skinIndex.getComponent(i, b);
-    // Kost a její dcera, v jakémkoli pořadí. Pomocné kosti (twist) se počítají za svou hlavní kost.
-    const ma = main[ba]; const mb = main[bb];
-    let order;
-    if (index.get(bones[mb].parent) === ma) order = [a, b, mb];
-    else if (index.get(bones[ma].parent) === mb) order = [b, a, ma];
-    else continue;
-    const wa = skinWeight.getComponent(i, a);
-    const wb = skinWeight.getComponent(i, b);
-    const share = (4 * wa * wb) / ((wa + wb) ** 2 || 1); // 1 uprostřed přechodu, 0 kde patří jedné kosti
+    // Kost a její dcera s největším společným podílem. Kde se dvojice střídají, klesne korekce plynule k nule,
+    // jinak by se sousední vrcholy vytlačily každý jinak a na povrchu by vznikly ostré schody.
+    let best = 0, second = 0, order = null;
+    for (const [child, b] of parts) {
+      const a = parts.get(index.get(bones[child].parent));
+      if (!a) continue;
+      const share = 4 * a.sum * b.sum; // 1 uprostřed přechodu, 0 kde vrchol patří jedné kosti
+      if (share > best) { second = best; best = share; order = [a.slot, b.slot, child]; } else second = Math.max(second, share);
+    }
+    if (!order) continue;
+    const share = best * (1 - (second / best) ** 2);
     p.fromBufferAttribute(position, i);
     joint.set([order[0], order[1], share, p.distanceTo(centers[order[2]])], i * 4);
     const name = bones[order[2]].name;

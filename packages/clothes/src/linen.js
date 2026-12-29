@@ -9,7 +9,7 @@ import { hasFaulds, mailCoif, plateArmor } from './armor.js';
 import { GARMENTS, garments, SURFACE } from './outfit.js';
 import { clearPriority, priorityVertex, setPriority } from './priority.js';
 import { clearTuck, computeTuck } from './tuck.js';
-import { SHELLS, STAND, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
+import { SHELLS, STAND, cutShell, fieldOf, landmarks, sewNormals, skirtTube } from './shell.js';
 
 const { smoothstep, lerp } = THREE.MathUtils;
 
@@ -173,8 +173,7 @@ export function cutLinen(shape, pattern, index = shape.skin.index, covers = []) 
     geometry.setAttribute(key, new Type(values,sizes[key]));
   }
   geometry.setIndex(triangles);
-  geometry.computeVertexNormals();
-  return geometry;
+  return sewNormals(geometry, outerCount);
 }
 
 // Vzhled materiálů: drsnost, lesk vláken a hustota vazby (0 = bez vazby, kůže).
@@ -281,7 +280,9 @@ function fabric(body, height, item, material) {
         }
       }
       diffuseColor.rgb *= 0.86 + 0.14*smoothstep(0.009,0.012,hem) - stitch*0.22 + dot(thread,vec2(0.055));
-      `);
+      `).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      // Přehnutý lem má normálu vnější látky, aby se od ní v ohybu neoddělil. Stínuje se podle skutečné plochy.
+      if (hem < 0.00001) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));`);
     finish(shader, material, mat.look);
     shader.vertexShader = priorityVertex(shader.vertexShader);
   };

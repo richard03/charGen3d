@@ -70,6 +70,16 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
         if(!edges.delete(v+';'+u))edges.add(u+';'+v);
         if (Math.abs(a.uv.getY(index.array[i+j])-a.uv.getY(index.array[i+(j+1)%3]))>1e-6)bad.add(u+';'+v);
       }
+      // Vrcholy na stejném místě mají stejnou normálu i korekci kloubu, jinak se látka v ohybu na švu rozestoupí.
+      const spots = new Map();
+      for (const i of new Set(index.array)) {
+        const first = spots.get(key(i)) ?? i;
+        spots.set(key(i), first);
+        for (const name of ['normal', 'joint']) for (let k = 0; k < 3; k++) {
+          const attr = a[name];
+          assert.ok(Math.abs(attr.getComponent(i, k) - attr.getComponent(first, k)) < 1e-4, `${sex} ${item}: šev se v ohybu rozestoupí (${name})`);
+        }
+      }
       assert.ok(edges.size > 0);
       assert.deepEqual([...edges].filter(e => bad.has(e)), [], sex+' '+item+' má otvor mimo lemy');
       const degree = new Map();

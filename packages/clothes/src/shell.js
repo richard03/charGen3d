@@ -229,6 +229,31 @@ export function fieldOf(shape, item, options = {}) {
 
 const SIZES = { position: 3, restPosition: 3, uv: 2, skinIndex: 4, skinWeight: 4, joint: 4, jointAxis: 3, flesh: 3 };
 
+// Tělo má na švech textury zdvojené vrcholy a lem má tři na jednom místě. Korekce kloubů vytlačuje látku po normále,
+// takže všechny musí mít stejnou, jinak se látka v ohybu rozestoupí. Počítá se jen z vnějšího povrchu (prvních outer
+// indexů). Vrcholy from až to (podrážka) si nechávají ostré hrany.
+export function sewNormals(geometry, outer, from = Infinity, to = Infinity) {
+  geometry.computeVertexNormals();
+  const { position, restPosition, normal } = geometry.attributes, index = geometry.index.array, sums = new Map(), keys = [];
+  for (let i = 0; i < position.count; i++) keys.push(i >= from && i < to ? null : [0, 1, 2].map((k) => Math.round(restPosition.getComponent(i, k) * 1e6)).join());
+  const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+  for (let i = 0; i < outer; i += 3) {
+    a.fromBufferAttribute(position, index[i]);
+    b.fromBufferAttribute(position, index[i + 1]).sub(a);
+    c.fromBufferAttribute(position, index[i + 2]).sub(a);
+    b.cross(c);
+    for (let j = 0; j < 3; j++) {
+      const key = keys[index[i + j]];
+      if (key === null) continue;
+      if (!sums.has(key)) sums.set(key, new THREE.Vector3());
+      sums.get(key).add(b);
+    }
+  }
+  for (const n of sums.values()) n.normalize();
+  keys.forEach((key, i) => { const n = sums.get(key); if (n?.lengthSq()) normal.setXYZ(i, n.x, n.y, n.z); });
+  return geometry;
+}
+
 function finish(data, triangles) {
   const geometry = new THREE.BufferGeometry();
   for (const [key, values] of Object.entries(data)) {
@@ -360,7 +385,7 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
   });
 
   // Přehnutý lem uzavírá mezeru mezi látkou a kůží.
-  const inner = new Map(), rim = new Map();
+  const inner = new Map(), rim = new Map(), surfaceCount = data.position.length / 3;
   for (const [v, p] of lining) {
     rim.set(v, data.position.length / 3);
     inner.set(v, rim.get(v) + 1);
@@ -378,7 +403,7 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
     const a = triangles[i + j], b = triangles[i + (j + 1) % 3];
     if (inner.has(a) && inner.has(b)) triangles.push(rim.get(b), rim.get(a), inner.get(a), rim.get(b), inner.get(a), inner.get(b));
   }
-  const geometry = finish(data, triangles);
+  const geometry = sewNormals(finish(data, triangles), outerCount, nodes.length, surfaceCount);
   geometry.userData.part = under;
   return { geometry, offset, owner, nearest };
 }
