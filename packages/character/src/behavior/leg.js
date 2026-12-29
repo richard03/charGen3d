@@ -64,6 +64,9 @@ export class Leg {
     this.over = 0; // kolik ° chybí kotníku do potřebného ohnutí
   }
 
+  // Vzdálenost kyčel–kotník při koleni ohnutém o bend ° z natažení.
+  span(bend) { return Math.sqrt(this.C + this.amplitude * Math.cos(degToRad(bend))); }
+
   // Cíl pro kotník: chodidlo na místě (x, y, z) otočené o yaw, s patou (+) nebo špičkou (−) zvednutou o pitch °.
   target({ x, y, z, yaw, pitch }) {
     const turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw - this.restToe);

@@ -224,6 +224,27 @@ const DT = 1 / 60;
   assert.ok(time < 4 && Math.hypot(brisk.body.x, brisk.body.z + 4) < 0.02, `Svižná chůze skončila v cíli ${time}`);
 }
 
+// Jeden krok je svižný a chůze odpovídá měření chodců: noha dopadá skoro natažená, v opoře se narovná a ve švihu ohne.
+for (const sex of ['male', 'female']) {
+  const make = (tasks) => { const b = new Brain(); b.setRig(loadRig(sex)); for (let i = 0; i < 60; i++) b.update(DT); b.command(tasks); return b; };
+  const one = make([{ type: 'walk', dir: 1, count: 1 }]);
+  let time = 0;
+  for (; time < 5 && (one.busy || one.move); time += DT) one.update(DT);
+  assert.ok(time > 0.7 && time < 1.1 && one.body.z > 0.4, `${sex}: krok dopředu ${time.toFixed(2)} s, ${one.body.z.toFixed(2)} m`);
+  const walker = make([{ type: 'walk', dir: 1 }]);
+  for (let i = 0; i < 150; i++) walker.update(DT);
+  const knee = { land: 0, stand: 0, swing: 0 }, from = walker.body.z;
+  for (let i = 0; i < 180; i++) {
+    walker.update(DT);
+    const { cur, t } = walker.move, u = t / cur.time, stand = walker.pose.get(`calf_${cur.f === 'l' ? 'r' : 'l'}.flex`), swing = walker.pose.get(`calf_${cur.f}.flex`);
+    if (u > 0.95) knee.land = Math.max(knee.land, swing);
+    if (u > 0.55 && u < 0.75) knee.stand = Math.max(knee.stand, stand);
+    knee.swing = Math.max(knee.swing, swing);
+  }
+  const speed = (walker.body.z - from) / 3;
+  assert.ok(knee.land < 18 && knee.stand < 14 && knee.swing > 48 && speed > 1.05 && speed < 1.35, `${sex}: chůze ${JSON.stringify(knee)} ${speed.toFixed(2)} m/s`);
+}
+
 // Otočení na místě zvládne jedním krokem, před chůzí se otočí při vykročení. Špička stojné nohy přitom neklouže.
 for (const sex of ['male', 'female']) for (const params of Object.values(SHAPES)) for (const angle of [30, -90, 135, 180, -180]) {
   for (const way of ['turn', 'walk', 'near', 'home']) {
@@ -248,7 +269,7 @@ for (const sex of ['male', 'female']) for (const params of Object.values(SHAPES)
       over = Math.max(over, Math.abs(brain.body.yaw - before));
       before = brain.body.yaw;
       for (const f of ['l', 'r']) {
-        const planted = brain.feet[f].y === 0 && brain.move?.cur?.f !== f;
+        const planted = brain.feet[f].y === 0 && brain.feet[f].pitch > -1 && brain.move?.cur?.f !== f; // po došlapu na patu je špička ještě ve vzduchu
         const at = new THREE.Vector3().setFromMatrixPosition(rig.joints.get(`ball_${f}`).bone.matrixWorld);
         if (planted && toes[f]) slip = Math.max(slip, Math.hypot(at.x - toes[f].x, at.z - toes[f].z) * 1000);
         toes[f] = planted ? toes[f] ?? at : null;

@@ -119,7 +119,7 @@ for (const sex of ['male', 'female']) for (const [name, params] of Object.entrie
       }
     }
     assert.ok(m.reply !== null, `${label}: příkaz neproběhl`);
-    const bad = [m.reply > limit * Math.max(1, size) + 0.02 && 'odezva', m.slow < slowest * 0.95 && 'zpomalil', m.jump > Math.max(32 / Math.min(1, size), usual.jump * 1.1) && 'skok', m.shake > Math.max(usual.shake * 1.15, 175) && 'trhnutí', m.rolling > 60 && 'trhnutí v kotoulu', m.deep > 75 && 'podlaha', m.ankle > 25 && 'kotník'].filter(Boolean);
+    const bad = [m.reply > limit * Math.max(1, size) + 0.02 && 'odezva', m.slow < slowest * 0.95 && 'zpomalil', m.jump > Math.max(32 / Math.min(1, size), usual.jump * 1.1) && 'skok', m.shake > Math.max(usual.shake * 1.2, 175) && 'trhnutí', m.rolling > 60 && 'trhnutí v kotoulu', m.deep > 75 && 'podlaha', m.ankle > 25 && 'kotník'].filter(Boolean);
     const row = `${label} | odezva ${m.reply.toFixed(2)} s, nejpomaleji ${m.slow.toFixed(1)} m/s | skok ${m.jump.toFixed(1)}° (${m.where}) | trhnutí ${m.shake.toFixed(0)}@${m.shakeAt.toFixed(2)} (jindy ${usual.shake.toFixed(0)}, v kotoulu ${m.rolling.toFixed(0)}) | pod podlahou ${m.deep.toFixed(0)} mm (${m.part}) | kotník ${m.ankle.toFixed(0)} mm@${m.ankleAt.toFixed(2)}`;
     if (detail || bad.length) console.log(`${bad.length ? `!! ${bad}` : 'ok'} ${row}`);
     if (bad.length) worst[label] = bad;

@@ -786,6 +786,7 @@ export class Wardrobe {
     body.shape.rig.legRoom = this.parts.has('armor:legs') ? 0.06 : 0;
     // Pláty na bocích a na pažích se o sebe nesmějí zasekávat, svěšené ruce jsou dál od těla (°).
     body.shape.rig.armRoom = this.parts.has('armor') ? 8 : 0;
+    body.shape.rig.armSwing = this.parts.has('cape:tube') ? 0.6 : 1; // pod pláštěm se paže za chůze kývají míň
     body.shape.rig.outerPadding = layers.reduce((sum, l) => sum + (l.mesh.envelope?.padding ?? 0), this.parts.has('armor') ? 0.026 : 0);
     this.shape = body.shapeUsed;
     this.index = index;
