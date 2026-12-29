@@ -8,7 +8,7 @@ import { articulate, rigidGear, gearMaterial } from './gear.js';
 import { mailCoif, plateArmor } from './armor.js';
 import { GARMENTS, garments, SURFACE } from './outfit.js';
 import { clearTuck, computeTuck } from './tuck.js';
-import { SHELLS, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
+import { SHELLS, STAND, cutShell, fieldOf, landmarks, skirtTube } from './shell.js';
 
 const { smoothstep, lerp } = THREE.MathUtils;
 
@@ -191,12 +191,15 @@ function fabric(body, height, item, material) {
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
   mat.look = { value: [0, 0, 0] };
+  mat.standCollar = { value: false };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.motion = body.life.motion;
     shader.uniforms.headCenter = { value: body.hair.surface.center0 };
     shader.uniforms.braies = { value: item === 'braies' };
     shader.uniforms.weave = { value: weave };
     shader.uniforms.cutHeight = cutHeight;
+    shader.uniforms.standCollar = mat.standCollar;
+    shader.uniforms.neckBase = { value: new THREE.Vector2(body.shape.byName.get('neck_01').pos.y + STAND.back, body.shape.byName.get('neck_01').pos.z) };
     shader.uniforms.outerStyle = { value: ({ vest: 1, coat: 2, gambeson: 3, mail: 4, cape: 5 })[item] ?? 0 };
     shader.uniforms.shoe = { value: item === 'shoes' };
     shader.uniforms.knee = { value: body.shape.byName.get('calf_l').pos.y };
@@ -216,7 +219,8 @@ function fabric(body, height, item, material) {
       varying vec3 clothPoint;
       uniform float cutHeight;
       uniform float weave;
-      uniform bool braies, shoe;
+      uniform bool braies, shoe, standCollar;
+      uniform vec2 neckBase;
       uniform float knee, waistY, outerStyle;
       ${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
       // Záhyby u kloubů a pod pasem, podélné švy na bocích.
@@ -228,6 +232,11 @@ function fabric(body, height, item, material) {
       float seam = abs(q.z - 0.01 - 0.014*sin(q.y*7.0));
       if (outerStyle != 5.0) diffuseColor.rgb *= 1.0 + 0.04 * joint * sin(phase) - 0.18 * (1.0-smoothstep(0.0007,0.002+fwidth(seam),seam));
       if (shoe) diffuseColor.rgb *= mix(0.32, 1.0, smoothstep(0.013,0.017,q.y));
+      // Šev, kterým je stojatý límec přišitý ke košili.
+      if (standCollar && abs(q.x) < 0.12) {
+        float level = abs(q.y - neckBase.x + ${STAND.slope.toFixed(3)} * (q.z - neckBase.y));
+        diffuseColor.rgb *= 1.0 - 0.42 * (1.0 - smoothstep(0.0008, 0.0018 + fwidth(level), level));
+      }
       float hem = min(fabricUV.y,cutHeight-fabricUV.y);
       if (outerStyle == 4.0) {
         vec2 chain = fabricUV;
@@ -283,13 +292,14 @@ function dye(mesh, g) {
   if (!mesh) return;
   mesh.material.color.set(g.color);
   if (mesh.material.look) mesh.material.look.value = surfaceLook(g);
+  if (mesh.material.standCollar) mesh.material.standCollar.value = g.collar === 'stand';
 }
 
 // Kus se rozpadá na části: tunika = slupka trupu a rukávů + trubice šosů.
 // Jen tyto kusy se kladou přes šosy sukně; ostatní (boty, rukavice) leží na těle.
 const OVER_TUBES = new Set(['tunic','gambeson','mail','coat','armor','cape','belt']);
 // Leží kus g přes vrstvu pod ním? Nízké boty jdou pod nohavice kalhot, vysoké přes ně.
-const lies = (g, layer) => !layer.key.endsWith(':tube') || OVER_TUBES.has(g.item);
+const lies = (g, layer) => !layer.key.endsWith(':tube') || OVER_TUBES.has(g.item) || (g.item === 'vest' && layer.item === 'shirt');
 const LANDMARK_PROBE = { waist: 1, hip: 1, crotch: 1, knee: 0.5, ankle: 0.1 };
 const skirtOrder = (g) => ['waist', 'hip', 'thigh', 'knee'].indexOf(g?.length);
 // Tunika k bokům nemá šosy. Ženské spodní prádlo má navíc prsní ovin.
@@ -326,12 +336,14 @@ function coversFor(shape, g, outfit) {
 
 // Bity pro pas, hrudník, paže a nohy. Vzdálené kusy se navzájem neovlivní.
 const zones = { legs: 9, belt: 1, mail: 15, cape: 15, armor: 7, hat: 16, helmet: 16, vest: 7, gambeson: 15, coat: 15, braies: 1, bandeau: 2, shirt: 7, hose: 9, trousers: 9, skirt: 9, gloves: 4, shoes: 8, tunic: 15 };
+// Kukla sahá na ramena, dlouhá košile na nohy.
+const zoneOf = (g) => (g.type === 'coif' ? 6 : g.item === 'shirt' && g.length === 'above' ? 15 : zones[g.item]);
 // Pořadí vrstev zevnitř ven. Boty jdou přes úzké kalhoty, ale pod rovné a široké nohavice a vždy pod sukni.
 const order = Object.keys(garments);
 function layered(outfit) {
   // Košile pod sukní je zastrčená.
   outfit = [...outfit].sort((a,b) => order.indexOf(a.item) - order.indexOf(b.item));
-  if (outfit.some((g) => g.item === 'skirt')) outfit = outfit.map((g) => (g.item === 'shirt' ? { ...g, tucked: true } : g));
+  if (outfit.some((g) => g.item === 'skirt')) outfit = outfit.map((g) => (g.item === 'shirt' ? { ...g, tucked: true, length: g.length === 'above' ? 'hip' : g.length } : g));
   // Pod plechovou rukavicí je kožená, ne naopak.
   const gloves = outfit.find((g) => g.item === 'gloves');
   if (gloves && outfit.some((g) => g.item === 'armor' && g.extent !== 'body')) {
@@ -339,7 +351,7 @@ function layered(outfit) {
     outfit.splice(outfit.findIndex((g) => g.item === 'armor'), 0, gloves);
   }
   // Dlouhá košile by zpod šorcu koukala.
-  if (outfit.some((g) => g.item === 'armor')) outfit = outfit.map((g) => (g.item === 'shirt' && g.length === 'hip' && !g.tucked ? { ...g, length: 'waist' } : g));
+  if (outfit.some((g) => g.item === 'armor')) outfit = outfit.map((g) => (g.item === 'shirt' && ['hip', 'above'].includes(g.length) && !g.tucked ? { ...g, length: 'waist' } : g));
   const shoes = outfit.find((g) => g.item === 'shoes');
   if (!shoes) return outfit;
   const rest = outfit.filter((g) => g !== shoes);
@@ -524,7 +536,8 @@ export class Wardrobe {
     this.source = this.bare = null;
   }
 
-  update(outfit) {
+  update(worn) {
+    const outfit = worn.map((g) => ({ ...g, material: GARMENTS[g.item].material }));
     const body = this.body, skin = body.shape.skin.mesh;
     // Při nízkém detailu může velký trojúhelník těla protnout jemný oděv.
     // Střih i maska proto musí vycházet ze stejné nezakryté triangulace.
@@ -577,7 +590,7 @@ export class Wardrobe {
       const { item } = g;
       let mesh = this.parts.get(key);
       const cut = cutOf(g);
-      const below = layers.filter(layer => ((g.type === 'coif' ? 6 : zones[g.item]) & zones[layer.item]) && lies(g, layer)
+      const below = layers.filter(layer => (zoneOf(g) & zones[layer.item]) && lies(g, layer)
         // Živůtek končí nad lemem spodního živůtku. Šosy pod ním začínají skryté a nafoukly by ho.
         && !(layer.key === 'gambeson:tube' && ['mail', 'coat'].includes(key) && keys.has(key + ':tube'))
         // Šosy zbroje visí zpod vlastního živůtku, přes něj se neměří.
@@ -627,6 +640,7 @@ export class Wardrobe {
         mesh.thickness = built.thickness;
         mesh.solid = built.solid ?? built.thickness;
         mesh.envelope = built.envelope;
+        mesh.radius = built.radius;
         mesh.articulation = built.articulation;
         mesh.skirtFit = built.skirtFit;
         mesh.fullIndex = mesh.cutIndex = mesh.geometry.index;
@@ -731,12 +745,14 @@ export class Wardrobe {
         const L = landmarks(shape, true), { bottom } = SHELLS.mail.tube(L, g), y = shape.skin.position;
         for (let i = 0; i < n; i++) pressed[i] = Math.max(pressed[i], longer.thickness[i] * (1 - smoothstep(y.getY(i), bottom + 0.05, bottom + 0.2)));
       }
-      const { geometry, thickness, grid } = skirtTube(shape, SHELLS[item].tube, pressed, { ...g, segments }, binding, this.parts.get(item)?.geometry, supports);
-      return { geometry, grid, pattern: { covered: () => false }, height: 1000, thickness, solid: thickness.map((t) => Math.min(t, 0.004)) };
+      const { geometry, thickness, grid, radius } = skirtTube(shape, SHELLS[item].tube, pressed, { ...g, segments }, binding, this.parts.get(item)?.geometry, supports);
+      return { geometry, grid, radius, pattern: { covered: () => false }, height: 1000, thickness, 
+        // Šosy košile nic nepřitiskne k tělu, kratší i delší šosy nad nimi je obejmou celé.
+        solid: item === 'shirt' ? thickness : thickness.map((t) => Math.min(t, 0.004)) };
     }
     if (SHELLS[item]) {
       const { gap, smooth, last, drape } = SHELLS[item];
-      const { field, widen } = fieldOf(shape, item, g);
+      const { field, widen, stiff } = fieldOf(shape, item, g);
       const padding = { vest: 0.008, coat: 0.016, gambeson: 0.011, mail: 0.005 }[item] ?? 0;
       const hem = Math.max(MATERIALS[g.material].thickness, padding * 0.55);
       // Měkké spodní vrstvy se pod tužším kusem splácnou: z jejich objemu (řasení, splývání, vůle) zbude
@@ -747,7 +763,8 @@ export class Wardrobe {
       const pressed = Float32Array.from(under, (u, i) => solid[i] + (u - solid[i]) * (1 - press(i)));
       const gaps = Float32Array.from(pressed, (u, i) => Math.max(gap + widen[i], u + hem + 0.001 + Math.max(0, widen[i])));
       // Uhlazení látku odtáhne od těla víc než samotné odsazení, proto rezerva podle síly uhlazení.
-      const { geometry, offset, owner, nearest } = cutShell(shape, field, gaps, smooth, index, binding, last, drape?.(landmarks(shape, true), g) ?? [], hem, item === 'shoes');
+      const { geometry, offset, owner, nearest } = cutShell(shape, field, gaps, smooth, index, binding, last, drape?.(landmarks(shape, true), g) ?? [], hem, item === 'shoes', stiff,
+        supports.find((m) => m === this.parts.get('shirt:tube'))?.radius);
       const thickness = Float32Array.from(field, (f, i) => (Math.max(gaps[i] + 0.004 * smooth, offset[i] * 1.15 + 0.002) + 0.0015) * smoothstep(f, -0.03, 0));
       // Co z kusu zbude, když ho smáčkne další vrstva. Vycpaná prošívanice nebo kroužková zbroj se skoro nesmáčknou.
       const firm = Float32Array.from(field, (f, i) => {

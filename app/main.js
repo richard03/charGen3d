@@ -9,7 +9,7 @@ import {
   tagSex, yearsOf,
 } from '@chargen/character';
 import {
-  GARMENTS, WEARABLE, addWardrobe, clothesIn, colorWord, dressGroup, fabrics, groupOf, hairCover, headCover, linen, materialsFor, piece,
+  GARMENTS, WEARABLE, addWardrobe, clothesIn, colorWord, dressGroup, groupOf, hairCover, headCover, linen, piece,
   tuckShader, underwear,
 } from '@chargen/clothes';
 import {
@@ -433,7 +433,7 @@ function switchSex(value) {
     const band = previous.find(g => g.item === 'bandeau');
     if (arrived?.sex === from && arrived.bottom === outfits[from].find(g => g.item === 'braies')) {
       if (band) outfits[value].splice(bottom ? 1 : 0, 0, band);
-    } else if (bottom) outfits[value].splice(1, 0, piece('bandeau', bottom.color, { material: bottom.material }));
+    } else if (bottom) outfits[value].splice(1, 0, piece('bandeau', bottom.color));
   }
   // Vlasy nezměněné od posledního přepnutí (muž dostal náhradu za culík) vrátí ženě její původní účes.
   const untouched = arrived?.sex === from && arrived.hair === grooms[from].hair;
@@ -849,8 +849,8 @@ const wearChange = (item, update, together = false) => {
   const next = update(before);
   if (together && item === 'braies' && sex === 'female') {
     if (!next) current.delete('bandeau');
-    else if (!current.has('bandeau') || !before || before.color !== next.color || before.material !== next.material) {
-      current.set('bandeau', piece('bandeau', next.color, { material: next.material }));
+    else if (!current.has('bandeau') || !before || before.color !== next.color) {
+      current.set('bandeau', piece('bandeau', next.color));
     }
   }
   if (next && GARMENTS[item].head) for (const k of current.keys()) if (GARMENTS[k].head) current.delete(k);
@@ -889,7 +889,6 @@ for (const item of WEARABLE) {
     option.style.setProperty('--c', entry[0]);
     return option;
   }), custom], $('#paneDye'));
-  row('material', 'Materiál', materialsFor(item).map(id => new Option(fabrics[id], id)));
   for (const [key, option] of Object.entries(spec.options)) {
     row(key, option.label, Object.entries(option.values).map(([value, [words, , , label]]) => new Option(label ?? words, value)));
   }
@@ -1033,7 +1032,7 @@ function applyDescription() {
   clearTimeout(typingTimer);
   const text = description.value;
   if (text !== read) {
-    const { sex: found, character: described, ops, unknown, unseen, guessed, clash, dropped } = readDescription(text, sex);
+    const { sex: found, character: described, ops, unknown, unseen, ignored, guessed, clash, dropped } = readDescription(text, sex);
     let person = described;
     const notes = [];
     if (found !== sex) notes.push(`Podle popisu jde o ${WHOM[found]}.`);
@@ -1061,6 +1060,7 @@ function applyDescription() {
     const list = (words) => `„${[...new Set(words)].join('“, „')}“`;
     if (unknown.length) notes.push(`Nerozumím: ${list(unknown)}.`);
     if (unseen.length) notes.push(`Zatím neumím zobrazit: ${list(unseen)}.`);
+    if (ignored.length) notes.push(`Materiál oblečení teď nejde zvolit: ${list(ignored)}.`);
     if (guessed.length) notes.push(`Překlep? Vyložil jsem si po svém: ${list(guessed.map(([typed]) => typed))}.`);
     if (clash.length) notes.push(`Odporuje si s ostatním popisem, proto neplatí: ${list(clash)}.`);
     tell(notes);
@@ -1157,10 +1157,10 @@ RANDOM.character = () => {
   const who = Math.random() < 0.5 ? 'male' : 'female';
   seed = newSeed();
   if (who !== sex) {
-    // Prsní ovin patří jen ženě; spodky ho dostanou ve stejné látce.
+    // Prsní ovin patří jen ženě; spodky ho dostanou ve stejné barvě.
     const outfit = outfits[sex].filter((g) => g.item !== 'bandeau').map((g) => ({ ...g }));
     const bottom = outfit.find((g) => g.item === 'braies');
-    if (who === 'female' && bottom) outfit.splice(1, 0, piece('bandeau', bottom.color, { material: bottom.material }));
+    if (who === 'female' && bottom) outfit.splice(1, 0, piece('bandeau', bottom.color));
     outfits[who] = outfit;
     behaviors[who] = { ...behaviors[sex] };
   }

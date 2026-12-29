@@ -9,6 +9,7 @@ import { loadConfig, loadText, saveConfig, saveText } from './studio.js';
 //   key: klíč na postavě i v JSON,
 //   empty(sex): výchozí hodnota,
 //   read(text): vybere z textu svoje věty → { text: zbytek textu, value(sex), unseen?: [nepodporované výrazy],
+//     ignored?: [výrazy, které zatím nic nezmění, ale načtení souboru nebrání],
 //     endings?: { male, female } podle rodu přídavných jmen },
 //   words(value, sex): věty do popisu, nebo '',
 //   load(value, sex, invalid): ověří hodnotu z JSON (undefined u staršího souboru), chybu ohlásí přes invalid(cesta),

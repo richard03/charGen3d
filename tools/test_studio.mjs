@@ -326,7 +326,7 @@ assert.equal(longHair.groom.hair.length, 0.8);
 assert.equal(longHair.groom.hair.sides, 1);
 assert.doesNotMatch(saveText('male', longHair), /Holá hlava/i);
 const custom = readDescription('Žena. Délka vlasů 78, oči #0000ff.', 'female').character;
-assert.equal(saveText('female', custom), 'Žena. Dlouhé vlasy. Modré oči. V lněném spodním prádle.');
+assert.equal(saveText('female', custom), 'Žena. Dlouhé vlasy. Modré oči. Ve spodním prádle.');
 const json = JSON.stringify({ sex: 'female', ...custom });
 assert.deepEqual(loadConfig(json).character, custom);
 assert.throws(() => loadConfig(json.replace('#0000ff', 'chybí')));
@@ -394,11 +394,11 @@ assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
 }
 // Úvodní věta: stavba, muž nebo žena a nejnápadnější rysy; zbytek v podrobnostech.
 const said = (text, sex = 'male') => { const r = readDescription(text, sex); return saveText(r.sex, r.character); };
-assert.equal(said('Mohutný muž s holou hlavou a plnovousem.'), 'Mohutný muž s holou hlavou a plnovousem. V lněném spodním prádle.');
-assert.equal(said('Hubený vysoký muž, býčí krk.'), 'Vysoký hubený muž s býčím krkem. V lněném spodním prádle.');
-assert.equal(said('Muž, dlouhé zrzavé vlasy, velmi velká hlava.'), 'Muž s velmi velkou hlavou a dlouhými rezavými vlasy. V lněném spodním prádle.');
-assert.equal(said('Žena, ploché břicho.', 'female'), 'Žena. Ploché břicho. V lněném spodním prádle.');
-assert.equal(said('Muž.'), 'Muž. V lněném spodním prádle.');
+assert.equal(said('Mohutný muž s holou hlavou a plnovousem.'), 'Mohutný muž s holou hlavou a plnovousem. Ve spodním prádle.');
+assert.equal(said('Hubený vysoký muž, býčí krk.'), 'Vysoký hubený muž s býčím krkem. Ve spodním prádle.');
+assert.equal(said('Muž, dlouhé zrzavé vlasy, velmi velká hlava.'), 'Muž s velmi velkou hlavou a dlouhými rezavými vlasy. Ve spodním prádle.');
+assert.equal(said('Žena, ploché břicho.', 'female'), 'Žena. Ploché břicho. Ve spodním prádle.');
+assert.equal(said('Muž.'), 'Muž. Ve spodním prádle.');
 assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
 // Obraty ze starších a knižních popisů (skupina 1 průzkumu): každý něco viditelně udělá.
 {

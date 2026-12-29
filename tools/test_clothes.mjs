@@ -13,9 +13,9 @@ import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { bodyPart, cuttingMap, fieldOf, landmarks, seamRadii, waistRadii } from '../packages/clothes/src/shell.js';
 import { tuckAt } from '../packages/clothes/src/tuck.js';
 import { GARMENTS, WEARABLE, underwear, piece } from '../packages/clothes/src/outfit.js';
-import { randomOutfit } from '../generators/clothes.js';
+import { randomOutfit, recolorOutfit } from '../generators/clothes.js';
 import { toggleTag } from '../packages/character/src/text/describe.js';
-import { loadText, loadConfig, readDescription, saveText } from '../app/person.js';
+import { loadText, loadConfig, readDescription, saveConfig, saveText } from '../app/person.js';
 
 const { Rig } = await import('../packages/character/src/skeleton/rig.js');
 
@@ -139,6 +139,39 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     assert.ok(short < long, `${sex}: maska po změně ${JSON.stringify(h)}`);
     assert.equal(hiddenSkin(g), long);
   }
+  // Rozparek odkrývá kůži na hrudi, stojatý límec sahá po krku výš než výstřih a drží se u něj.
+  {
+    const { L } = cuttingMap(shape), at = (o) => fieldOf(shape, 'shirt', piece('shirt', undefined, o)).field;
+    const plain = at({}), small = at({ slit: 'small' }), large = at({ slit: 'large' }), stand = at({ collar: 'stand' });
+    const count = (f) => f.reduce((n, v) => n + (v > 0), 0);
+    assert.ok(count(plain) > count(small) && count(small) > count(large), `${sex} ${lod}: velikost rozparku`);
+    assert.ok(count(stand) > count(plain), `${sex} ${lod}: stojatý límec`);
+    const rim = (o) => { wardrobe.update([piece('shirt', undefined, o)]); const { restPosition: r } = wardrobe.parts.get('shirt').geometry.attributes;
+      let high = -Infinity;
+      for (let i = 0; i < r.count; i++) high = Math.max(high, r.getY(i));
+      return high - L.neck; };
+    const collar = rim({ collar: 'stand' });
+    assert.ok(collar > 0.045 && collar < 0.09 && collar > rim({}) + 0.03, `${sex} ${lod}: výška límce ${collar}`);
+    for (const slit of ['none', 'small', 'large']) {
+      wardrobe.update([piece('shirt', undefined, { collar: 'stand', slit })]);
+      rig.apply(new Map());
+      assert.equal(crossings(skin, wardrobe.parts.get('shirt')), 0, `${sex} ${lod}: kůže prochází límcem (${slit})`);
+    }
+    // Pod sukní se dlouhá košile zastrčí, pod plátovou zbrojí zkrátí, jinak má volné šosy.
+    const long = piece('shirt', undefined, { length: 'above' });
+    for (const [others, tube] of [[[], true], [['trousers'], true], [['skirt'], false], [['armor'], false]]) {
+      wardrobe.update([long, ...others.map((name) => piece(name))]);
+      assert.equal(wardrobe.parts.has('shirt:tube'), tube, `${sex}: šosy košile s ${others}`);
+    }
+    // Svrchní kusy leží přes šosy košile.
+    for (const outer of ['vest', 'gambeson', 'coat']) {
+      wardrobe.update([long, piece(outer)]);
+      rig.apply(new Map());
+      const inner = wardrobe.parts.get('shirt:tube'), over = wardrobe.parts.get(outer + ':tube') ?? wardrobe.parts.get(outer);
+      const n = crossings(inner, over) + crossings(over, inner);
+      assert.equal(n, 0, `${sex} ${lod}: šosy košile a ${outer}`);
+    }
+  }
   // Delší kus pokryje víc těla, širší stojí dál od něj.
   const covered = (g) => { wardrobe.update([g]); return [...wardrobe.parts.values()].reduce((n, m) => n + m.thickness.filter((t) => t > 0.001).length, 0); };
   assert.ok(covered(piece('shirt',undefined,{sleeves:'long'})) > covered(piece('shirt',undefined,{sleeves:'short'})), 'dlouhé rukávy');
@@ -197,7 +230,7 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     skin.skeleton.update();
     assert.equal(crossings(fittedBelt, skin), 0, 'Opasek neprochází kůží');
 
-    const outfit = [...underwear(sex), piece('shirt', undefined, { sleeves: 'none', material: 'wool', length: 'crop' }),
+    const outfit = [...underwear(sex), piece('shirt', undefined, { sleeves: 'none', length: 'crop' }),
       piece('skirt', undefined, { length: 'floor' }), piece('shoes'), belt];
     wardrobe.update(outfit);
     const skirt = wardrobe.parts.get('skirt:tube');
@@ -279,7 +312,7 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     update(shape.params);
     body.shapeUsed = params;
     for (const garment of [piece('skirt'), piece('skirt', undefined, { width: 'narrow' }),
-      piece('tunic', undefined, { length: 'knee' }),
+      piece('tunic', undefined, { length: 'knee' }), piece('shirt', undefined, { length: 'above' }),
       piece('coat',undefined,{length:'knee'}), piece('coat',undefined,{length:'calf',closure:'open'}), piece('cape')]) {
       rig.apply(new Map());
       wardrobe.update([garment]);
@@ -614,6 +647,18 @@ for (const sex of ['male','female']) for (let i = 0; i < 200; i++) {
   assert.ok(outfit.every((g) => WEARABLE.includes(g.item)));
   assert.deepEqual(loadText(saveText(sex,{...readDescription('',sex).character,outfit})).character.outfit,outfit);
 }
+assert.deepEqual(loadText('Muž. Modrá košile nad kolena s velkým rozparkem u krku a malým stojatým límcem.').character.outfit,
+  [piece('braies'), piece('shirt', '#47688a', { length: 'above', slit: 'large', collar: 'stand' })]);
+assert.equal(loadText('Muž. Košile s rozparkem.').character.outfit.at(-1).slit, 'small');
+{
+  // Stará košile bez nových vlastností se načte jako dosud. Náhodná košile má i jiné barvy než bílou.
+  const { slit, collar, ...old } = piece('shirt');
+  assert.deepEqual(loadConfig(JSON.stringify({ ...JSON.parse(saveConfig('male', readDescription('', 'male').character)), outfit: [old] })).character.outfit, [piece('shirt')]);
+  const colors = new Map();
+  for (let i = 0; i < 2000; i++) for (const outfit of [randomOutfit('male'), recolorOutfit([piece('shirt')])]) for (const g of outfit) if (g.item === 'shirt') colors.set(g.color, (colors.get(g.color) ?? 0) + 1);
+  const total = [...colors.values()].reduce((a, b) => a + b);
+  assert.ok(colors.size >= 7 && Math.max(...colors.values()) < total * 0.25, 'barvy náhodné košile');
+}
 assert.deepEqual(loadText('Muž. Zelené punčochy.').character.outfit,[piece('braies'),piece('hose')]);
 // Svrchní oblečení: výchozí prádlo zůstává, pokud ho text výslovně nevyloučí.
 assert.deepEqual(loadText('Muž. Bílá košile a hnědé kalhoty.').character.outfit,[piece('braies'),piece('trousers','#78533e'),piece('shirt','#faf9f3')]);
@@ -659,7 +704,7 @@ console.log('Střihy, oděv a ukládání v pořádku');
 assert.deepEqual(loadText('Žena. Bílá košile crop top.').character.outfit,[...underwear('female'),piece('shirt',undefined,{length:'crop'})]);
 console.log('Přepnutí pohlaví v pořádku');
 
-const oldBand = { item: 'bandeau', material: 'linen', color: '#47688a' };
+const oldBand = { item: 'bandeau', color: '#47688a' };
 const legacy = { sex: 'female', ...readDescription('Žena.', 'female').character, outfit: [oldBand] };
 assert.deepEqual(loadConfig(JSON.stringify(legacy)).character.outfit, [oldBand]);
 assert.deepEqual(loadText('Žena. Modrý lněný prsní ovin.').character.outfit, [oldBand]);
@@ -674,7 +719,14 @@ assert.deepEqual(loadText('Muž. Odřená hnědá vesta s nýty, záplatované k
   assert.deepEqual(loadConfig(JSON.stringify({ ...legacy, outfit: [old] })).character.outfit, [piece('trousers')]);
 }
 assert.throws(() => loadText('Žena. Košile ke kolenům.'));
-for (const outfit of [[piece('braies'), oldBand], [oldBand], [piece('shirt',undefined,{material:'wool',sleeves:'elbow'})]]) {
+{ // Materiál se nevybírá: ve starším souboru ani v popisu nic nezmění, ale načtení nebrání.
+  const old = { ...piece('shirt'), material: 'wool' };
+  assert.deepEqual(loadConfig(JSON.stringify({ ...legacy, outfit: [old] })).character.outfit, [piece('shirt')]);
+  assert.deepEqual(loadText('Muž. Vlněná košile.').character.outfit, loadText('Muž. Košile.').character.outfit);
+  assert.deepEqual(readDescription('Muž. Vlněná košile. Kožené boty.', 'male').ignored, ['Vlněná košile']);
+  for (let i = 0; i < 50; i++) assert.ok(randomOutfit('female').every((g) => !('material' in g)));
+}
+for (const outfit of [[piece('braies'), oldBand], [oldBand], [piece('shirt',undefined,{sleeves:'elbow'})]]) {
   const words = saveText('female', { ...legacy, outfit });
   assert.doesNotMatch(words, /ovin/i);
   assert.deepEqual(loadText(words).character.outfit, outfit, words);

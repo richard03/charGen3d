@@ -7,7 +7,8 @@ import { choose, weighted } from './random.js';
 // Váhy podle pohlaví [muž, žena]: co u jednoho pohlaví bývá vzácné (crop top u muže), padne jen výjimečně.
 // Chybějící hodnota má váhu 1.
 const LEANINGS = {
-  shirt: { length: { crop: [0.03, 1], waist: [1, 1], hip: [2, 1] }, sleeves: { none: [0.6, 1] } },
+  shirt: { length: { crop: [0.03, 1], waist: [1, 1], hip: [2, 1] }, sleeves: { none: [0.6, 1] },
+    slit: { none: [3, 3], small: [2, 2], large: [1, 1] }, collar: { plain: [3, 3], stand: [1, 1] } },
   trousers: { fit: { tight: [0.4, 1.3], wide: [1.2, 0.8] }, length: { above: [0.3, 0.8] } },
   skirt: { length: { mini: [0.2, 0.6] } },
   tunic: { length: { hip: [1, 0.6], thigh: [1.5, 0.8], calf: [0.4, 1], ankle: [0.2, 1] } },
@@ -31,16 +32,16 @@ export function randomOutfit(sex, random = Math.random) {
 
   add(weigh(LEGS));
   const top = weigh(TOPS);
-  add(top, {}, top === 'shirt' && chance(0.5) ? '#faf9f3' : cloth());
-  if (chance(0.85)) add('shoes', { material: 'leather' }, hide());
-  if (chance(0.2)) add('gloves', { material: 'leather' }, hide());
-  // Materiál látek: výchozí, jen občas jiný (lněné kalhoty, vlněná košile).
-  for (const g of outfit) if (g.material !== 'leather' && !GARMENTS[g.item].under && chance(0.2)) g.material = g.material === 'linen' ? 'wool' : 'linen';
+  add(top);
+  if (chance(0.85)) add('shoes', {}, hide());
+  if (chance(0.2)) add('gloves', {}, hide());
   // Záměrně nejvýš jedna volná vrstva. Přilba a klobouk se vylučují.
   const skirt = outfit.some(g=>g.item==='skirt');
   const tunic = outfit.find(g=>g.item==='tunic');
   if (skirt && tunic) tunic.length = 'hip';
-  const loose = skirt || (tunic && tunic.length !== 'hip');
+  const shirt = outfit.find(g=>g.item==='shirt');
+  if (skirt && shirt?.length === 'above') shirt.length = 'hip';
+  const loose = skirt || (tunic && tunic.length !== 'hip') || shirt?.length === 'above';
   const roll = random();
   if (roll < 0.13) add('vest', {}, hide());
   else if (roll < 0.24) add('coat', loose ? {length:'hip'} : {});
@@ -57,10 +58,9 @@ export function randomOutfit(sex, random = Math.random) {
 export function randomUnderwear(sex, random = Math.random) {
   const pick = (list) => choose(list, random);
   const color = pick(['#e8e0cf', '#e8e0cf', '#faf9f3', '#faf9f3', '#292728', '#8d3932', '#47688a']);
-  const material = random() < 0.8 ? 'linen' : 'wool';
   const length = pick(Object.keys(GARMENTS.braies.options.length.values));
-  const bottom = piece('braies', color, { material, length });
-  return sex === 'female' ? [bottom, piece('bandeau', color, { material })] : [bottom];
+  const bottom = piece('braies', color, { length });
+  return sex === 'female' ? [bottom, piece('bandeau', color)] : [bottom];
 }
 
 // Zbroj: prošívanice samotná, pod kroužkovou košilí nebo pod plátovou zbrojí; často přilba.
@@ -73,7 +73,6 @@ export function randomArmor(random = Math.random) {
   if (roll < 0.45) armor.push(piece('armor', undefined, {
     extent: pick(['full', 'full', 'arms', 'body']),
     shoulders: pick(Object.keys(GARMENTS.armor.options.shoulders.values)),
-    ...(random() < 0.2 ? { material: 'leather', color: hideColor(random) } : {}),
   }));
   else if (roll < 0.8) armor.push(piece('mail', undefined, { length: armor[0].length === 'knee' ? pick(['hip', 'thigh']) : 'hip' }));
   if (random() < 0.65) armor.push(piece('helmet', undefined, { type: random() < 0.35 ? 'coif' : 'open' }));
@@ -91,8 +90,8 @@ export function randomGroup(sex, group, random = Math.random, outfit = []) {
 // Nové barvy celého oděvu. Kov zůstane kovový, kůže hnědá nebo černá, prsní ovin ladí se spodky.
 export function recolorOutfit(outfit, random = Math.random) {
   const cloth = () => choose(linen, random)[0];
-  const result = outfit.map((g) => g.material === 'steel' ? { ...g }
-    : { ...g, color: g.material === 'leather' ? hideColor(random) : g.item === 'shirt' && random() < 0.5 ? '#faf9f3' : cloth() });
+  const result = outfit.map((g) => GARMENTS[g.item].material === 'steel' ? { ...g }
+    : { ...g, color: GARMENTS[g.item].material === 'leather' ? hideColor(random) : cloth() });
   const bottom = result.find((g) => g.item === 'braies');
   const band = result.find((g) => g.item === 'bandeau');
   if (bottom && band) band.color = bottom.color;

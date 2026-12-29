@@ -90,6 +90,20 @@ const neckline = (v, L, drop) => {
   const front = Math.max(0, Math.cos(Math.atan2(v.x, v.z - L.neckZ)));
   return L.neck - 0.012 - drop * front ** 3 - v.y;
 };
+// Krk košile. Stojatý límec je táž slupka vytažená podél krku: začíná na šikmé rovině od jamky vpředu k šíji (level = výška
+// nad ní) a má všude stejnou výšku. Rozparek je klín od krku dolů, límec bez rozparku má vpředu aspoň zářez.
+export const STAND = { back: 0.024, slope: 0.68, height: 0.036 };
+const SLIT = { none: [0, 0], small: [0.075, 0.02], large: [0.16, 0.034] }; // hloubka a šířka jedné strany nahoře
+const standLevel = (v, L) => v.y - L.neck - STAND.back + STAND.slope * (v.z - L.neckZ);
+const shirtNeck = (v, L, o) => {
+  const stand = o.collar === 'stand';
+  const neck = stand ? STAND.height - standLevel(v, L) : neckline(v, L, 0.045);
+  const [cut, wide] = SLIT[o.slit] ?? SLIT.none;
+  const depth = cut + (stand ? STAND.height : 0);
+  if (!depth || v.z < L.neckZ) return neck;
+  const edge = L.neck - (stand ? 0.002 : 0.057); // horní okraj vpředu
+  return Math.min(neck, Math.abs(v.x) - (wide || 0.007) * (v.y - edge + depth) / depth);
+};
 // Pravidlo podle převažující části těla, jinde kus nesahá.
 const by = (v, rules) => {
   let best = TRUNK;
@@ -107,8 +121,7 @@ const shoeTop = (L, height) => ({ low: L.ankle + 0.035, ankle: L.ankle + 0.085, 
 const UNDERARM = 0.45;
 const ARMHOLE = 0.06; // m, na jaké vzdálenosti váhy zhruba přejdou
 const armhole = (v, end) => (v.share[LIMB_ARM] ? Math.max(end - v.a, (v.share[TRUNK] - v.share[LIMB_ARM] - UNDERARM) * ARMHOLE) : Infinity);
-const top = (v, L, drop, sleeves, hem) => {
-  const neck = neckline(v, L, drop);
+const top = (v, L, drop, sleeves, hem, neck = neckline(v, L, drop)) => {
   const end = sleeveEnd(L, sleeves);
   const hole = sleeves === 'none' ? armhole(v, end) : Infinity; // rukáv vede přes podpaží bez okraje
   return by(v, { trunk: Math.min(neck, v.y - hem, hole), arm: Math.min(neck, sleeves === 'none' ? hole : end - v.a), leg: v.y - hem });
@@ -160,8 +173,13 @@ export const SHELLS = {
     // Rovné nohavice padají od půli stehna kolmo dolů, široké už od rozkroku a dole se rozšiřují. Úzké kopírují nohu.
     drape: (L, o) => (o.fit === 'tight' ? [] : [{ part: 'leg', start: o.fit === 'wide' ? L.crotch - 0.06 : lerp(L.crotch, L.knee, 0.4),
       slope: 0, straight: true, flare: o.fit === 'wide' ? 0.022 : 0.004, bottom: L.ankle }]) },
-  shirt: { gap: 0.005, smooth: 0.7, field: (v, L, o) => top(v, L, 0.045, o.sleeves, { crop: lerp(L.waist, L.chest, 0.4), waist: L.waist - 0.01, hip: L.crotch }[o.length]),
-    drape: (L, o) => [{ part: 'trunk', start: L.chest, slope: 0.15, flare: 0, bottom: L.crotch - 0.05, tuck: o.tucked ? L.waist : -Infinity }] },
+  shirt: { gap: 0.005, smooth: 0.7, field: (v, L, o) => top(v, L, 0, o.sleeves, { crop: lerp(L.waist, L.chest, 0.4), waist: L.waist - 0.01, hip: L.crotch, above: L.waist - 0.082 }[o.length], shirtNeck(v, L, o)),
+    // Stojatý límec nahoře trochu odstává od krku. Je tuhý: uhlazení by ho jinak odtáhlo do trychtýře k ramenům.
+    widen: (v, L, o) => (o.collar === 'stand' ? 0.003 * smoothstep(standLevel(v, L), 0, STAND.height) : 0),
+    stiff: (v, L, o) => (o.collar === 'stand' ? smoothstep(standLevel(v, L), -0.012, 0.004) : 0),
+    drape: (L, o) => [{ part: 'trunk', start: L.chest, slope: 0.15, flare: 0, bottom: L.crotch - 0.05, tuck: o.tucked ? L.waist : -Infinity }],
+    // Dlouhá košile má od pasu volné šosy jako tunika.
+    tube: (L, o) => (o.length === 'above' ? { top: L.waist + 0.018, bottom: L.knee + 0.085, flare: 0.04, gap: 0.004 } : null) },
   skirt: { tube: (L, o) => ({ top: L.waist, bottom: legEnd(L, o.length) + 0.035, flare: { narrow: 0.015, normal: 0.07, wide: 0.17 }[o.width], gap: 0.004 }) },
   // Tunika padá z hrudi: u hubených nekopíruje pas a břicho, u tlustých obepne břicho, které hruď přesahuje.
   tunic: { gap: 0.004, smooth: 0.8, field: (v, L, o) => top(v, L, 0.03, o.sleeves, o.length === 'hip' ? L.hip - 0.09 : L.waist - 0.082),
@@ -187,8 +205,8 @@ export function fieldOf(shape, item, options = {}) {
   if (map.fields.has(key)) return map.fields.get(key);
   const { position0: pos } = shape.skin;
   const n = pos.length / 3;
-  const field = new Float32Array(n), widen = new Float32Array(n);
   const spec = SHELLS[item];
+  const field = new Float32Array(n), widen = new Float32Array(n), stiff = spec.stiff && new Float32Array(n);
   const v = { share: null, x: 0, y: 0, z: 0, a: 0, f: 0 };
   for (let i = 0; i < n; i++) {
     v.share = map.share.subarray(4 * i, 4 * i + 4);
@@ -196,8 +214,9 @@ export function fieldOf(shape, item, options = {}) {
     v.a = map.arm[i]; v.f = map.finger[i];
     field[i] = spec.field(v, map.L, options);
     if (spec.widen) widen[i] = spec.widen(v, map.L, options);
+    if (stiff) stiff[i] = spec.stiff(v, map.L, options);
   }
-  const result = { field, widen };
+  const result = { field, widen, stiff };
   map.fields.set(key, result);
   return result;
 }
@@ -217,13 +236,13 @@ function finish(data, triangles) {
 
 // Vyřízne kus z povrchu těla podél nulové hladiny střihu a odsadí ho o gaps[vrchol] (m).
 // binding převezme váhy kostí a korekce kloubů z průsečíku hrany.
-export function cutShell(shape, field, gaps, smooth, index, binding, last = false, drapes = [], thickness = 0.0015, shoe = false) {
+export function cutShell(shape, field, gaps, smooth, index, binding, last = false, drapes = [], thickness = 0.0015, shoe = false, stiff = null, radiusUnder = null) {
   const { mesh, position0, position, normal } = shape.skin;
   const { share, arm, L } = cuttingMap(shape);
   const owner = [], nearest = [], part = [], under = []; // under: část těla kůže pod látkou (konec hrany uvnitř střihu)
   const attrs = mesh.geometry.attributes;
   const data = Object.fromEntries(Object.keys(SIZES).map((k) => [k, []]));
-  const triangles = [], cache = new Map(), lining = new Map(), normals = [];
+  const triangles = [], cache = new Map(), lining = new Map(), normals = [], soft = []; // soft: jak moc se smí uhladit
   const scale = shape.metrics.size;
   const vertex = (a, b, t) => {
     const key = t === 0 ? a : t === 1 ? b : Math.min(a, b) + ':' + Math.max(a, b);
@@ -245,6 +264,7 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
     const phase = lerp(rest.y, armAt, sleeve) * (thickness > 0.0016 ? 150 : 220) + rest.x * 23;
     p.addScaledVector(n, scale * (1 - hem) * (0.0012 + 0.0012 * Math.sin(phase)) * lerp(knee, elbow, sleeve));
     normals.push(n);
+    soft.push(stiff ? 1 - lerp(stiff[a], stiff[b], t) : 1);
     owner.push(t === 0 ? a : t === 1 ? b : -1);
     const near = t < 0.5 ? a : b;
     nearest.push(near);
@@ -281,7 +301,7 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
   const points = new Map(), nodes = [];
   for (let i = 0; i < data.position.length; i += 3) {
     const key = data.restPosition.slice(i, i + 3).map((x) => Math.round(x * 1e6)).join(',');
-    if (!points.has(key)) points.set(key, { p: new THREE.Vector3().fromArray(data.position, i), n: normals[i / 3], near: new Set(), part: part[i / 3] });
+    if (!points.has(key)) points.set(key, { p: new THREE.Vector3().fromArray(data.position, i), n: normals[i / 3], near: new Set(), part: part[i / 3], soft: soft[i / 3] });
     nodes.push(points.get(key));
   }
   for (let i = 0; i < triangles.length; i += 3) {
@@ -298,9 +318,16 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
       avg.set(0, 0, 0);
       for (const other of node.near) avg.add(other.p);
       avg.divideScalar(node.near.size || 1).sub(node.p);
-      node.push = Math.max(0, avg.dot(node.n)) * 0.7;
+      node.push = Math.max(0, avg.dot(node.n)) * 0.7 * node.soft;
     }
     for (const node of points.values()) node.p.addScaledVector(node.n, node.push);
+  }
+  // Pod převislým břichem míří normála dolů a odsazení po ní volné šosy pod kusem neobejme: dotáhne se vodorovně.
+  if (radiusUnder) for (const { p, part } of points.values()) {
+    const under = part !== 'arm' && radiusUnder(p);
+    if (!under) continue;
+    const need = under.r + (thickness + 0.003) * scale, d = Math.hypot(p.x, p.z - under.cz);
+    if (d < need) { p.x *= need / d; p.z = under.cz + (p.z - under.cz) * need / d; }
   }
   // Podrážka neleží na žádném vrcholu kůže a vrstvy nad botou ji nemačkají. Souběžná pole musí ale růst s ní,
   // jinak by se lem přidaný níž posunul o počet vrcholů podrážky a vrcholy by se tlačily ke kůži jinde.
@@ -840,20 +867,24 @@ export function skirtTube(shape, spec, under, options = {}, binding = null, bodi
     triangles.push(a, c, b, b, c, d);
   }
   // Tloušťka pro další vrstvy: jak daleko od těla trubice v daném místě je (v metrech před měřítkem).
-  const thickness = new Float32Array(pos.length / 3);
-  for (const i of near) {
-    const y = pos[3 * i + 1];
-    if (y > top + 0.025 || y < bottom) continue; // nad okraj kousek přesahuje, aby ho další vrstva překryla
-    const x = pos[3 * i], z = pos[3 * i + 2] - cz;
-    // Mezi prstenci a úhly se bere ten vzdálenější soused, aby vnější vrstva sukni nikde neprotnula.
+  // Mezi prstenci a úhly se bere ten vzdálenější soused, aby vnější vrstva sukni nikde neprotnula.
+  const radiusAt = (x, y, z) => {
     const ring = (top - y) / step, turn = Math.atan2(x, z) / (2 * Math.PI) * M;
     let r = 0;
     for (const k of [Math.floor(ring), Math.ceil(ring)]) for (const b of [Math.floor(turn), Math.ceil(turn)]) {
       r = Math.max(r, outer[clamp(k, 0, N - 1)][((b % M) + M) % M]);
     }
+    return r;
+  };
+  const thickness = new Float32Array(pos.length / 3);
+  for (const i of near) {
+    const y = pos[3 * i + 1];
+    if (y > top + 0.025 || y < bottom) continue; // nad okraj kousek přesahuje, aby ho další vrstva překryla
+    const x = pos[3 * i], z = pos[3 * i + 2] - cz, r = radiusAt(x, y, z);
     thickness[i] = Math.max(0, (r - Math.hypot(x, z)) / scale) + 0.005;
   }
-  return { geometry: finish(data, triangles), thickness, grid: { M, N, open, full: skirt } };
+  const radiusHere = (p) => (p.y > top || p.y < bottom ? null : { r: radiusAt(p.x, p.y, p.z - cz), cz });
+  return { geometry: finish(data, triangles), thickness, radius: radiusHere, grid: { M, N, open, full: skirt } };
 }
 
 export { SIZES };

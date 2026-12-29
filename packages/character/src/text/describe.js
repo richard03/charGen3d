@@ -331,7 +331,7 @@ function describeAnew(character, sex) {
 }
 
 // --- čtení ---
-// Vrátí { sex, character, unknown, unseen, guessed, clash, dropped }, viz readOps. clash jsou slova, která si odporují,
+// Vrátí { sex, character, unknown, unseen, ignored, guessed, clash, dropped }, viz readOps a person.js. clash jsou slova, která si odporují,
 // takže na výslednou postavu nesedí („orlí zdvižený nos“). Pohlaví určí text: nejdřív slova jako „žena“
 // nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky. Když text nic neprozradí, platí sex.
 // dropped jsou věty o tom, co postava jiného pohlaví mít nemůže, a proto se nepoužilo.
@@ -358,7 +358,7 @@ export function readDescription(text, sex, parts = []) {
   if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
   const { character } = report;
   return {
-    sex: found, ops: report.ops, unknown: report.unknown, unseen: [...report.unseen, ...[...extras.values()].flatMap((extra) => extra.unseen ?? [])], guessed: report.guessed, clash: report.clash,
+    sex: found, ops: report.ops, unknown: report.unknown, unseen: [...report.unseen, ...[...extras.values()].flatMap((extra) => extra.unseen ?? [])], ignored: [...extras.values()].flatMap((extra) => extra.ignored ?? []), guessed: report.guessed, clash: report.clash,
     character: { ...character, groom: groomFor(found, character.groom), ...Object.fromEntries(parts.map(({ key }) => [key, extras.get(key).value(found)])) }, dropped: groomNotes(found, character.groom),
   };
 }

@@ -3,6 +3,6 @@ export { Wardrobe, addWardrobe } from './src/linen.js';
 export { hairCover } from './src/gear.js';
 export { tuckShader } from './src/tuck.js';
 export {
-  CLOTHES_GROUPS, GARMENTS, WEARABLE, clothesIn, colorWord, dressGroup, fabrics, groupOf, headCover, linen, loadOutfit, materialsFor,
+  CLOTHES_GROUPS, GARMENTS, WEARABLE, clothesIn, colorWord, dressGroup, groupOf, headCover, linen, loadOutfit,
   ordered, outfitPart, outfitWords, piece, underwear,
 } from './src/outfit.js';
