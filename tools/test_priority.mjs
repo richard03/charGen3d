@@ -61,10 +61,10 @@ for (const sex of ['male', 'female']) {
   };
   assert.ok(Math.min(...lifts(strap, center - 0.02)) > Math.max(...lifts(tube('mail'), center - 0.04)) + 0.01, `${sex}: opasek je před kroužkovou košilí`);
   // Šosy drží v pase tam, kde opasek.
-  const held = wardrobe.parts.get('mail:tube').cloth.points.filter((a) => a.rest.y > center - 0.018);
-  assert.ok(held.length && held.every((a) => a.held === 1 && !a.mass), `${sex}: opasek šosy stáhne`);
+  const caps = () => { const { cap } = wardrobe.parts.get('mail:tube').cloth.surface; return cap ? cap.filter(Number.isFinite).length : 0; };
+  const belted = caps();
   wardrobe.update([piece('gambeson'), piece('mail')]);
-  assert.ok(wardrobe.parts.get('mail:tube').cloth.points.every((a) => !a.held), `${sex}: bez opasku jsou šosy volné`);
+  assert.ok(belted > caps() + 20, `${sex}: opasek šosy stáhne`);
   // Přes plátovou zbroj obepíná opasek pas, ne ruce visící vedle boků, a pláty na nohou postavu rozkročí.
   const reach = () => { const p = wardrobe.parts.get('belt').geometry.attributes.position; let x = 0; for (let i = 0; i < p.count; i++) x = Math.max(x, Math.abs(p.getX(i))); return x; };
   wardrobe.update([piece('belt')]);

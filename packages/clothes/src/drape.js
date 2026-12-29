@@ -8,16 +8,18 @@ const { clamp, smoothstep, lerp } = MathUtils;
 // Nakonec se z povrchu nohou vytlačí přímo ta síť, která se kreslí.
 
 // O kolik se střih rozšiřuje na metr délky (m/m) a nejmenší volnost proti obvodu těla.
-const CUT = { narrow: [1.3, 1.1], normal: [2.3, 1.12], wide: [4.4, 1.16], tunic: [2.4, 1.1], coat: [2, 1.08] };
-// bend: poddajnost v ohybu, drag: odpor vzduchu (1/s), friction: tření o tělo.
+const CUT = { narrow: [1.3, 1.1], normal: [2.3, 1.12], wide: [4.4, 1.16], tunic: [2.4, 1.1], shirt: [2.2, 1.1], coat: [2, 1.08], gambeson: [2, 1.06], mail: [2.2, 1.07] };
+// bend: poddajnost v ohybu, drag: odpor vzduchu (1/s), friction: tření o tělo. Prošívanice je vycpaná, i když je ze lnu.
 const FABRICS = {
   linen: { bend: 0.0006, drag: 1.6, friction: 0.25 },
   wool: { bend: 0.0003, drag: 2.0, friction: 0.35 },
+  gambeson: { bend: 0.00002, drag: 3, friction: 0.4 },
+  steel: { bend: 0.001, drag: 1.2, friction: 0.3 },
   leather: { bend: 0.00004, drag: 2.5, friction: 0.4 },
 };
 const PINNED = 2;            // řady přišité k pasu
 const PASSES = 2;
-const STRANDS = { narrow: 24, normal: 28, wide: 38, tunic: 28, coat: 28 }; // pramenů po obvodu, u lemu nesmějí být řidší než noha
+const STRANDS = { narrow: 24, normal: 28, wide: 38, tunic: 28, shirt: 28, coat: 28, gambeson: 28, mail: 28 }; // pramenů po obvodu, u lemu nesmějí být řidší než noha
 const KNOT = 0.075;          // m, rozestup uzlů na prameni
 const STEP = 1 / 240;        // s, nejdelší krok simulace
 const REACH = 0.02;          // m, o kolik se smí noha posunout během jednoho kroku
@@ -330,7 +332,7 @@ export const slot = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 8349279
 // a přebytek se sám složí do záhybů. Výsledek rest je klidový tvar na stojící postavě.
 class Sewing {
   constructor(mesh, { M, N, line, open, width, full, seated }, shape, material, under) {
-    Object.assign(this, { mesh, M, N, open, full, pinned: Math.max(PINNED, seated), scale: shape.metrics.size, fabric: FABRICS[material] });
+    Object.assign(this, { mesh, M, N, open, full, pinned: Math.max(PINNED, seated), scale: shape.metrics.size, fabric: FABRICS[width] ?? FABRICS[material] });
     this.surface = new Surface(shape, under);
     const attr = mesh.geometry.attributes, n = M * N;
     this.vertex = (i) => Math.floor(i / M) * line + i % M;
@@ -489,7 +491,7 @@ export class Drape {
     // Zapnutá látka má první a poslední sloupec kreslené sítě společný, rozepnutá ne.
     const M = segments + (open ? 1 : 0), line = segments + 1;
     const scale = shape.metrics.size, sewn = new Sewing(mesh, { M, N, line, open, width, full, seated }, shape, material, under);
-    Object.assign(this, { mesh, M, N, line, open, full, flowing: true, seated, held: full ? 0.02 : 0.1, hidden: 0, segments, scale, surface: sewn.surface, rest: sewn.rest, vertex: sewn.vertex });
+    Object.assign(this, { mesh, M, N, line, open, full, seated, held: full ? 0.02 : 0.1, hidden: 0, segments, scale, surface: sewn.surface, rest: sewn.rest, vertex: sewn.vertex });
     // Ušitá je přes všechno, co je pod ní, noha má ale v pohybu jen tloušťku toho, co se hýbe s ní.
     this.surface.pad(still); this.surface.fit(shape);
     const G = this.G = STRANDS[width] ?? STRANDS.normal, { rest } = this;
@@ -560,6 +562,27 @@ export class Drape {
     this.ready = false;
     this.write(null);
     this.sewn = mesh.geometry.attributes.position.clone(); // ušitý tvar na stojící postavě, měří se na něm opasek
+  }
+
+  // Jak daleko od kůže ušitá látka opravdu leží (m), pro vrstvy oblečené přes ni. Rozhodují vrcholky záhybů.
+  // rough: hrubý odhad podle střihu, platí pod rozkrokem a tam, kde látka chybí (rozepnutý předek).
+  measured(shape, rough) {
+    const { rest, scale } = this, { centerZ, crotch } = landmarks(shape, true), around = 72, step = 0.03 * scale, top = rest[1], { position: skin, normal } = shape.skin;
+    const rows = Math.ceil((top - rest[rest.length - 2]) / step) + 2, far = new Float32Array(rows * around);
+    const bin = (x, z) => ((Math.round(Math.atan2(x, z) / (2 * Math.PI) * around) % around) + around) % around;
+    for (let i = 0; i < rest.length; i += 3) {
+      const k = clamp(Math.round((top - rest[i+1]) / step), 0, rows - 1), z = rest[i+2] - centerZ;
+      for (let d = -2; d <= 2; d++) { const q = k * around + (bin(rest[i], z) + d + around) % around; far[q] = Math.max(far[q], Math.hypot(rest[i], z)); }
+    }
+    return rough.map((t, i) => {
+      if (!t) return 0;
+      const x = skin.getX(i), z = skin.getZ(i) - centerZ, q = clamp(Math.round((top - skin.getY(i)) / step), 0, rows - 1) * around + bin(x, z);
+      if (!far[q]) return t;
+      // Vzdálenost platí kolmo ke kůži. Vnitřní strana stehen k látce nemíří a nohu by jen nafoukla.
+      const r = Math.hypot(x, z) || 1, facing = Math.max(0, (x * normal.getX(i) + z * normal.getZ(i)) / r);
+      // Pod rozkrokem visí volně a potřebuje kolem sebe místo, tam platí odhad ze střihu.
+      return lerp(Math.min(t, facing * Math.max(0, far[q] - r) / scale + 0.004), t, smoothstep(crotch - skin.getY(i), 0, 0.12 * scale));
+    });
   }
 
   // Do hloubky depth pod pasem (m) látku přidržuje kus oblečený přes ni, tam se hýbe jako on.
@@ -919,9 +942,11 @@ export class Drape {
 // a výšce střihu) a posune se před jeho rovinu.
 const LAYER = 0.007; // m, odstup dvou látek
 const WIDE = 3;      // sloupců na každou stranu, ze kterých se bere sklon spodní látky; jednotlivé záhyby by bod přehazovaly sem a tam
+const SLACK = 0.008; // m, o kolik se smí vrstva posunout od spodní dál, než kde ležela po ušití
 const DEEP = 0.06;   // m, hlouběji už bod patří k jinému místu spodní látky
-function outside(over, under, scale) {
-  const gap = LAYER * scale, { M, N, open } = under, p = flat(over), s = flat(under), first = Math.ceil(under.hidden * (N - 1));
+// Na klidovém tvaru se změří, jak blízko si vrstvy jsou: v hlubokém záhybu rovina spodní látky klame a bod by od ní odskočil.
+function outside(over, under, scale, rest = null) {
+  const gap = LAYER * scale, { M, N, open } = under, p = rest ? over.rest : over.p, s = rest ? under.rest : under.p, first = Math.ceil(under.hidden * (N - 1));
   const pairs = over.pairs ??= new Map();
   let start = pairs.get(under);
   if (!start) {
@@ -936,6 +961,8 @@ function outside(over, under, scale) {
       return d < 0.03 * scale ? k * M + j : -1;
     });
     pairs.set(under, start);
+    start.near = new Float32Array(start.length).fill(gap);
+    outside(over, under, scale, start.near);
   }
   const far = (i, k) => (p[3*i]-s[3*k])**2 + (p[3*i+1]-s[3*k+1])**2 + (p[3*i+2]-s[3*k+2])**2;
   for (let i = 0; i < start.length; i++) {
@@ -957,64 +984,12 @@ function outside(over, under, scale) {
     const level = (p[3*i]-s[3*k])*nx + (p[3*i+1]-s[3*k+1])*ny + (p[3*i+2]-s[3*k+2])*nz;
     // Stranou od sítě rovina neplatí.
     if (d - level * level > (0.03 * scale) ** 2) continue;
-    const push = gap - level;
+    if (rest) { rest[i] = clamp(level + SLACK * scale, -DEEP * scale, gap); continue; }
+    const push = start.near[i] - level;
     if (push > 0 && push < DEEP * scale) { p[3*i] += nx*push; p[3*i+1] += ny*push; p[3*i+2] += nz*push; }
   }
 }
 const middle = ({ points }) => { let lo = Infinity, hi = -Infinity; for (const a of points) { lo = Math.min(lo, a.rest.z); hi = Math.max(hi, a.rest.z); } return (lo + hi) / 2; };
-const flat = (panel) => {
-  if (panel.p) return panel.p;
-  const out = panel.buffer ??= new Float32Array(3 * panel.points.length);
-  panel.points.forEach((a, i) => a.p.toArray(out, 3*i));
-  return out;
-};
-
-// Splývavá látka pod tužšími šosy: jejich zakrytou část drží těsně pod sebou, na stejném úhlu a výšce střihu.
-// Pod lemem šosů se posun plynule vytratí. Mezi rozepnutými šosy visí volně, u jejich krajů ji šosy jen nepustí ven.
-const FADE = 0.09; // m
-// Volá se podruhé (last) po vytlačení z nohou: to se týká jen viditelné části pod lemem.
-export function under(inner, outer, scale, last = false) {
-  const { M, N, p } = inner, W = outer.M, H = outer.N, s = flat(outer), gap = LAYER * scale;
-  const pairs = inner.held_by ??= new Map();
-  let map = pairs.get(outer);
-  if (!map) {
-    const z = middle(outer), turn = (a) => { const w = Math.atan2(a.rest.x, a.rest.z - z); return w < 0 ? w + 2 * Math.PI : w; };
-    const heights = Array.from({ length: H }, (_, k) => outer.points[k * W].rest.y);
-    map = Array.from({ length: M * N }, (_, i) => {
-      const a = inner.points[i], y = a.rest.y, w = turn(a);
-      if (y > heights[0]) return null;
-      let k = 0;
-      while (k < H - 2 && heights[k + 1] > y) k++;
-      const v = clamp((heights[k] - y) / (heights[k] - heights[k + 1]), 0, 1), slit = outer.open ? turn(outer.points[k * W]) : 0;
-      const span = outer.open ? 2 * Math.PI - 2 * slit : 2 * Math.PI, t = (w - slit) / span * (outer.open ? W - 1 : W);
-      if (outer.open && (t < 0 || t > W - 1)) return null;
-      const j = Math.min(Math.floor(t), outer.open ? W - 2 : W - 1);
-      // Jak pevně látka pod šosy drží: u kraje rozepnutí vůbec, dál od něj úplně.
-      const firm = outer.open ? smoothstep(Math.min(w - slit, 2 * Math.PI - slit - w), 0.05, 0.4) : 1;
-      return { k, j, u: t - j, v, firm, below: Math.max(0, heights[H - 1] - y) / scale };
-    });
-    pairs.set(outer, map);
-  }
-  const hem = inner.hem ??= new Float32Array(3 * M), q = [0, 0, 0], n = [0, 0, 0];
-  hem.fill(0);
-  for (let i = 0; i < M * N; i++) {
-    const m = map[i], c0 = 3 * (i % M);
-    if (!m) continue;
-    const weight = 1 - smoothstep(m.below, 0, FADE);
-    if (m.below && last) continue;
-    if (m.below) { for (let c = 0; c < 3; c++) p[3*i+c] += hem[c0+c] * weight; continue; }
-    const next = (m.j + 1) % W, a = 3*(m.k*W+m.j), b = 3*(m.k*W+next), d = 3*((m.k+1)*W+m.j), e = 3*((m.k+1)*W+next), { u, v } = m;
-    for (let c = 0; c < 3; c++) q[c] = (s[a+c]*(1-u) + s[b+c]*u)*(1-v) + (s[d+c]*(1-u) + s[e+c]*u)*v;
-    const x0 = s[b]-s[a]+s[e]-s[d], y0 = s[b+1]-s[a+1]+s[e+1]-s[d+1], z0 = s[b+2]-s[a+2]+s[e+2]-s[d+2];
-    const x1 = s[d]-s[a]+s[e]-s[b], y1 = s[d+1]-s[a+1]+s[e+1]-s[b+1], z1 = s[d+2]-s[a+2]+s[e+2]-s[b+2];
-    n[0] = y1*z0 - z1*y0; n[1] = z1*x0 - x1*z0; n[2] = x1*y0 - y1*x0;
-    const l = Math.hypot(...n) || 1, out = ((p[3*i]-q[0])*n[0] + (p[3*i+1]-q[1])*n[1] + (p[3*i+2]-q[2])*n[2]) / l;
-    for (let c = 0; c < 3; c++) {
-      const move = lerp(-Math.max(0, out + gap) * n[c] / l, q[c] - gap * n[c] / l - p[3*i+c], m.firm);
-      p[3*i+c] += move; hem[c0+c] = move;
-    }
-  }
-}
 
 // Řidší síť pro kreslení: vynechává celé řady a sloupce nitek, takže se ohýbá stejně dobře v každé póze.
 // cut je úplný index bez zakrytých míst, target nejvyšší počet trojúhelníků.

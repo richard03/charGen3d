@@ -368,7 +368,7 @@ class Harness {
     geometry.userData.part = this.ids.map((id) => (ARM.test(this.bones[id].name) ? 'arm' : 'trunk'));
     const { field, inner, mask, thickness } = this;
     return {
-      geometry, thin: this.thin(), skirtFit: this.skirtFit, height: 0, thickness, solid: thickness, pattern: { covered: (i) => mask[i] > 0.02 },
+      geometry, thin: this.thin(), height: 0, thickness, solid: thickness, pattern: { covered: (i) => mask[i] > 0.02 },
       envelope: { owner: [], nearest: [], field, inner, mask, hem: 0.001, outer: thickness, padding: 0 },
       articulation: this.parts.length ? { parts: this.parts, rest: geometry.attributes.position.array.slice(),
         normals: geometry.attributes.normal.array.slice() } : null,
@@ -447,25 +447,6 @@ function torso(h, L, g) {
     return lerp(base, Math.max(base, section(hip, bottom, a)), smoothstep(flare, 0, 1)) + s * (0.021 * flare * (1 - 0.7 * Math.max(0, -Math.cos(a))) + 0.013 * crease(a, 0, 1.1));
   };
   const sweep = (a) => s * (0.011 * crease(a, 0, 1.4) + 0.012 * Math.max(0, -Math.cos(a)) ** 2);
-  // Průřezy vnitřku šorcu pro volně simulované šosy. Nepotřebují
-  // uchovávat měřicí mřížku těla ani přepočítávat výztuhy každý snímek.
-  const bins = 56;
-  const rings = Array.from({ length: 9 }, (_, i) => Array.from({ length: bins }, (_, j) =>
-    skirt(lerp(high, bottom, i / 8), j * TAU / bins)));
-  h.skirtFit = (p) => {
-    const blend = smoothstep(p.y, bottom - 0.275 * s, bottom - 0.135 * s);
-    if (!blend) return;
-    const z = p.z - centerZ, r = Math.hypot(p.x, z);
-    const v = clamp((high - p.y) / (high - bottom), 0, 1) * 8, k = Math.min(7, Math.floor(v));
-    const u = (Math.atan2(p.x, z) / TAU + 1) * bins, j = Math.floor(u);
-    const at = (row) => lerp(row[j % bins], row[(j + 1) % bins], u - j);
-    const max = lerp(at(rings[k]), at(rings[k + 1]), v - k) - 0.006 * s;
-    if (r > max) {
-      const ratio = lerp(1, max / r, blend);
-      p.x *= ratio;
-      p.z = centerZ + z * ratio;
-    }
-  };
   const count = 2, each = (high - bottom) / 1.75;
   for (let i = 0; i < count; i++) {
     const y = high - i * each * 0.75;

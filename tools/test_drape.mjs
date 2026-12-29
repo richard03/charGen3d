@@ -1,6 +1,6 @@
-// Sukně, tunika a kabát při skutečné chůzi, běhu a dřepu, jak je řídí mozek postavy: nohy neprojdou kreslenou sítí, látka netrhá, nehýbe se rychleji
+// Sukně, tunika, kabát, košile, prošívanice a kroužková košile při skutečné chůzi, běhu a dřepu, jak je řídí mozek postavy: nohy neprojdou kreslenou sítí, látka netrhá, nehýbe se rychleji
 // než nohy a po zastavení se uklidní do klidového tvaru.
-// node tools/test_drape.mjs [male|female] [skirt|tunic|coat|layers|over] omezí kontrolu na jednu kostru a jednu skupinu.
+// node tools/test_drape.mjs [male|female] [skirt|tunic|coat|shirt|gambeson|mail|layers|over|war] omezí kontrolu na jednu kostru a jednu skupinu.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -18,11 +18,21 @@ let state = 0;
 Math.random = () => { state = (state + 0x6D2B79F5) | 0; let t = Math.imul(state ^ (state >>> 15), 1 | state); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const skirt = (width) => piece('skirt', undefined, { width }), tunic = (length) => piece('tunic', undefined, { length });
 const coat = (length, closure = 'closed') => piece('coat', undefined, { length, closure, collar: 'stand' });
+const shirt = piece('shirt', undefined, { length: 'above' }), gambeson = (length) => piece('gambeson', undefined, { length }), mail = (length) => piece('mail', undefined, { length });
 // Každá sestava má jako první kus, který se měří. most = kolik hran se smí průměrně protnout se šosy přes něj nebo pod ním.
 const cases = {
   skirt: ['narrow', 'normal', 'wide'].map((width) => ({ name: `${width} sukně`, outfit: [skirt(width)] })),
   tunic: ['thigh', 'knee', 'ankle'].map((length) => ({ name: `tunika ${length}`, outfit: [tunic(length)] })),
   coat: ['knee', 'calf'].flatMap((length) => ['closed', 'open'].map((closure) => ({ name: `kabát ${length} ${closure}`, outfit: [coat(length, closure)] }))),
+  shirt: [{ name: 'košile nad kolena', outfit: [shirt] }, { name: 'košile s opaskem', outfit: [shirt, piece('belt')] }],
+  gambeson: [...['hip', 'thigh', 'knee'].map((length) => ({ name: `prošívanice ${length}`, outfit: [gambeson(length)] })),
+    { name: 'prošívanice s kalhotami a botami', outfit: [gambeson('knee'), piece('trousers'), piece('shoes')] }],
+  mail: ['hip', 'thigh', 'knee'].map((length) => ({ name: `kroužková košile ${length}`, outfit: [mail(length)] })),
+  war: [
+    { name: 'kroužková košile přes delší prošívanici', outfit: [mail('hip'), gambeson('knee'), piece('trousers')], other: 'gambeson:tube', most: 100 },
+    { name: 'prošívanice přes košili', outfit: [gambeson('thigh'), shirt], other: 'shirt:tube', most: 100 },
+    { name: 'prošívanice pod plátovou zbrojí', outfit: [gambeson('knee'), piece('trousers'), piece('armor'), piece('belt')], other: 'trousers', most: 200 },
+  ],
   over: [
     { name: 'kabát přes tuniku', outfit: [coat('knee'), tunic('calf')], other: 'tunic:tube', most: 120 },
     { name: 'rozepnutý kabát přes tuniku', outfit: [coat('calf', 'open'), tunic('knee')], other: 'tunic:tube', most: 100 },
@@ -76,6 +86,8 @@ for (const sex of ['male', 'female']) for (const { name, outfit, other, most = 6
   const squat = gait === 'squat', points = drape.drawn().points;
   if (squat) brain.command([{ type: 'gesture', name: gait, count: 1 }]); else brain[gait](0, gait === 'runTo' ? 6 : 3);
   // Trhnutí: o kolik se bod kreslené sítě mezi snímky odchýlí od plynulého pohybu (m).
+  const drop = (from) => { let sum = 0; const o = 3 * drape.M * (drape.N - 1); for (let j = 0; j < drape.M; j++) sum += from[3*j+1] - from[o+3*j+1]; return sum / drape.M; }, long = drop(drape.rest);
+  let ridden = 0; // o jakou část délky je lem nejvýš vyhrnutý
   let before = null, previous = null, jerk = 0, jumps = 0;
   let hem = 0, feet = 0, frames = 0, edges = 0, toes = 0, checks = 0, worst = 0, pierced = 0, caught = 0, layer = 0, last = local();
   for (let f = 0; (brain.busy || brain.move) && f < 600; f++) {
@@ -85,6 +97,7 @@ for (const sex of ['male', 'female']) for (const { name, outfit, other, most = 6
       jerk += d / points.length; if (d > 0.015) jumps += 1 / points.length;
     }
     before = previous; previous = drape.p.slice();
+    ridden = Math.max(ridden, 1 - drop(drape.p) / long);
     const now = local();
     hem += speed(now.hem, last.hem); feet += speed(now.feet, last.feet); frames++; last = now;
     if (f % 7 === 0) { const n = touching(); checks++; edges += n.legs; toes += n.feet; worst = Math.max(worst, n.legs); if (through(false)) pierced++; if (through(true)) caught++;
@@ -95,9 +108,10 @@ for (const sex of ['male', 'female']) for (const { name, outfit, other, most = 6
   const rest = local().hem;
   tick();
   const settled = speed(local().hem, rest);
-  console.log(`${label}: lem ${(hem / frames).toFixed(2)} m/s, chodidla ${(feet / frames).toFixed(2)} m/s | průniků průměrně ${(edges / checks).toFixed(1)}, nejvíc ${worst} hran, skrz ${pierced}/${checks} | chodidla ${(toes / checks).toFixed(1)} hran, skrz ${caught}/${checks} | po zastavení ${settled.toFixed(3)} m/s | trhnutí ${(1000 * jerk / frames).toFixed(1)} mm, velká ${(100 * jumps / frames).toFixed(1)} %${other ? ` | druhá vrstva ${(layer / checks).toFixed(0)} hran` : ''}`);
+  console.log(`${label}: lem ${(hem / frames).toFixed(2)} m/s, chodidla ${(feet / frames).toFixed(2)} m/s | průniků průměrně ${(edges / checks).toFixed(1)}, nejvíc ${worst} hran, skrz ${pierced}/${checks} | chodidla ${(toes / checks).toFixed(1)} hran, skrz ${caught}/${checks} | po zastavení ${settled.toFixed(3)} m/s | trhnutí ${(1000 * jerk / frames).toFixed(1)} mm, velká ${(100 * jumps / frames).toFixed(1)} %, vyhrnutí ${(100 * ridden).toFixed(0)} %${other ? ` | druhá vrstva ${(layer / checks).toFixed(0)} hran` : ''}`);
   // Ve dřepu chodidla stojí a látka se hýbe s boky.
   assert.ok(squat || hem < feet, `${label}: látka se hýbe rychleji než nohy`);
+  assert.ok(squat || ridden < 0.38, `${label}: látka se vyhrnula nahoru`);
   assert.ok(edges / checks < touch, `${label}: noha prochází látkou`);
   assert.ok(pierced <= 1, `${label}: noha je mimo látku v ${pierced} z ${checks} snímků`);
   assert.ok(caught <= 4 && toes / checks < 8, `${label}: chodidlo prochází látkou (${caught} z ${checks})`);

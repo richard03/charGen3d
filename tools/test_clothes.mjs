@@ -173,10 +173,11 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       wardrobe.update([long, ...others.map((name) => piece(name))]);
       assert.equal(wardrobe.parts.has('shirt:tube'), tube, `${sex}: šosy košile s ${others}`);
     }
-    // Svrchní kusy leží přes šosy košile.
-    for (const outer of ['vest', 'gambeson', 'coat']) {
-      wardrobe.update([long, piece(outer)]);
+    // Svrchní kusy leží přes šosy košile, i když se látka po oblečení usadí.
+    for (const [outer, options] of [['vest'], ['coat'], ...['gambeson', 'mail'].flatMap((item) => ['hip', 'thigh'].map((length) => [item, { length }]))]) {
+      wardrobe.update([long, piece(outer, undefined, options)]);
       rig.apply(new Map());
+      for (let f = 0; f < 30; f++) wardrobe.animate(1 / 60);
       const inner = wardrobe.parts.get('shirt:tube'), over = wardrobe.parts.get(outer + ':tube') ?? wardrobe.parts.get(outer);
       const n = crossings(inner, over) + crossings(over, inner);
       assert.equal(n, 0, `${sex} ${lod}: šosy košile a ${outer}`);
@@ -323,56 +324,48 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     body.shapeUsed = params;
     for (const garment of [piece('skirt'), piece('skirt', undefined, { width: 'narrow' }),
       piece('tunic', undefined, { length: 'knee' }), piece('shirt', undefined, { length: 'above' }),
+      piece('gambeson', undefined, { length: 'knee' }), piece('mail', undefined, { length: 'thigh' }),
       piece('coat',undefined,{length:'knee'}), piece('coat',undefined,{length:'calf',closure:'open'})]) { // plášť hlídá test_cape.mjs
       rig.apply(new Map());
       wardrobe.update([garment]);
       const cloth = wardrobe.parts.get(garment.item + ':tube');
-      if (cloth.cloth.flowing) {
-        // Volná látka závisí na pohybu: pózy se střídají plynule, ale rychle (0,2 s). Noha nesmí látkou projít,
-        // v prudkém pohybu se smí jen dotknout několika hran (celá noha by jich protnula kolem čtyřiceti).
-        // Skutečnou chůzi a běh hlídá test_drape.mjs.
-        const drape = cloth.cloth, label = `${garment.width ?? garment.length} ${garment.item} ${sex} LOD${lod} ${JSON.stringify(params)}`;
-        const perimeter = (row) => { let sum = 0; for (let j = 0; j < drape.M; j++) { const a = 3 * (row * drape.M + j), b = 3 * (row * drape.M + (j + 1) % drape.M);
-          sum += Math.hypot(drape.rest[a] - drape.rest[b], drape.rest[a + 1] - drape.rest[b + 1], drape.rest[a + 2] - drape.rest[b + 2]); } return sum; };
-        const hem = Array.from({ length: drape.M }, (_, j) => { const i = 3 * ((drape.N - 1) * drape.M + j); return [drape.rest[i], drape.rest[i + 2]]; });
-        const outline = hullOf(hem).reduce((sum, a, i, all) => { const b = all[(i + 1) % all.length]; return sum + Math.hypot(a[0] - b[0], a[1] - b[1]); }, 0);
-        if (garment.width === 'normal') assert.ok(perimeter(drape.N - 1) > 1.05 * outline, `${label}: lem se skládá do záhybů`);
-        let last = {};
-        for (const [name, pose] of Object.entries(poses)) {
-          const keys = [...new Set([...Object.keys(last), ...Object.keys(pose)])];
-          for (let f = 1; f <= 20; f++) {
-            const t = Math.min(1, f / 12);
-            rig.apply(new Map(keys.map((k) => [k, (last[k] ?? 0) * (1 - t) + (pose[k] ?? 0) * t])));
-            wardrobe.animate(1 / 60);
-          }
-          last = pose;
-          assert.ok(cloth.geometry.attributes.position.array.every(Number.isFinite));
-          assert.ok(!drape.pierced(), `${label}: ${name}, noha prošla látkou`);
-          // Trup a nohy se látky smí jen dotknout, prsty u lemu ke kotníkům ji smí zachytit.
-          let toes = 0;
-          const { skinIndex, skinWeight } = skin.geometry.attributes;
-          const n = crossings(skin, cloth, (i) => {
-            let b = 0;
-            for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, b)) b = j;
-            if (/^(foot|ball)/.test(skin.skeleton.bones[skinIndex.getComponent(i, b)].name)) toes++;
-          }) - toes;
-          // Tunika na nejplnějším těle se v hlubokém dřepu na zjednodušené kostře dotkne stehen víc.
-          const most = lod ? (garment.item === 'tunic' && params.fat > 0 && name === 'dřep' ? 45 : 24) : 12;
-          assert.ok(n <= most && toes <= 60, `${label}: ${name}, ${n} průniků, chodidla ${toes}`);
-        }
-        if (garment.width === 'narrow') for (let angle = 0; angle <= 90; angle += 3) {
-          rig.apply(new Map(Object.entries(poses.dřep).map(([joint, value]) => [joint, value * angle / 90])));
-          wardrobe.animate(1 / 60);
-          const n = crossings(skin, cloth);
-          assert.ok(n <= 8 * (lod ? 2 : 1), `${label}: dřep ${angle}°, ${n} průniků`);
-        }
-        continue;
-      }
+      // Volná látka závisí na pohybu: pózy se střídají plynule, ale rychle (0,2 s). Noha nesmí látkou projít,
+      // v prudkém pohybu se smí jen dotknout několika hran (celá noha by jich protnula kolem čtyřiceti).
+      // Skutečnou chůzi a běh hlídá test_drape.mjs.
+      const drape = cloth.cloth, label = `${garment.width ?? garment.length} ${garment.item} ${sex} LOD${lod} ${JSON.stringify(params)}`;
+      const perimeter = (row) => { let sum = 0; for (let j = 0; j < drape.M; j++) { const a = 3 * (row * drape.M + j), b = 3 * (row * drape.M + (j + 1) % drape.M);
+        sum += Math.hypot(drape.rest[a] - drape.rest[b], drape.rest[a + 1] - drape.rest[b + 1], drape.rest[a + 2] - drape.rest[b + 2]); } return sum; };
+      const hem = Array.from({ length: drape.M }, (_, j) => { const i = 3 * ((drape.N - 1) * drape.M + j); return [drape.rest[i], drape.rest[i + 2]]; });
+      const outline = hullOf(hem).reduce((sum, a, i, all) => { const b = all[(i + 1) % all.length]; return sum + Math.hypot(a[0] - b[0], a[1] - b[1]); }, 0);
+      if (garment.width === 'normal') assert.ok(perimeter(drape.N - 1) > 1.05 * outline, `${label}: lem se skládá do záhybů`);
+      let last = {};
       for (const [name, pose] of Object.entries(poses)) {
-        rig.apply(new Map(Object.entries(pose)));
-        for (let f = 0; f < 10; f++) wardrobe.animate(1 / 60);
+        const keys = [...new Set([...Object.keys(last), ...Object.keys(pose)])];
+        for (let f = 1; f <= 20; f++) {
+          const t = Math.min(1, f / 12);
+          rig.apply(new Map(keys.map((k) => [k, (last[k] ?? 0) * (1 - t) + (pose[k] ?? 0) * t])));
+          wardrobe.animate(1 / 60);
+        }
+        last = pose;
         assert.ok(cloth.geometry.attributes.position.array.every(Number.isFinite));
-        assert.equal(crossings(skin, cloth), 0, [garment.item, garment.width, sex, lod, JSON.stringify(params), name].join(' '));
+        assert.ok(!drape.pierced(), `${label}: ${name}, noha prošla látkou`);
+        // Trup a nohy se látky smí jen dotknout, prsty u lemu ke kotníkům ji smí zachytit.
+        let toes = 0;
+        const { skinIndex, skinWeight } = skin.geometry.attributes;
+        const n = crossings(skin, cloth, (i) => {
+          let b = 0;
+          for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, b)) b = j;
+          if (/^(foot|ball)/.test(skin.skeleton.bones[skinIndex.getComponent(i, b)].name)) toes++;
+        }) - toes;
+        // Tunika na nejplnějším těle se v hlubokém dřepu na zjednodušené kostře dotkne stehen víc.
+        const most = lod ? (garment.item === 'tunic' && params.fat > 0 && name === 'dřep' ? 45 : 24) : 12;
+        assert.ok(n <= most && toes <= 60, `${label}: ${name}, ${n} průniků, chodidla ${toes}`);
+      }
+      if (garment.width === 'narrow') for (let angle = 0; angle <= 90; angle += 3) {
+        rig.apply(new Map(Object.entries(poses.dřep).map(([joint, value]) => [joint, value * angle / 90])));
+        wardrobe.animate(1 / 60);
+        const n = crossings(skin, cloth);
+        assert.ok(n <= 8 * (lod ? 2 : 1), `${label}: dřep ${angle}°, ${n} průniků`);
       }
     }
   }

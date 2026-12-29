@@ -140,7 +140,7 @@ const top = (v, L, drop, sleeves, hem, neck = neckline(v, L, drop), stand = fals
 // u spodního lemu mírně odstávají. Stejné pole řídí střih i viditelnost.
 function outerTop(v, L, o) {
   const vest = o.item === 'vest';
-  const hem = o.item !== 'coat' ? L.waist - 0.055 : o.length === 'hip' ? L.hip - 0.055 : L.waist - 0.082;
+  const hem = vest || o.length === 'waist' ? L.waist - 0.055 : o.item === 'coat' && o.length === 'hip' ? L.hip - 0.055 : L.waist - 0.082;
   const drop = vest ? 0.055 : 0.022;
   const cut = top(v, L, drop, vest ? 'none' : 'long', hem, o.collar === 'stand' ? standNeck(v, L) : neckline(v, L, drop), o.collar === 'stand');
   const x = Math.abs(v.x);
@@ -167,10 +167,10 @@ const outer = { gap: 0.006, smooth: 0.85, field: outerTop, widen: outerProfile,
 // Šosy prošívanice a kroužkové košile. Slupka těla by lem stáhla do rozkroku, volná trubice má lem rovný.
 const armorSkirt = (L, o) => o.length === 'waist' ? null : { top: L.waist + 0.015,
   bottom: { hip: L.crotch - 0.02, thigh: lerp(L.crotch, L.knee, 0.45), knee: L.knee + 0.04 }[o.length],
-  flare: { hip: 0.004, thigh: 0.02, knee: 0.035 }[o.length], gap: 0.002, reserve: 0.004, settle: 0.1 };
+  flare: { hip: 0.004, thigh: 0.02, knee: 0.035 }[o.length], gap: 0.002, reserve: 0.003, settle: 0.16, seat: 0.07 };
 
 export const SHELLS = {
-  vest: outer, gambeson: { ...outer, tube: armorSkirt }, mail: { ...outer, field: (v,L) => top(v,L,0.036,'elbow',L.waist-0.055), tube: armorSkirt },
+  vest: outer, gambeson: { ...outer, tube: armorSkirt }, mail: { ...outer, field: (v,L,o) => top(v,L,0.036,'elbow',L.waist-(o.length === 'waist' ? 0.055 : 0.082)), tube: armorSkirt },
   coat: { ...outer, widen: (v, L, o) => outerProfile(v, L, o) + standEase(v, L, o), stiff: standStiff,
     tube: (L, o) => (o.length === 'hip' ? null : { top: L.waist + 0.018, bottom: legEnd(L, o.length), flare: 0.04, gap: 0.002, reserve: 0.003, settle: 0.16, seat: 0.07 }) },
   cape: { tube: (L, o) => ({ top: L.neck, bottom: legEnd(L, o.length), clasp: o.clasp }) },
@@ -185,7 +185,7 @@ export const SHELLS = {
     widen: standEase, stiff: standStiff,
     drape: (L, o) => [{ part: 'trunk', start: L.chest, slope: 0.15, flare: 0, bottom: L.crotch - 0.05, tuck: o.tucked ? L.waist : -Infinity }],
     // Dlouhá košile má od pasu volné šosy jako tunika.
-    tube: (L, o) => (o.length === 'above' ? { top: L.waist + 0.018, bottom: L.knee + 0.085, flare: 0.04, gap: 0.004 } : null) },
+    tube: (L, o) => (o.length === 'above' ? { top: L.waist + 0.018, bottom: L.knee + 0.085, flare: 0.04, gap: 0.002, reserve: 0.003, settle: 0.16, seat: 0.07 } : null) },
   skirt: { tube: (L, o) => ({ top: L.waist, bottom: legEnd(L, o.length) + 0.035, flare: { narrow: 0.015, normal: 0.07, wide: 0.17 }[o.width], gap: 0.004 }) },
   // Tunika padá z hrudi: u hubených nekopíruje pas a břicho, u tlustých obepne břicho, které hruď přesahuje.
   tunic: { gap: 0.004, smooth: 0.8, field: (v, L, o) => top(v, L, 0.03, o.sleeves, o.length === 'hip' ? L.hip - 0.09 : L.waist - 0.082),
