@@ -30,7 +30,7 @@ for (const sex of ['male', 'female']) {
     const meshes = [];
     scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
     const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000);
-    const rig = new Rig(scene, skin), correct = prepareCorrectives(skin), shape = new BodyShape(rig, meshes), scale = shape.metrics.size;
+    const rig = new Rig(scene, skin), correct = prepareCorrectives(skin), shape = new BodyShape(rig, meshes, sex), scale = shape.metrics.size;
     const body = { sex, shape, skins: [skin] };
     body.flesh = new Flesh(body);
     shape.apply({}); correct(shape.params); body.shapeUsed = {};

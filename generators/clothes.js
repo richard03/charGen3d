@@ -47,7 +47,7 @@ export function randomOutfit(sex, random = Math.random) {
   else if (roll < 0.24) add('coat', loose ? {length:'hip'} : {});
   else if (roll < 0.32) {
     add('gambeson', { length: 'waist' });
-    outfit.push(piece('armor',undefined,{shoulders:pick(['normal','large']),extent:loose?'arms':pick(['full','arms'])}));
+    outfit.push(piece('armor',undefined,{extent:loose?'arms':pick(['full','arms'])}));
     if (chance(0.7)) outfit.push(piece('helmet'));
   } else if (roll < 0.38 && !loose) add('cape');
   if (!outfit.some(g=>g.item==='helmet') && chance(0.16)) add('hat',{},hide());
@@ -72,7 +72,6 @@ export function randomArmor(random = Math.random) {
   const armor = [piece('gambeson', color, { length: roll < 0.45 ? 'waist' : pick(['hip', 'thigh', 'knee']) })];
   if (roll < 0.45) armor.push(piece('armor', undefined, {
     extent: pick(['full', 'full', 'arms', 'body']),
-    shoulders: pick(Object.keys(GARMENTS.armor.options.shoulders.values)),
   }));
   else if (roll < 0.8) armor.push(piece('mail', undefined, { length: armor[0].length === 'knee' ? pick(['hip', 'thigh']) : 'hip' }));
   if (random() < 0.65) armor.push(piece('helmet', undefined, { type: random() < 0.35 ? 'coif' : 'open' }));

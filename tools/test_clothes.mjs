@@ -12,14 +12,18 @@ import { Flesh } from '../packages/character/src/body/flesh.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { bodyPart, cuttingMap, fieldOf, hullOf, landmarks, seamRadii, waistRadii } from '../packages/clothes/src/shell.js';
 import { tuckAt } from '../packages/clothes/src/tuck.js';
-import { GARMENTS, WEARABLE, underwear, piece } from '../packages/clothes/src/outfit.js';
+import { GARMENTS, WEARABLE, garmentWords, underwear, piece } from '../packages/clothes/src/outfit.js';
+import { hasFaulds } from '../packages/clothes/src/armor.js';
 import { randomOutfit, recolorOutfit } from '../generators/clothes.js';
 import { toggleTag } from '../packages/character/src/text/describe.js';
 import { loadText, loadConfig, readDescription, saveConfig, saveText } from '../app/person.js';
 
 const { Rig } = await import('../packages/character/src/skeleton/rig.js');
 
+// node tools/test_clothes.mjs [male|female] [0|1] omezí kontrolu střihů na jednu kostru a jednu síť.
+const [,, onlySex, onlyLod] = process.argv;
 for (const sex of ['male','female']) for (const lod of [0,1]) {
+  if ((onlySex && sex !== onlySex) || (onlyLod && lod !== +onlyLod)) continue;
   const bytes = fs.readFileSync(new URL(`../packages/character/src/body/models/body_${sex}_lod${lod}.glb`, import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   const meshes = [];
@@ -27,7 +31,7 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   const skin = meshes.find(m => m.geometry.attributes.position.count > 1000);
   const rig = new Rig(scene,skin);
   const update = prepareCorrectives(skin);
-  const shape = new BodyShape(rig,meshes);
+  const shape = new BodyShape(rig, meshes, sex);
   const body = { sex, shape, skins: [skin] };
   body.flesh = new Flesh(body);
   const wardrobe = new Wardrobe(body);
@@ -424,11 +428,14 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     assert.equal(through, 0, `${sex} ${lod}: hlava prochází kuklou`);
   }
 
-  // Rozsah zbroje: celá má i nohy, menší jen trup s pažemi nebo jen trup.
+  // Rozsah zbroje: celá má i nohy, menší jen trup s pažemi, samotný kyrys nemá ani šorc a nárameníky.
   const sizes = ['full', 'arms', 'body'].map((extent) => {
     wardrobe.update([piece('armor', undefined, { extent })]);
     assert.equal(wardrobe.parts.has('armor:legs'), extent === 'full');
-    return wardrobe.parts.get('armor').geometry.index.count;
+    const mesh = wardrobe.parts.get('armor');
+    assert.equal(hasFaulds(mesh), extent !== 'body');
+    assert.equal(mesh.geometry.userData.part.includes('arm'), extent !== 'body');
+    return mesh.geometry.index.count;
   });
   assert.ok(sizes[0] === sizes[1] && sizes[1] > sizes[2]);
   // Po ohnutí kloubů zůstane každý díl u těla.
@@ -582,7 +589,27 @@ assert.deepEqual(loadText('Žena. Modré krátké spodky.').character.outfit,[pi
 assert.deepEqual(loadText('Muž. Hnědé kalhoty nad kolena.').character.outfit,[piece('braies'),piece('trousers','#78533e',{length:'above'})]);
 assert.throws(()=>loadText('Muž. Klobouk a přilba.'));
 assert.throws(()=>loadText('Žena. Ocelová košile.'));
-assert.equal(loadText('Žena. Ocelová plátová zbroj s mohutnými nárameníky.').character.outfit.at(-1).shoulders,'large');
+{
+  // Nárameníky určuje rozsah. Starší popis i soubor s vlastní volbou se dál načte.
+  for (const words of ['s mohutnými nárameníky', 's nárameníky', 'bez nárameníků', 'bez plátů na nohou a s nárameníky']) {
+    assert.deepEqual(loadText(`Žena. Ocelová plátová zbroj ${words}.`).character.outfit.at(-1), piece('armor', undefined, { extent: words.includes('nohou') ? 'arms' : 'full' }), words);
+  }
+  const old = { ...JSON.parse(saveConfig('male', readDescription('', 'male').character)), outfit: [{ ...piece('armor'), shoulders: 'none' }] };
+  assert.deepEqual(loadConfig(JSON.stringify(old)).character.outfit, [piece('armor')]);
+  assert.ok(!('shoulders' in GARMENTS.armor.options));
+  // Plech se nezáplatuje. Starší záplatovaná zbroj se načte jako obnošená.
+  assert.ok(!('patched' in GARMENTS.armor.options.wear.values));
+  const mended = { ...old, outfit: [{ ...piece('armor'), wear: 'patched' }] };
+  assert.deepEqual(loadConfig(JSON.stringify(mended)).character.outfit, [piece('armor', undefined, { wear: 'worn' })]);
+  assert.deepEqual(loadText('Muž. Záplatovaná plátová zbroj.').character.outfit.at(-1), piece('armor', undefined, { wear: 'worn' }));
+  assert.equal(garmentWords(piece('armor', undefined, { extent: 'body', wear: 'worn' })), 'Obnošený kyrys.');
+  assert.deepEqual(Object.values(GARMENTS.armor.options.extent.values).map((v) => v[3]), ['Kyrys', 'Trup a paže', 'Plná zbroj']);
+}
+for (const [text, extent] of [['Kyrys', 'body'], ['Kyris', 'body'], ['Plátová zbroj jen na trup', 'body'], ['Plátová zbroj na trup a paže', 'arms'], ['Plná zbroj', 'full'], ['Plná plátová zbroj', 'full']]) {
+  assert.equal(loadText(`Muž. ${text}.`).character.outfit.at(-1).extent, extent, text);
+}
+assert.equal(garmentWords(piece('armor', undefined, { extent: 'body' })), 'Kyrys.');
+assert.match(garmentWords(piece('armor', '#1d1d1f', { extent: 'body' })), /ý kyrys\.$/);
 assert.deepEqual(loadText('Muž. Dlouhý rozepnutý vlněný kabát s malým stojatým límcem.').character.outfit.at(-1),
   piece('coat',undefined,{length:'calf',closure:'open',collar:'stand'}));
 {
@@ -593,7 +620,6 @@ assert.deepEqual(loadText('Muž. Dlouhý rozepnutý vlněný kabát s malým sto
 }
 assert.deepEqual(loadText('Muž. Krátká prošívanice, kroužková zbroj do půli stehen a kroužková kukla.').character.outfit,
   [piece('braies'), piece('gambeson', undefined, { length: 'waist' }), piece('mail', undefined, { length: 'thigh' }), piece('helmet', undefined, { type: 'coif' })]);
-assert.equal(loadText('Muž. Kyrys.').character.outfit.at(-1).extent, 'body');
 assert.throws(() => loadText('Muž. Klobouk a kroužková kukla.'));
 assert.equal(loadText('Žena. Červená sukně.').character.outfit.at(-1).item, 'skirt');
 assert.equal(loadText('Muž. Dlouhá tunika.').character.outfit.at(-1).item, 'tunic');

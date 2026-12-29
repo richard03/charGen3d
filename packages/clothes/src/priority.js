@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasFaulds } from './armor.js';
 
 const { smoothstep } = THREE.MathUtils;
 
@@ -31,14 +32,14 @@ export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, s
     for (let i = 0; i < rest.count; i++) bottom = Math.min(bottom, rest.getY(i));
     return [{ order, item, bottom, open: mesh.cloth.open }];
   });
-  const set = (geo, { own = 0, arms = true, cloth = false, above, from = 0, to = 0.08 }) => {
+  const set = (geo, { own = 0, arms = true, cloth = false, plate = false, above, from = 0, to = 0.08 }) => {
     const { skinIndex, skinWeight, position, restPosition = position } = geo.attributes, n = position.count;
     let { lift } = geo.attributes;
     if (lift?.count !== n) geo.setAttribute('lift', lift = new THREE.BufferAttribute(new Float32Array(4 * n), 4));
     for (let i = 0; i < n; i++) {
       let share = 0;
       if (arms) for (let j = 0; j < 4; j++) if (arm[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
-      if (share > 0.5) { lift.setXYZW(i, top * size, pelvis, waist, 1 + ARMS * own * size); continue; }
+      if (share > 0.5) { lift.setXYZW(i, top * size, pelvis, waist, 1 + (ARMS * own + (plate ? 0.012 : 0)) * size); continue; } // nárameník je navrchu i proti kyrysu
       const y = restPosition.getY(i), loose = size * smoothstep(waist - y, from * size, to * size);
       let covers = 0;
       if (loose) for (const { bottom, open } of above) {
@@ -46,6 +47,8 @@ export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, s
         covers += behind * smoothstep(y - bottom, 0, 0.04 * size);
       }
       const near = own - RETREAT * covers;
+      // Rukáv nesmí ležet před okrajem zádového plátu. Kyrys má proto před rukávem přednost v každé výšce.
+      if (plate && !covers) { lift.setXYZW(i, Math.max(1e-6, loose - ARMS * size) * own, pelvis, waist, 1 + ARMS * own * size); continue; }
       lift.setXYZW(i, loose * near, pelvis, waist, loose * (cloth ? -own - RETREAT * skirts.length : near));
     }
     lift.needsUpdate = true;
@@ -56,7 +59,7 @@ export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, s
     set(mesh.geometry, {
       own: (items.indexOf(item) + 1) * STEP, arms: !mesh.cloth, cloth: Boolean(mesh.cloth),
       above: skirts.filter((s) => s.order > order && s.item !== item),
-      ...(item === 'armor' && { from: -0.16, to: -0.06 }), // spodní okraj kyrysu
+      ...(item === 'armor' && { plate: true, ...(hasFaulds(mesh) ? { from: -0.16, to: -0.06 } : { from: -0.05, to: 0 }) }), // spodní okraj zbroje
       ...(item === 'belt' && { from: -0.1, to: -0.05 }), // opasek leží přímo v pase, šosy pod ním se v pohybu nadouvají
       ...(item === 'cape' && { from: -0.3, to: -0.15 }), // plášť visí i přes ruce, přednost má už od lopatek
     });

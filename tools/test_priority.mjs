@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ShaderLib } from 'three';
+import { Matrix4, Quaternion, ShaderLib, Vector3 } from 'three';
 import { Rig } from '../packages/character/src/skeleton/rig.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { prepareCorrectives } from '../packages/character/src/body/correct.js';
@@ -19,7 +19,7 @@ for (const sex of ['male', 'female']) {
   const meshes = [];
   scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
   const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000);
-  const rig = new Rig(scene, skin), correct = prepareCorrectives(skin), shape = new BodyShape(rig, meshes);
+  const rig = new Rig(scene, skin), correct = prepareCorrectives(skin), shape = new BodyShape(rig, meshes, sex);
   const body = { sex, shape, skins: [skin] };
   body.flesh = new Flesh(body);
   shape.apply({}); correct(shape.params); body.shapeUsed = {};
@@ -72,15 +72,54 @@ for (const sex of ['male', 'female']) {
   wardrobe.update([piece('armor'), piece('belt')]);
   assert.ok(reach() < bare + 0.07, `${sex}: opasek přes zbroj odstává (${reach().toFixed(3)} proti ${bare.toFixed(3)} m)`);
   assert.ok(rig.legRoom > 0, `${sex}: zbroj na nohou potřebuje místo`);
-  // Kyrys leží těsně na těle: vzadu a nahoře na hrudi neodstává, vpředu nad pasem má jen vyklenutí husích prsou.
+  // Kyrys leží těsně na těle: vzadu a nahoře na hrudi neodstává, vpředu nad pasem má u muže jen vyklenutí husích prsou.
+  // Ženský se pod prsy zužuje a drží u břicha.
   const shell = wardrobe.parts.get('armor').geometry, reachAt = (position, y, side, part) => {
     let far = -Infinity;
     for (let i = 0; i < position.count; i++) if (part?.[i] !== 'arm' && Math.abs(position.getY(i) - y) < 0.015 && Math.abs(position.getX(i)) < 0.1) far = Math.max(far, side * position.getZ(i));
     return far;
   };
-  for (const [side, up, most] of [[-1, 0.12, 0.045], [-1, 0.22, 0.045], [1, 0.22, 0.045], [1, 0.08, 0.09]]) {
+  for (const [side, up, most] of [[-1, 0.12, 0.045], [-1, 0.22, 0.045], [1, 0.22, 0.045], [1, 0.08, sex === 'female' ? 0.05 : 0.09]]) {
     const slack = reachAt(shell.attributes.position, waist + up, side, shell.userData.part) - reachAt(shape.skin.position, waist + up, side);
     assert.ok(slack > 0 && slack < most, `${sex}: kyrys ${side > 0 ? 'vpředu' : 'vzadu'} ${up} m nad pasem je ${(1000 * slack).toFixed(0)} mm od těla`);
+  }
+  // Samotný kyrys: opasek ho obepne a rukáv neleží před okrajem zádového plátu.
+  wardrobe.update([piece('shirt'), piece('armor', undefined, { extent: 'body' }), piece('belt')]);
+  assert.ok(reach() < bare + 0.07, `${sex}: opasek přes kyrys odstává (${reach().toFixed(3)} proti ${bare.toFixed(3)} m)`);
+  {
+    const nearest = (key) => { const { lift } = wardrobe.parts.get(key).geometry.attributes; return Array.from({ length: lift.count }, (_, i) => lift.getW(i)).filter((w) => w > 1); };
+    assert.ok(Math.min(...nearest('armor')) > Math.max(...nearest('shirt')), `${sex}: rukáv má přednost před kyrysem`);
+  }
+  wardrobe.update([piece('armor'), piece('belt')]);
+  // Nákrčník leží na kyrysu: pod jeho okrajem vpředu i vzadu není mezera.
+  {
+    const { restPosition, position } = wardrobe.parts.get('armor').geometry.attributes, p = restPosition ?? position, list = [];
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.012 && Math.abs(p.getY(i) - landmarks(shape, true).neck) < 0.09) list.push([p.getY(i), p.getZ(i)]);
+    for (const side of [1, -1]) {
+      const { neck } = landmarks(shape, true), y = neck - (side > 0 ? 0.08 : 0.046) * shape.metrics.size;
+      const at = list.filter(([h, z]) => side * (z - centerZ) > 0.03 && Math.abs(h - y) < 0.014).map(([, z]) => side * z);
+      const outer = Math.max(...at), under = at.filter((z) => z < outer - 0.0005);
+      assert.ok(under.length && outer - Math.max(...under) < 0.012, `${sex}: nákrčník ${side > 0 ? 'vpředu' : 'vzadu'} odstává od kyrysu`);
+    }
+  }
+  // Otočení paže kolem vlastní osy (ženský klidový postoj ho má skoro 50°) nárameník nepřetočí. Měří se jeho přední okraj.
+  {
+    const mesh = wardrobe.parts.get('armor'), { parts } = mesh.articulation, { position } = mesh.geometry.attributes;
+    const caps = parts.filter((q) => q.axis), v = new Vector3();
+    assert.ok(caps.length >= 10, `${sex}: nárameníky mají osu paže`);
+    const front = () => { const m = new Matrix4(); mesh.skeleton.update(); wardrobe.animate(1 / 60); let z = -Infinity; for (const { start, end, bone } of caps) { m.fromArray(mesh.skeleton.boneMatrices, 16 * bone); for (let i = start; i < end; i++) z = Math.max(z, v.fromBufferAttribute(position, i).applyMatrix4(m).z); } return z; };
+    const before = front(), axis = caps[0].axis.clone(), saved = ['upperarm_l', 'upperarm_r'].map((name) => { const b = skin.skeleton.bones.find((x) => x.name === name); return [b, b.quaternion.clone()]; });
+    for (const [b] of saved) {
+      // Osa paže v souřadnicích kosti: klidová matice kosti převede směr ze sítě.
+      const k = skin.skeleton.bones.indexOf(b), local = axis.clone().setX(Math.sign(caps.find((q) => q.bone === k).axis.x) * Math.abs(axis.x)).transformDirection(skin.skeleton.boneInverses[k]);
+      b.quaternion.multiply(new Quaternion().setFromAxisAngle(local, 0.8));
+    }
+    scene.updateMatrixWorld(true);
+    const after = front();
+    assert.ok(Math.abs(after - before) < 0.004, `${sex}: nárameník se s paží přetočil o ${(1000 * (after - before)).toFixed(0)} mm`);
+    for (const [b, q] of saved) b.quaternion.copy(q);
+    scene.updateMatrixWorld(true);
+    front();
   }
   // Plátová bota drží šířku chodidla, do stran z ní nic netrčí.
   const spread = (position, side) => { let near = Infinity, far = 0; for (let i = 0; i < position.count; i++) { const x = side * position.getX(i); if (position.getY(i) < 0.05 * shape.metrics.size && x > 0) { near = Math.min(near, x); far = Math.max(far, x); } } return [near, far]; };

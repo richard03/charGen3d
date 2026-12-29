@@ -257,7 +257,7 @@ class Harness {
         this.idx.push(tip, b, c, b, b + 1, c, c, b + 1, c + 1);
       }
     }
-    if (joint) this.parts.push({ start, end: this.pos.length / 3, center: joint.center.clone(), bone: id, other: this.bone(joint.other), share: joint.share, belt: joint.belt });
+    if (joint) this.parts.push({ start, end: this.pos.length / 3, center: joint.center.clone(), bone: id, other: this.bone(joint.other), share: joint.share, belt: joint.belt, axis: joint.axis });
     const mid = (a) => (bend ? bend((value(t0, a) + value(t1, a)) / 2, a, 0.5) : a);
     this.cover({ frame, list, t0, t1, a0: closed ? a0 : mid(a0), a1: closed ? a1 : mid(a1), closed, radius, rigid: !joint && !leather, pole, tuck });
   }
@@ -282,11 +282,15 @@ class Harness {
       const edge = EDGE + (closed || Math.min(a - a0, a1 - a) * r > 0.012 * s ? tuck : 0); // jen za horním a dolním okrajem
       if (depth < -2 * edge) continue;
       const at = clamp(t, lo, hi), side = closed ? a : clamp(a, a0, a1);
-      const wall = (radius(at, side, clamp((at - from) / ((to - from) || 1), 0, 1)) - r) / s;
+      const span = (t) => radius(t, side, clamp((t - from) / ((to - from) || 1), 0, 1));
+      let wall = (span(at) - r) / s;
+      // Šikmý plát měřený svisle je k tělu blíž, než kolik ukazuje výška.
+      if (frame.wrap && wall > 0) wall /= Math.hypot(1, (span(Math.min(hi, at + 0.004)) - span(Math.max(lo, at - 0.004))) / Math.max(1e-4, Math.min(hi, at + 0.004) - Math.max(lo, at - 0.004)));
       if (wall < 0) continue;
       this.field[i] = Math.max(this.field[i], depth + edge);
       this.inner[i] = Math.min(this.inner[i], wall - PLATE + Math.max(0, -depth) * (tuck ? 0.1 : 0.4));
-      if (rigid) this.mask[i] = Math.max(this.mask[i], depth);
+      // Kůže daleko pod plátem může být ze strany vidět, proto zůstává.
+      if (rigid && wall < 0.03) this.mask[i] = Math.max(this.mask[i], depth);
       this.thickness[i] = Math.max(this.thickness[i], (wall + 0.004) * smoothstep(depth, -2 * edge, 0));
     }
   }
@@ -383,6 +387,7 @@ const crease = (a, at, width) => Math.max(0, 1 - Math.abs(turn(a - at)) / width)
 const lined = (u) => (Math.abs(u - 0.09) < 0.01 || Math.abs(u - 0.91) < 0.01 ? 0.62 : 1);
 
 function torso(h, L, g) {
+  const female = h.shape.sex === 'female';
   const { s } = h;
   const chest = h.of('spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01', 'pelvis');
   let lo = Infinity, hi = -Infinity;
@@ -413,29 +418,43 @@ function torso(h, L, g) {
   const goose = lerp(waist, shoulder, 0.2);
   const most = chestDepth + 0.03 * s, low = Math.max(section(body, waist, 0) + 0.006 * s, most - 0.018 * s), high0 = section(body, brim, 0) + 0.003 * s;
   const front = (t) => (t < goose ? lerp(most, low, clamp((goose - t) / (goose - waist), 0, 1) ** 2) : lerp(most, high0, clamp((t - goose) / (brim - goose), 0, 1) ** 1.4));
-  const breast = (t, a) => lerp(plate(t, a, front(t), 2.05), section(body, t, a), smoothstep(t, lerp(bust, brim, 0.45), brim));
+  // Ženský kyrys má největší hloubku v úrovni prsou. Pod nimi se plynule zužuje a v pase leží u těla.
+  const apex = [...Array(25).keys()].map((i) => lerp(waist, shoulder, 0.35 + 0.02 * i)).reduce((a, b) => (section(body, b, 0) > section(body, a, 0) ? b : a));
+  const full = section(body, apex, 0) + 0.004 * s, slim = section(body, waist, 0) + 0.004 * s;
+  const fitted = (t) => (t < apex ? lerp(full, slim, smoothstep(apex - t, 0, (apex - waist) * 1.08)) : lerp(full, high0, clamp((t - apex) / (brim - apex), 0, 1) ** 1.6));
+  const depth = female ? fitted : front;
+  const breast = (t, a) => lerp(plate(t, a, depth(t), 2.05), section(body, t, a), smoothstep(t, lerp(bust, brim, 0.45), brim));
   // Zádový plát je rovný: od lopatek k pasu se jen mírně prohne, napříč plochý, zaoblí se až u boků.
   const blades = Math.max(...[0.6, 0.7, 0.8].map((v) => section(body, lerp(waist, shoulder, v), Math.PI)));
   const nape = section(body, L.neck - 0.028 * s, Math.PI), flank = lerp(waist, shoulder, 0.7);
   const hollow = lerp(section(body, waist, Math.PI), blades, 0.5);
   const spine = (t) => (t < flank ? lerp(hollow, blades, clamp((t - waist) / (flank - waist), 0, 1)) : lerp(blades, nape, clamp((t - flank) / (L.neck - 0.028 * s - flank), 0, 1) ** 1.5));
   const back = (t, a) => plate(t, a, spine(t), 5);
-  const top = (centre) => (a) => {
+  // Vpředu je průramek vybraný hluboko do hrudi, aby šla paže dopředu. Odkryté místo kryje nárameník.
+  const top = (centre, cut = (x) => smoothstep(x, 0.86, 1.5)) => (a) => {
     const x = Math.acos(Math.abs(Math.cos(a)));
-    return lerp(L.neck - s * (centre - 0.012 * Math.min(1, x / 0.79) ** 2), shoulder - 0.09 * s, smoothstep(x, 0.86, 1.5));
+    return lerp(L.neck - s * (centre - 0.012 * Math.min(1, x / 0.79) ** 2), shoulder - 0.105 * s, cut(x));
   };
   const waistEdge = (a) => waist - s * (0.042 * crease(a, 0, 1.1) + 0.012 * Math.max(0, -Math.cos(a)));
   h.add({ frame, reach: back, list: chest, t0: waistEdge, t1: top(0.022), arc: [Math.PI / 2 - 0.12, 1.5 * Math.PI + 0.12], gap: 0.006, rows: 14, cols: 32, bone: 'spine_03', fine: 2, tint: lined });
-  const neckline = top(0.058);
+  const neckline = top(0.058, (x) => { const q = smoothstep(x, 0.52, 1.42); return 1 - (1 - q) ** 1.9; });
   // Hřeben uprostřed je oblý, nejvýraznější dole a ke krku mizí.
-  const keel = (t, a) => (0.005 + 0.009 * (1 - smoothstep(t, goose, brim))) * smoothstep(t, waist - 0.05 * s, goose) * Math.exp(-((a / 0.4) ** 2));
+  const keel = (t, a) => (female ? 0.6 : 1) * (0.005 + 0.009 * (1 - smoothstep(t, goose, brim))) * smoothstep(t, waist - 0.05 * s, goose) * Math.exp(-((a / 0.4) ** 2));
   h.add({ frame, reach: breast, list: chest, t0: waistEdge, t1: neckline, arc: [-1.63, 1.63], gap: 0.009, rows: 22, cols: 48, bone: 'spine_03', fine: 2,
     rivets: [-1, 1].flatMap(d => [[0.94, d * 0.58], [0.87, d * 0.81], [0.83, d * 1.12], [0.13, d * 1.24]]),
     relief: keel, tint: lined });
 
-  // Zesílený okraj výstřihu přechází do krátkého hrotu na hřebeni.
-  h.add({ frame, reach: breast, t1: neckline, t0: (a) => neckline(a) - s * (0.013 + 0.012 * crease(a, 0, 0.5)),
+  // Zesílený okraj výstřihu a průramků.
+  h.add({ frame, reach: breast, t1: neckline, t0: (a) => neckline(a) - 0.013 * s,
     arc: [-1.5, 1.5], bone: 'spine_03', fine: 2, cols: 40, rows: 4, gap: 0.0125, relief: keel, tint: lined });
+
+  // Vnější povrch kyrysu, na kterém leží nákrčník.
+  const shell = (t, a) => (Math.cos(a) > 0 ? breast(t, a) + s * (0.0125 + keel(t, a)) : back(t, a) + 0.006 * s);
+  const edge = (a) => (Math.cos(a) > 0 ? neckline(a) : top(0.022)(a));
+  gorget(h, L, centerZ, shell, edge);
+  // Leží bod uvnitř kyrysu?
+  const inside = (p) => { const b = Math.atan2(p.x, p.z - centerZ); return p.y < edge(b) + 0.004 * s && Math.hypot(p.x, p.z - centerZ) < shell(Math.max(p.y, waist), b); };
+  if (g.extent === 'body') return inside; // samotný kyrys šorc nemá
 
   // Lamely šorcu se rozšiřují od pasu, uprostřed vybíhají do špice.
   const hips = h.of('spine_01', 'spine_02', 'pelvis', 'thigh_l', 'thigh_r');
@@ -455,7 +474,7 @@ function torso(h, L, g) {
       relief: (t, a, u) => 0.007 * (1 - u) ** 2,
       joint: { other: 'spine_03', center: h.at('spine_01'), share: [0.72, 0.28][i], belt: !i } });
   }
-  if (g.extent !== 'body') for (const side of ['l', 'r']) {
+  for (const side of ['l', 'r']) {
     const sign = Math.sign(h.at('thigh_' + side).x);
     const hinge = h.at('thigh_' + side).addScaledVector(vec(0, 0.055, 0.075), s);
     // Tři široké lamely se vpředu nahoře skoro potkají a dolů se rozevírají obloukem. Zvenku sahají níž, spodní roh je oblý.
@@ -474,8 +493,12 @@ function torso(h, L, g) {
         joint: { other: 'thigh_' + side, center: hinge, share: 0.72 + i * 0.12 } });
     }
   }
+  return inside;
+}
 
-  // Nákrčník: oválný límec, který krk nikde nesvírá, a pod ním talíř přes klíční kosti.
+// Nákrčník: oválný límec, který krk nikde nesvírá, a pod ním talíř přes klíční kosti. Vpředu i vzadu leží na kyrysu.
+function gorget(h, L, centerZ, shell, edge) {
+  const { s } = h;
   // Ovál se měří jen na samotném krku nad ramenními svaly a má střed v ose krku.
   const spineTop = h.at('neck_01'), axis = h.at('head').sub(spineTop), probe = cylinder(spineTop, axis, FRONT, vec(1, 0, 0));
   const q = vec(), box = { x: 0, lo: Infinity, hi: -Infinity };
@@ -492,16 +515,58 @@ function torso(h, L, g) {
   // Talíř leží na ramenou shora: měří se výška těla kolem krku, ne vzdálenost od jeho středu.
   const around = h.of('spine_03', 'clavicle_l', 'clavicle_r', 'neck_01', 'upperarm_l', 'upperarm_r');
   const plateau = relievo(vec(0, heart.y - 0.3 * s, heart.z), FRONT, vec(1, 0, 0));
-  const heights = measure(h, plateau, around, 0.03 * s, 0.17 * s, { bins: 36, hull: false, taut: 10 });
-  const lying = (t, a) => { let sum = 0; for (let k = -2; k <= 2; k++) sum += (3 - Math.abs(k)) * (heights(t, a + 0.12 * k) + heights(t, -a + 0.12 * k)) / 2; return sum / 9; };
-  const foot = (a) => oval(a) - 0.004 * s;
-  // U límce talíř nestoupá po krku, ale končí ve výšce, kde se límec zvedá.
-  const slope = (t, a) => Math.min(lying(t, a), lying(foot(a) + 0.03 * s, a) + 0.2 * Math.max(0, foot(a) + 0.03 * s - t));
-  h.add({ frame: plateau, reach: slope, list: around, t0: (a) => foot(a) + s * (0.046 + 0.03 * smoothstep(-Math.cos(a), -0.6, 0.4)), t1: foot, gap: 0.013, rows: 6, cols: 40, bone: 'spine_03', fine: 2.5, tint: lined });
-  // Límec se dolů rozšiřuje a vpředu i vzadu vybíhá na talíř, po stranách se klene přes ramena. Vzadu je vyšší.
-  const bib = (a) => Math.abs(Math.cos(a)) ** 1.5;
-  h.add({ frame: neck, reach: (t, a) => oval(a), list: h.of('neck_01'), t0: (a) => s * (0.004 - bib(a) * (Math.cos(a) > 0 ? 0.03 : 0.04)), t1: (a) => s * (0.071 - 0.012 * Math.cos(a)), gap: 0.002, rows: 8, cols: 40, bone: 'spine_03', fine: 3,
-    relief: (t, a, u) => (0.006 + 0.022 * bib(a)) * (1 - u) ** 2 + 0.003 * u ** 4, tint: lined, joint: { other: 'neck_01', center: h.at('neck_01'), share: 0.5 } });
+  const heights = measure(h, plateau, around, 0.03 * s, 0.17 * s, { bins: 36, hull: false, taut: 0 });
+  const lying = (t, a) => { let sum = 0; for (let k = -1; k <= 1; k++) sum += (2 - Math.abs(k)) * (heights(t, a + 0.1 * k) + heights(t, -a + 0.1 * k)) / 2; return sum / 4; };
+  const N = 48, M = 20, wrapped = (list, m) => list[(m + N) % N];
+  const smooth = (list, passes) => { for (let i = 0; i < passes; i++) list = list.map((v, m) => (wrapped(list, m - 1) + 2 * v + wrapped(list, m + 1)) / 4); return list; };
+  const around1 = (list, a) => { const w = ((a / TAU * N) % N + N) % N, b = Math.floor(w); return lerp(list[b % N], list[(b + 1) % N], w - b); };
+  const low = heart.y - 0.3 * s, p = vec();
+  // Límec stojí na talíři: šikmý válec sahá dolů právě k němu a talíř začíná těsně uvnitř límce.
+  const down = (a, y) => { const r = oval(a), y0 = neck.from(0, a, r).y; return (y - y0) / (neck.from(1, a, r).y - y0); };
+  const slope = (f) => (t, a) => Math.min(lying(t, a), lying(f + 0.03 * s, a) + 0.2 * Math.max(0, f + 0.03 * s - t));
+  const start = Array.from({ length: N }, (_, m) => {
+    const a = m / N * TAU;
+    let f = oval(a);
+    for (let i = 0; i < 6; i++) { p.copy(neck.from(clamp(down(a, low + slope(f)(f, a)), -0.09 * s, 0.03 * s), a, oval(a) + 0.004 * s)).sub(heart); f = (f + Math.hypot(p.x, p.z) - 0.004 * s) / 2; }
+    return f;
+  });
+  const feet = smooth(start, 2), foot = (a) => around1(feet, a);
+  // Okraj talíře vpředu a vzadu přesahuje horní hranu kyrysu a dotýká se ho, po stranách končí na rameni.
+  const away = vec();
+  const inside = (t, a, y) => {
+    const p = plateau.from(t, a, 0), b = Math.atan2(p.x, p.z - centerZ);
+    away.set(p.x, 0, p.z - centerZ);
+    return y < edge(b) + 0.003 * s && away.length() < shell(y, b) + 0.005 * s;
+  };
+  const columns = Array.from({ length: N }, (_, m) => {
+    const a = m / N * TAU, c = Math.cos(a), front = c > 0;
+    const y = L.neck - s * (front ? 0.08 : 0.046);
+    let t = foot(a);
+    while (t < foot(a) + 0.12 * s && inside(t, a, y)) t += 0.001 * s;
+    const on = smoothstep(Math.abs(c), front ? 0.3 : 0.35, front ? 0.65 : 0.75);
+    return { a, y, end: lerp(foot(a) + 0.046 * s, Math.max(t, foot(a) + 0.03 * s), on) };
+  });
+  const ends = smooth(columns.map((c) => c.end), 3);
+  // Průřez je napnutý přes rameno i hranu kyrysu jako tětiva: nikde neodstává a nikde se nezaboří.
+  let rows = columns.map(({ a, y }, m) => {
+    const list = Array.from({ length: M + 1 }, (_, k) => {
+      const t = lerp(foot(a), ends[m], k / M);
+      let height = slope(foot(a))(t, a) + 0.004 * s;
+      for (let q = L.neck; q > y - 0.03 * s; q -= 0.001 * s) if (inside(t, a, q)) { height = Math.max(height, q - low); break; }
+      return height;
+    });
+    for (let pass = 0; pass < 200; pass++) for (let k = 1; k < M; k++) list[k] = Math.max(list[k], (list[k - 1] + list[k + 1]) / 2);
+    return list;
+  });
+  rows = rows[0].map((_, k) => { let list = rows.map((row) => row[k]); for (let pass = 0; pass < 6; pass++) list = smooth(list, 1).map((v, m) => Math.max(v, list[m])); return list; });
+  const lie = (t, a) => {
+    const q = clamp((t - foot(a)) / (around1(ends, a) - foot(a)), 0, 1) * M, k = Math.min(M - 1, Math.floor(q));
+    return lerp(around1(rows[k], a), around1(rows[k + 1], a), q - k);
+  };
+  h.add({ frame: plateau, reach: lie, list: around, t0: (a) => around1(ends, a), t1: foot, gap: 0.002, rows: 8, cols: 48, bone: 'spine_03', fine: 2.5, tint: lined });
+  // Límec se dole mírně rozevírá a vzadu je vyšší.
+  h.add({ frame: neck, reach: (t, a) => oval(a), list: h.of('neck_01'), t0: (a) => down(a, low + lie(foot(a), a) - 0.003 * s), t1: (a) => s * (0.071 - 0.012 * Math.cos(a)), gap: 0.002, rows: 8, cols: 48, bone: 'spine_03', fine: 3,
+    relief: (t, a, u) => 0.006 * (1 - u) ** 4 + 0.003 * u ** 4, tint: lined, joint: { other: 'neck_01', center: h.at('neck_01'), share: 0.5 } });
 }
 
 // Kloub krytý vypouklou miskou. Pod ní jsou dvě další, které se při ohnutí vysunou k oběma dílům končetiny.
@@ -519,22 +584,39 @@ function cop(h, { center, pole, along, lateral, list, upper, lower, wing, size, 
       + wing * Math.max(0, Math.sin(a)) ** 2 * smoothstep(t, 0.9, 1.7) });
 }
 
-function pauldron(h, L, g, side) {
+// Mohutný nárameník. inside(p) = leží bod uvnitř kyrysu?
+function pauldron(h, side, inside) {
   const { s } = h;
   const S = h.at('upperarm_' + side), E = h.at('lowerarm_' + side);
   const out = OUT(h, side), down = E.clone().sub(S).normalize();
   const upperArm = h.of('upperarm_' + side), names = { upper: 'upperarm_' + side };
   {
-    const extra = g.shoulders === 'large' ? 0.016 : 0.005;
+    const extra = 0.016;
     const near = h.of('upperarm_' + side, 'clavicle_' + side, 'spine_03');
-    const joint = (share) => ({ other: 'clavicle_' + side, center: S, share });
+    const joint = (share) => ({ other: 'clavicle_' + side, center: S, share, axis: down });
     const ball = sphere(S, out.clone().multiplyScalar(0.4).add(UP), FRONT, out);
     const grow = extra + 0.022 * Math.max(0, h.shape.params.fat);
     // Nízká miska přes ramenní kloub: od krku klesá rovně ven a leží těsně na rameni, vpředu a vzadu kryje podpaží.
     const flat = (t, a) => s / (((Math.cos(t) / 0.046) ** 2 + (Math.sin(t) * Math.cos(a) / 0.09) ** 2 + (Math.sin(t) * Math.sin(a) / (a > 0 ? 0.066 : 0.085)) ** 2) ** 0.5);
     const muscle = measure(h, ball, near, 0, 2, { bins: 32, taut: 10, far: 0.13 * s });
     const tip = Math.max(flat(0, 0), ...Array.from({ length: 32 }, (_, i) => muscle(0.2, i * TAU / 32)));
-    const cap = (t, a) => lerp(tip, Math.max(flat(t, a), muscle(t, a)), smoothstep(t, 0.1, 0.5));
+    const bare = (t, a) => lerp(tip, Math.max(flat(t, a), muscle(t, a)), smoothstep(t, 0.1, 0.5));
+    // Kde miska přesahuje přes hranu kyrysu, leží na něm zvenku.
+    const T = 28, A = 48, last = 2.3;
+    let over = Array.from({ length: T + 1 }, (_, k) => Array.from({ length: A }, (_, m) => {
+      const t = k / T * last, a = m / A * TAU, r0 = bare(t, a);
+      if (t < 0.5) return r0;
+      let r = 0.24 * s;
+      while (r > r0 && !inside(ball.from(t, a, r))) r -= 0.002 * s;
+      return Math.max(r > r0 ? r - (grow - 0.002) * s : 0, r0 + (r > r0 ? 1e-6 : 0)); // vůle nad kyrysem asi centimetr
+    }));
+    const hit = over.map((row, k) => row.map((v, m) => (v > bare(k / T * last, m / A * TAU) ? 1 : 0)));
+    for (let pass = 0; pass < 10; pass++) over = over.map((row, k) => row.map((v, m) => (k < 6 ? v : Math.max(v, (over[k - 1][m] + over[Math.min(T, k + 1)][m] + row[(m + 1) % A] + row[(m + A - 1) % A]) / 4))));
+    const read = (grid, t, a) => {
+      const u = clamp(t / last, 0, 1) * T, k = Math.min(T - 1, Math.floor(u)), w = ((a / TAU * A) % A + A) % A, m = Math.floor(w) % A, n = (m + 1) % A, v = w - Math.floor(w);
+      return lerp(lerp(grid[k][m], grid[k][n], v), lerp(grid[k + 1][m], grid[k + 1][n], v), u - k);
+    };
+    const cap = (t, a) => Math.max(bare(t, a), read(over, t, a));
     const limb = cylinder(S, down, out, FRONT);
     const sleeve = measure(h, limb, upperArm, 0, 0.2 * s, { bins: 28, taut: 10, far: 0.12 * s });
     // Čtyři lamely leží na vnější straně paže jako tašky, každá zasunutá pod tu nad ní.
@@ -546,24 +628,30 @@ function pauldron(h, L, g, side) {
         relief: (t, a, u) => 0.003 * u ** 3 - 0.01 * (1 - u) ** 2, joint: joint(0.24 - 0.07 * i) });
     }
     // U krku je miska seříznutá svislou rovinou, takže její hrana je rovná.
-    const edges = new Map();
-    const rim = (a) => {
-      const key = turn(a).toFixed(4);
-      if (!edges.has(key)) {
-        const full = 1.42 + 0.5 * Math.cos(a) ** 2 - 0.2 * Math.max(0, -Math.sin(a)) ** 2, q = vec();
-        let t = 0.3;
-        while (t < full && q.subVectors(ball.from(t, a, cap(t, a) + (0.009 + grow) * s), S).x * Math.sign(S.x) > -0.062 * s) t += 0.01;
-        edges.set(key, Math.min(t, full));
+    // Vpředu sahá níž a dál k hrudi, dokud nepřekryje hranu průramku o pár centimetrů.
+    let ends = Array.from({ length: A }, (_, m) => {
+      const a = m / A * TAU, wing = Math.max(0, Math.cos(a + 0.3)) ** 1.5, q = vec();
+      const full = 1.42 + 0.5 * Math.cos(a) ** 2 + 0.35 * wing - 0.2 * Math.max(0, -Math.sin(a)) ** 2;
+      let t = 0.3;
+      for (let lap = 0; t < full && lap < 0.024 * s; t += 0.01) {
+        const r = cap(t, a) + (0.009 + grow) * s;
+        q.subVectors(ball.from(t, a, r), S);
+        if (q.x * Math.sign(S.x) < -(0.062 + 0.06 * wing * smoothstep(-q.y, 0, 0.07 * s)) * s) break;
+        if (-q.y > 0.1 * s) break;
+        if (wing > 0.05 && read(hit, t, a) > 0.5) lap += 0.01 * r;
       }
-      return edges.get(key);
-    };
+      return Math.min(t, full);
+    });
+    for (let pass = 0; pass < 4; pass++) ends = ends.map((v, m) => (ends[(m + A - 1) % A] + 2 * v + ends[(m + 1) % A]) / 4);
+    const rim = (a) => { const w = ((a / TAU * A) % A + A) % A, m = Math.floor(w) % A; return lerp(ends[m], ends[(m + 1) % A], w - Math.floor(w)); };
     h.add({ frame: ball, reach: (t, a) => cap(t, a), list: near, t0: 0, pole: true,
       t1: rim,
       gap: 0.009 + grow, rows: 14, cols: 48, bone: names.upper, joint: joint(0.32), fine: 1.5, tint: lined,
       rivets: [[0.83, -0.5], [0.78, -0.07], [0.84, 1.32], [0.84, 2.71]],
-      relief: (t, a, u) => 0.003 * u ** 4 });
+      // Zvenku miska překrývá horní lamelu paže.
+      relief: (t, a, u) => 0.003 * u ** 4 + 0.013 * smoothstep(u, 0.4, 0.85) * smoothstep(Math.sin(a), -0.3, 0.2) });
     // Nízký svislý lem na vnitřní hraně misky, rovný a jen u konců snížený, zastaví úder klouzající ke krku.
-    const height = s * (g.shoulders === 'large' ? 0.03 : 0.02), side0 = -Math.PI / 2;
+    const height = s * 0.03, side0 = -Math.PI / 2;
     h.add({ frame: ball, reach: cap, t0: rim, t1: (a) => rim(a) - 0.002, arc: [side0 - 0.85, side0 + 0.85], gap: 0.009 + grow, rows: 3, cols: 24, bone: names.upper, joint: joint(0.32), fine: 3, tint: lined,
       limit: (p, u, a) => p.addScaledVector(UP, u * height * (1 - smoothstep(Math.abs(turn(a - side0)), 0.5, 0.85))) });
   }
@@ -747,16 +835,19 @@ function leg(h, L, side) {
     relief: (t, a, u) => 0.003 * crease(a, 0, 0.4) * (1 - u) - 0.0112 * smoothstep(u, 0.6, 1) });
 }
 
-// part: 'body' trup a paže, 'legs' nohy.
+// Má zbroj šorc? Samotný kyrys končí v pase.
+export const hasFaulds = (mesh) => Boolean(mesh?.articulation?.parts.some((p) => p.belt));
+
+// part: 'body' trup a podle rozsahu i paže, 'legs' nohy.
 export function plateArmor(shape, g, part) {
   const h = new Harness(shape);
   const L = landmarks(shape, true);
   if (part === 'legs') for (const side of ['l', 'r']) leg(h, L, side);
   else {
-    torso(h, L, g);
-    for (const side of ['l', 'r']) {
-      if (g.shoulders !== 'none') pauldron(h, L, g, side);
-      if (g.extent !== 'body') arm(h, L, side);
+    const inside = torso(h, L, g);
+    if (g.extent !== 'body') for (const side of ['l', 'r']) {
+      pauldron(h, side, inside);
+      arm(h, L, side);
     }
   }
   return h.finish();

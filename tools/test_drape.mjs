@@ -57,7 +57,7 @@ for (const sex of ['male', 'female']) for (const { name, outfit, other, most = 6
   const meshes = [];
   scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
   const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000);
-  const rig = new Rig(scene, skin), correct = prepareCorrectives(skin), shape = new BodyShape(rig, meshes);
+  const rig = new Rig(scene, skin), correct = prepareCorrectives(skin), shape = new BodyShape(rig, meshes, sex);
   const body = { sex, shape, skins: [skin] };
   body.flesh = new Flesh(body);
   shape.apply({}); correct(shape.params); body.shapeUsed = {};

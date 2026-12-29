@@ -5,7 +5,7 @@ import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/com
 import { Cape } from './cape.js';
 import { Drape } from './drape.js';
 import { articulate, rigidGear, gearMaterial } from './gear.js';
-import { mailCoif, plateArmor } from './armor.js';
+import { hasFaulds, mailCoif, plateArmor } from './armor.js';
 import { GARMENTS, garments, SURFACE } from './outfit.js';
 import { clearPriority, priorityVertex, setPriority } from './priority.js';
 import { clearTuck, computeTuck } from './tuck.js';
@@ -353,7 +353,7 @@ function layered(outfit) {
     outfit.splice(outfit.findIndex((g) => g.item === 'armor'), 0, gloves);
   }
   // Dlouhá košile by zpod šorcu koukala.
-  if (outfit.some((g) => g.item === 'armor')) outfit = outfit.map((g) => (g.item === 'shirt' && ['hip', 'above'].includes(g.length) && !g.tucked ? { ...g, length: 'waist' } : g));
+  if (outfit.some((g) => g.item === 'armor' && g.extent !== 'body')) outfit = outfit.map((g) => (g.item === 'shirt' && ['hip', 'above'].includes(g.length) && !g.tucked ? { ...g, length: 'waist' } : g));
   const shoes = outfit.find((g) => g.item === 'shoes');
   if (!shoes) return outfit;
   const rest = outfit.filter((g) => g !== shoes);
@@ -421,7 +421,7 @@ function maskSkirts(parts, shape) {
   const scale = shape.metrics.size;
   const span = (attr) => attr.array.reduce(([lo, hi], v, i) => (i % 3 === 1 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]), [Infinity, -Infinity]);
   // Horní část volných šosů je zasunutá pod tuhými lamelami šorcu.
-  let limit = parts.has('armor') ? landmarks(shape, true).hip + 0.035 * scale : Infinity;
+  let limit = !parts.has('armor') ? Infinity : hasFaulds(parts.get('armor')) ? landmarks(shape, true).hip + 0.035 * scale : landmarks(shape, true).waist + 0.01 * scale;
   // behind: totéž vzadu pod rozepnutým kabátem. Přední polovina zůstává, tu rozevřené šosy odkryjí.
   let behind = Infinity;
   const { centerZ } = landmarks(shape, true), back = (p, v) => p.getZ(v) < centerZ - 0.3 * Math.abs(p.getX(v));

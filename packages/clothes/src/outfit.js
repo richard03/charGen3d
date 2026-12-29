@@ -89,18 +89,14 @@ export const GARMENTS = {
       }},
     } },
   armor: { label: 'Plátová zbroj', name: 'plátová zbroj', form: 'fem', rigid: true, material: 'steel', color: '#babec2',
-    nouns: ['(?:platov\\w* )?zbroj(?:i|e)?', 'kyr[ay]s(?:u|em)?'], options: {
-      shoulders: {label:'Nárameníky', default:'normal', values:{
-        none:['bez nárameníků','bez narameniku','after'],
-        normal:['s nárameníky','s narameniky','after'],
-        large:['s mohutnými nárameníky','s mohutn\\w* narameniky','after'],
-      } },
+    nouns: ['(?:pln\\w* )?(?:platov\\w* )?zbroj(?:i|e)?', 'kyr[ayi]s(?:u|em)?'], options: {
       extent: {label:'Rozsah', default:'full', values:{
-        full:['na celé tělo','na cele telo','after'],
-        arms:['bez plátů na nohou','bez platu na nohou','after','trup a paže'],
-        body:['jen na trup','jen na trup','after','jen trup'],
+        body:['jen na trup','jen na trup','after','Kyrys'],
+        arms:['bez plátů na nohou','bez platu na nohou|na trup (?:a )?paze','after','Trup a paže'],
+        full:['na celé tělo','na cele telo','after','Plná zbroj'],
       } },
-    } },
+    },
+    names: { extent: { body: 'kyrys' } }, nameForm: 'masc' },
   hat: { label:'Klobouk', name:'klobouk', form:'masc', rigid:true, head:true, material:'wool', color:'#3b2a20',
     nouns:['klobouk(?:u|em)?'], options:{
       brim:{label:'Krempa',default:'normal',values:{
@@ -150,8 +146,8 @@ for (const [item, g] of Object.entries(GARMENTS)) {
   g.options.wear = { label: 'Stav', default: 'new', values: {
     new: [`nov${end}`, 'nov(?:y|a|e|ou|em|ych|ymi)|zachoval\\w*', 'before'],
     worn: [`obnošen${end}`, 'obnosen\\w*|odren\\w*|osoupan\\w*|opotreben\\w*|otlucen\\w*|poskraban\\w*', 'before'],
-    // Kroužky, opasek a hladká přilba záplaty nemají.
-    ...(!['mail', 'helmet', 'belt'].includes(item) && { patched: [`záplatovan${end}`, 'zaplatovan\\w*|spravovan\\w*|zasivan\\w*', 'before'] }),
+    // Kov a opasek záplaty nemají.
+    ...(!['mail', 'armor', 'helmet', 'belt'].includes(item) && { patched: [`záplatovan${end}`, 'zaplatovan\\w*|spravovan\\w*|zasivan\\w*', 'before'] }),
   } };
 }
 
@@ -166,8 +162,7 @@ export const linen = [
   ['#78533e', 'hnědé', 'hnědý'], ['#3b2a20', 'tmavě hnědé', 'tmavě hnědý'], ['#878585', 'šedé', 'šedý'],
 ];
 // Barevné slovo ve tvaru, který kus potřebuje („bílá košile“, „bílé kalhoty“).
-export function colorWord(item, [, plural, masc]) {
-  const form = GARMENTS[item].form;
+export function colorWord(item, [, plural, masc], form = GARMENTS[item].form) {
   return form === 'plural' ? plural : form === 'fem' ? masc.replace(/ý$/, 'á') : masc;
 }
 
@@ -188,6 +183,8 @@ export function loadOutfit(value, sex) {
     if (g && Object.hasOwn(OLD, g.item)) g = { ...g, ...OLD[g.item] };
     if (g?.item === 'coat' && g.collar === 'fur') g = { ...g, collar: 'stand' }; // kožešinový límec nahradil stojatý
     if (['coat', 'shoes'].includes(g?.item) && 'studs' in g) { g = { ...g }; delete g.studs; } // kabát a boty dřív mohly mít nýty
+    if (g?.item === 'armor' && g.wear === 'patched') g = { ...g, wear: 'worn' }; // plechová zbroj záplaty nemá
+    if (g?.item === 'armor' && 'shoulders' in g) { g = { ...g }; delete g.shoulders; } // nárameníky teď určuje rozsah
     if (g && Object.hasOwn(GARMENTS, g.item) && GARMENTS[g.item].off) return; // vypnutý kus se ze starého souboru vynechá
     const spec = g && typeof g.item === 'string' && Object.hasOwn(GARMENTS, g.item) ? GARMENTS[g.item] : null;
     // Starší soubory mají u kusu i materiál. Přečte se, ale neplatí.
@@ -215,7 +212,9 @@ const optionWords = (where) => Object.values(GARMENTS).filter((g) => !g.off).fla
   Object.values(o.values).filter(([, , place]) => place === where).map(([, re]) => re)));
 const BEFORE = [...new Set([COLOR, MATERIAL, 'polodlouh\\w*', ...optionWords('before')])].join('|');
 const STUDS = new RegExp(` *(?:${Object.values(GARMENTS.vest.options.studs.values).map(([, re]) => re).join('|')})(?![a-z])`, 'g');
-const AFTER = [...new Set(optionWords('after'))].join('|');
+// Nárameníky dřív měly vlastní volbu, teď je určuje rozsah zbroje. Starší popis se přečte bez nich.
+const PAULDRONS = '(?:s (?:mohutn\\w* )?narameniky|bez narameniku)';
+const AFTER = [...new Set([...optionWords('after'), PAULDRONS])].join('|');
 const aliases = {
   cape: { kratk: 'knee', dlouh: 'ankle' },
   skirt: { kratk: 'above', polodlouh: 'calf', dlouh: 'ankle' },
@@ -226,7 +225,7 @@ const aliases = {
   mail: { dlouh: 'knee' },
 };
 // Podstatné jméno samo nese vlastnost: „tričko“ je košile s krátkými rukávy. Výslovná vlastnost má přednost.
-const implied = { shirt: [['trick', { sleeves: 'short' }]], armor: [['kyr[ay]s', { extent: 'body' }]],
+const implied = { shirt: [['trick', { sleeves: 'short' }]], armor: [['kyr[ayi]s', { extent: 'body' }]],
   helmet: [['(?:krouzkov\\w* )?kukl', { type: 'coif' }]] };
 const NOUNS = Object.entries(GARMENTS).filter(([, g]) => !g.off).flatMap(([item, g]) => g.nouns.map((re) => [item, re]));
 const pattern = new RegExp(`(^|[^a-z])(?:(bez) +)?(?:ve? +)?((?:(?:${BEFORE}) +)*)(${[...NOUNS.map(([, re]) => re), 'spodni(?:m|ho)? pradl[oaeu]', 'obleceni', 'nahy', 'naha'].join('|')})((?: +(?:a +)?(?:${AFTER}))*)(?![a-z])`, 'g');
@@ -266,7 +265,8 @@ export function clothesIn(text) {
   let explicit = false; // spodní prádlo jmenované výslovně, jinak zůstává výchozí
   const chars = text.normalize('NFC').split('');
   for (const match of normalize(chars.join('')).matchAll(pattern)) {
-    const [all, prefix, without, before, noun, tail] = match;
+    const [all, prefix, without, , noun, tail] = match;
+    let before = match[3];
     let after = tail.replace(/ a (?= *\S)/g, ' '); // „s rozparkem a stojatým límcem“
     if (noun === 'obleceni' && !without) continue;
     const item = /^(spodni|nah|obleceni)/.test(noun) ? null : itemOf(noun);
@@ -279,6 +279,15 @@ export function clothesIn(text) {
     if (['coat', 'shoes'].includes(item) && !without) {
       const plain = after.replace(STUDS, '');
       if (plain !== after) ignored.push(chars.slice(match.index + prefix.length, match.index + all.length).join('').trim());
+      after = plain;
+    }
+    if (item === 'armor') {
+      // Záplaty na plechu nejsou. Starší popis se přečte jako obnošená zbroj.
+      const mended = before.replace(/(?:zaplatovan|spravovan|zasivan)\w*/, 'obnosena');
+      if (mended !== before && !without) ignored.push(chars.slice(match.index + prefix.length, match.index + all.length).join('').trim());
+      before = mended;
+      const plain = after.replace(new RegExp(` *(?:a +)?${PAULDRONS}(?![a-z])`, 'g'), '');
+      if (plain !== after && !without && /bez narameniku|kyr[ayi]s/.test(noun + after)) ignored.push(chars.slice(match.index + prefix.length, match.index + all.length).join('').trim());
       after = plain;
     }
     if (item) {
@@ -331,17 +340,19 @@ const sentence = (text) => text[0].toUpperCase() + text.slice(1) + '.';
 export function garmentWords(g) {
   const spec = GARMENTS[g.item];
   const before = [], after = [];
+  const named = Object.entries(spec.names ?? {}).some(([key, names]) => names[g[key]]);
   for (const [key, option] of Object.entries(spec.options)) {
     if (g[key] === option.default) continue;
     if (spec.names?.[key]?.[g[key]]) continue;
-    const [words, , place] = option.values[g[key]];
+    let [words, , place] = option.values[g[key]];
+    if (named && spec.nameForm === 'masc') words = words.replace(/á$/, 'ý');
     (place === 'before' ? before : after).push(words);
   }
   const own = Object.entries(spec.names ?? {}).map(([key, names]) => names[g[key]]).find(Boolean);
   const name = own ?? spec.name;
   // Holý kov nemá mezi odstíny látek jméno. Bez barvy se při čtení doplní zase výchozí.
   const bare = g.color === spec.color && !linen.some(([hex]) => hex === g.color);
-  return sentence([...(bare ? [] : [colorWord(g.item, closest(g.color))]), ...before, name, ...after].join(' '));
+  return sentence([...(bare ? [] : [colorWord(g.item, closest(g.color), own ? spec.nameForm : undefined)]), ...before, name, ...after].join(' '));
 }
 
 export function outfitWords(outfit, sex) {

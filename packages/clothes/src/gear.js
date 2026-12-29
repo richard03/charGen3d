@@ -1,6 +1,7 @@
 import { priorityVertex } from './priority.js';
 import { finish } from './finish.js';
 import * as THREE from 'three';
+import { hasFaulds } from './armor.js';
 import { cuttingMap, landmarks, waistRadii } from './shell.js';
 
 const { smoothstep, lerp } = THREE.MathUtils;
@@ -99,16 +100,22 @@ function crown(rings, shape, g) {
 }
 
 // Díly u kloubů se otáčejí jako celek o podíl natočení druhé kosti kolem středu kloubu, plech se neohýbá.
+// axis = osa končetiny: díl sleduje její vychýlení, ale ne otáčení kolem vlastní osy (nárameník se s paží nepřetáčí dozadu).
 export function articulate(mesh) {
   const { position, normal } = mesh.geometry.attributes;
   const { parts, rest, normals } = mesh.articulation;
   const bones = mesh.skeleton.boneMatrices;
   const matrix = new THREE.Matrix4(), inverse = new THREE.Quaternion(), q = new THREE.Quaternion(), still = new THREE.Quaternion();
-  const temp = new THREE.Vector3();
-  for (const { start, end, center, bone, other, share } of parts) {
+  const temp = new THREE.Vector3(), swing = new THREE.Quaternion(), twist = new THREE.Quaternion();
+  for (const { start, end, center, bone, other, share, axis } of parts) {
     inverse.setFromRotationMatrix(matrix.extractRotation(matrix.fromArray(bones, bone * 16))).invert();
     q.setFromRotationMatrix(matrix.extractRotation(matrix.fromArray(bones, other * 16))).premultiply(inverse);
-    q.slerpQuaternions(still, q.clone(), share);
+    if (axis) {
+      swing.copy(q).invert();
+      const along = swing.x * axis.x + swing.y * axis.y + swing.z * axis.z;
+      if (Math.hypot(along, swing.w) > 1e-3) swing.multiply(twist.set(-along * axis.x, -along * axis.y, -along * axis.z, swing.w).normalize());
+      q.multiply(twist.slerpQuaternions(still, swing, 1 - share));
+    } else q.slerpQuaternions(still, q.clone(), share);
     for (let j = start; j < end; j++) {
       temp.fromArray(rest, j * 3).sub(center).applyQuaternion(q).add(center);
       position.setXYZ(j, temp.x, temp.y, temp.z);
@@ -124,8 +131,9 @@ function belt(rings, shape, g, layers) {
   const scale = shape.metrics.size;
   const onSkirt = layers.some(mesh => mesh.cloth?.full);
   // Přes plátovou zbroj se opasek zapíná na horní lamelu šorcu, těsně pod kyrysem.
-  const plate = layers.find(mesh => mesh.articulation);
-  const center = waist - (plate ? 0.03 : onSkirt ? 0.022 : 0) * scale;
+  const plate = layers.find(hasFaulds);
+  const cuirass = !plate && layers.some(mesh => mesh.articulation); // samotný kyrys: opasek obepíná jeho spodní okraj
+  const center = waist - (plate ? 0.03 : cuirass ? -0.01 : onSkirt ? 0.022 : 0) * scale;
   rings.center = center; // výška řemene, podle ní opasek stáhne volnou látku
   const [frontRadius, backRadius] = waistRadii(shape, center, pelvisZ, 2, []);
   // Střed pánve je blízko zad. Střed průřezu rozloží vzorky rovnoměrně i po bocích.
@@ -155,9 +163,10 @@ function belt(rings, shape, g, layers) {
     const y = center + level * 0.018 * scale;
     return { level, y, radius: waistRadii(shape, y, centerZ, segments, layers) };
   });
-  const ease = (plate ? 0.01 : 0.007) * scale;
-  const hold = plate ? () => null : bindAt;
-  rings.add('spine_01', rows, ({ level, y, radius }, a) => {
+  const ease = (plate || cuirass ? 0.01 : 0.007) * scale;
+  const hold = plate || cuirass ? () => null : bindAt;
+  const bone = cuirass ? 'spine_03' : 'spine_01';
+  rings.add(bone, rows, ({ level, y, radius }, a) => {
     const r = radius[Math.round(a * segments / tau)] + ease;
     return [r * Math.sin(a), y, centerZ + r * Math.cos(a), Math.abs(level) === 1 ? 0.35 : 1];
   }, segments, hold);
@@ -165,7 +174,7 @@ function belt(rings, shape, g, layers) {
   const front = centerZ + radius[0] + ease;
   const buckle = hold(0, center, front);
   const curve = x => Math.sign(x) * Math.abs(x) ** 0.82;
-  rings.add('spine_01',[-1,-0.7,0.7,1],(h,a)=>[
+  rings.add(bone,[-1,-0.7,0.7,1],(h,a)=>[
     0.044*scale*curve(Math.sin(a)),center+scale*h*0.023,front+scale*(0.012+0.009*Math.cos(a)),
     Math.abs(h)===1||Math.abs(Math.sin(a))>0.86?3:0.45],16,() => buckle);
   // Na plechu se opasek nehýbe s kůží, ale s lamelou, na které leží.
@@ -176,7 +185,7 @@ function belt(rings, shape, g, layers) {
     const pouch = hold(x, center, z);
     // Širší strana měšce leží podél opasku, objem se soustředí u dna.
     const nx = Math.sin(angle), nz = Math.cos(angle);
-    rings.add('spine_01',[[-0.14,0.05],[-0.13,0.8],[-0.095,1],[-0.05,0.91],[-0.03,0.6],[0,0.43]],
+    rings.add(bone,[[-0.14,0.05],[-0.13,0.8],[-0.095,1],[-0.05,0.91],[-0.03,0.6],[0,0.43]],
       ([h,r],a) => {
         const along = 0.061 * r * Math.sin(a);
         const depth = ease / scale + r * (0.032 + 0.032 * Math.cos(a));
