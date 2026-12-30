@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { sceneFormat, WALK_LIMIT } from '../packages/scene/src/format.js';
-import { generate, person } from '../app/person.js';
+import { generate, openingPeople, person } from '../app/person.js';
 import { underwear } from '../packages/clothes/src/outfit.js';
 import { Brain } from '../packages/character/src/behavior/brain.js';
 
@@ -37,6 +37,11 @@ assert.deepEqual(diff((c) => c.shift()), [[1, false, false]]);
 assert.deepEqual(diff((c) => c.push({ ...c[0], name: 'Petr' })).at(-1), [-1, true, true]);
 const free = loadScene(edited((c) => { delete c[0].position; }));
 assert.equal(free[0].x, null);
+
+// Úvodní scéna.
+const opening = openingPeople();
+assert.deepEqual(opening.map(({ name, look: { sex } }) => `${name} ${sex}`), ['Adam male', 'Barbora female', 'Cyril male', 'David male', 'Eva female']);
+assert.equal(loadScene(saveScene(opening.map((p, x) => ({ ...p, x, z: 0, yaw: 0 })))).length, 5);
 
 const brain = new Brain({ x: 1, z: 2, yaw: 1.5 });
 assert.deepEqual([brain.body, brain.home], [{ x: 1, z: 2, yaw: 1.5 }, { x: 1, z: 2, yaw: 1.5 }]);

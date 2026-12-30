@@ -197,6 +197,8 @@ button:disabled { opacity: .55; cursor: default; }
   font: inherit;
   cursor: pointer;
 }
+#stageCharacters li { display: flex; gap: 4px; }
+#stageCharacters .stage-remove { flex: none; width: 36px; padding: 7px 0; text-align: center; }
 #stageCharacters button:hover, #stageCharacters button[aria-pressed=true] { border-color: var(--on); }
 #stageCharacters button[aria-pressed=true] { color: var(--on); }
 #stageCommand { display: grid; gap: 8px; margin-top: 20px; }

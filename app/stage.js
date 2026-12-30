@@ -1,16 +1,17 @@
 import { createWorld } from '@chargen/scene';
 
 // Záložka Scéna: seznam postav, jmenovky, pole s JSON, příkazy a dialog kolem 3D scény.
-// format, createCharacter, createPainter: viz createWorld. newLook vrátí vzhled nové postavy.
+// format, createCharacter, createPainter: viz createWorld. newLook vrátí vzhled nové postavy,
+// people jsou postavy [{ name, look }], které na scéně stojí od začátku.
 // onSelect dostane vybranou postavu nebo null, onAdd postavu právě přidanou dialogem.
-export function createStage(view, { format, createCharacter, createPainter, newLook, onSelect, onAdd }) {
+export function createStage(view, { format, createCharacter, createPainter, newLook, people = [], onSelect, onAdd }) {
   const $ = (selector) => view.querySelector(selector);
   const list = $('#stageCharacters');
   const labels = $('#stageLabels');
   const command = $('#stageCommand');
   const commandText = $('#stageCommandText');
   const reply = $('#stageReply');
-  const rows = new Map(); // postava → { button, label, item }
+  const rows = new Map(); // postava → { button, remove, label, item }
 
   const world = createWorld($('#stageCanvas'), {
     format,
@@ -18,14 +19,17 @@ export function createStage(view, { format, createCharacter, createPainter, newL
     createPainter,
     isActive: () => !view.hidden,
     onAdd(person) {
-      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: person.name });
-      const label = Object.assign(document.createElement('span'), { className: 'stage-label', textContent: person.name });
+      const button = Object.assign(document.createElement('button'), { type: 'button' });
+      const label = Object.assign(document.createElement('span'), { className: 'stage-label' });
       const item = document.createElement('li');
+      const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'stage-remove', textContent: '×' });
+      remove.addEventListener('click', () => removePerson(person));
       button.addEventListener('click', () => world.select(person));
-      item.append(button);
+      item.append(button, remove);
       list.append(item);
       labels.append(label);
-      rows.set(person, { button, label, item });
+      rows.set(person, { button, remove, label, item });
+      showName(person);
       showEmpty();
     },
     onRemove(person) {
@@ -60,6 +64,22 @@ export function createStage(view, { format, createCharacter, createPainter, newL
       }
     },
   });
+
+  function showName(person) {
+    const { button, remove, label } = rows.get(person);
+    button.textContent = label.textContent = person.name;
+    remove.title = `Odebrat postavu ${person.name}`;
+    remove.setAttribute('aria-label', remove.title);
+  }
+
+  function removePerson(person) {
+    if (!rows.has(person)) return; // mezitím ji odebrala úprava JSON
+    const { item } = rows.get(person);
+    const next = (item.nextElementSibling ?? item.previousElementSibling)?.querySelector('.stage-remove') ?? addButton;
+    world.remove(person);
+    syncScene();
+    next.focus();
+  }
 
   function showEmpty() {
     list.hidden = !rows.size;
@@ -104,9 +124,8 @@ export function createStage(view, { format, createCharacter, createPainter, newL
       world.apply(field.value, shown);
       // Jména i pořadí se mohly změnit.
       for (const person of world.characters) {
-        const { button, label, item } = rows.get(person);
-        button.textContent = label.textContent = person.name;
-        list.append(item);
+        showName(person);
+        list.append(rows.get(person).item);
       }
       if (world.selected) world.select(world.selected);
       shown = field.value;
@@ -180,6 +199,8 @@ export function createStage(view, { format, createCharacter, createPainter, newL
     if (event.target.dataset.say) send(event.target.dataset.say);
   });
 
+  // Řada čelem ke kameře, každý druhý stojí o krok vpředu.
+  people.forEach(({ name, look }, i) => world.add(name, look, { x: (i - (people.length - 1) / 2) * 1.5, z: i % 2, yaw: 0 }));
   addButton.disabled = false;
   syncScene();
 

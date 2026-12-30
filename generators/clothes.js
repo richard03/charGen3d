@@ -2,22 +2,22 @@
 import { GARMENTS, WEARABLE, groupOf, linen, ordered, piece, underwear } from '@chargen/clothes';
 import { choose, weighted } from './random.js';
 
-// Ucelený oděv: spodní prádlo, kalhoty, punčochy nebo sukně, košile nebo tunika, většinou boty.
+// Ucelený oděv: spodní prádlo, kalhoty (žena i sukně), košile nebo tunika a boty. Zbroj a klobouk se samy nelosují.
 // Látky mají střídmé odstíny, kůže hnědé nebo černé.
-// Váhy podle pohlaví [muž, žena]: co u jednoho pohlaví bývá vzácné (crop top u muže), padne jen výjimečně.
+// Váhy podle pohlaví [muž, žena]: 0 = tomuto pohlaví nepadne nikdy (crop top muži).
 // Chybějící hodnota má váhu 1.
 const LEANINGS = {
-  shirt: { length: { crop: [0.03, 1], waist: [1, 1], hip: [2, 1] }, sleeves: { none: [0.6, 1] },
+  shirt: { length: { crop: [0, 1], waist: [1, 1], hip: [2, 1] }, sleeves: { none: [0.6, 1] },
     slit: { none: [3, 3], small: [2, 2], large: [1, 1] }, collar: { plain: [3, 3], stand: [1, 1] } },
-  trousers: { fit: { tight: [0.4, 1.3], wide: [1.2, 0.8] }, length: { above: [0.3, 0.8] } },
-  skirt: { length: { mini: [0.2, 0.6] } },
-  tunic: { length: { hip: [1, 0.6], thigh: [1.5, 0.8], calf: [0.4, 1], ankle: [0.2, 1] } },
+  trousers: { fit: { tight: [0.4, 1.3], wide: [0.4, 0.8] }, length: { above: [0.3, 0.8] } },
+  skirt: { length: { mini: [0, 0.6] } },
+  tunic: { length: { hip: [1, 0.6], thigh: [1.5, 0.8], calf: [0, 1], ankle: [0, 1] } },
   gloves: { cuff: { long: [0.4, 1] } },
 };
 // Stav a nýty u všech kusů: většina oblečení je v pořádku.
 const USUAL = { wear: { new: [6, 6], worn: [2, 2], patched: [1, 1] }, studs: { no: [4, 4], yes: [1, 1] } };
 const hideColor = (random) => choose(['#3b2a20', '#3b2a20', '#78533e', '#292728'], random);
-const LEGS = [['trousers', [4, 2.5]], ['hose', [2, 1]], ['skirt', [0.05, 2.5]]];
+const LEGS = [['trousers', [1, 1]], ['skirt', [0, 1]]];
 const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
 export function randomOutfit(sex, random = Math.random) {
   const weigh = (entries) => weighted(entries.filter(([item]) => !GARMENTS[item]?.off), sex, random);
@@ -33,9 +33,9 @@ export function randomOutfit(sex, random = Math.random) {
   add(weigh(LEGS));
   const top = weigh(TOPS);
   add(top);
-  if (chance(0.85)) add('shoes', {}, hide());
+  add('shoes', {}, hide());
   if (chance(0.2)) add('gloves', {}, hide());
-  // Záměrně nejvýš jedna volná vrstva. Přilba a klobouk se vylučují.
+  // Záměrně nejvýš jedna volná vrstva.
   const skirt = outfit.some(g=>g.item==='skirt');
   const tunic = outfit.find(g=>g.item==='tunic');
   if (skirt && tunic) tunic.length = 'hip';
@@ -45,12 +45,7 @@ export function randomOutfit(sex, random = Math.random) {
   const roll = random();
   if (roll < 0.13) add('vest', {}, hide());
   else if (roll < 0.24) add('coat', loose ? {length:'hip'} : {});
-  else if (roll < 0.32) {
-    add('gambeson', { length: 'waist' });
-    outfit.push(piece('armor',undefined,{extent:loose?'arms':pick(['full','arms'])}));
-    if (chance(0.7)) outfit.push(piece('helmet'));
-  } else if (roll < 0.38 && !loose) add('cape');
-  if (!outfit.some(g=>g.item==='helmet') && chance(0.16)) add('hat',{},hide());
+  else if (roll < 0.3 && !loose) add('cape');
   if (chance(0.15)) add('belt',{},hide());
   return ordered(new Map(outfit.map((g) => [g.item, g])));
 }

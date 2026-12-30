@@ -12,7 +12,7 @@ Postava (i s chováním), oblečení, scéna a jejich společné nástroje jsou 
 
 ## Scéna
 
-Aplikace se otevře na záložce **Scéna**. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
+Aplikace se otevře na záložce **Scéna**, kde stojí Adam, Barbora, Cyril, David a Eva s náhodným vzhledem a oblečením. Křížek vedle jména postavu ze scény odebere. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
 
 Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běží. Příkaz „běž“ ji rozběhne rovně, dokud neřeknete „stůj“ nebo nenarazí na překážku. Když za běhu kliknete jinam, bez zastavení zatočí a doběhne tam. Otočí se jedním krokem: hlava jde napřed a stojná noha se protočí na špičce. Před chůzí je otočení součástí vykročení. Chůze i běh vycházejí z veřejných měření skutečných lidí (`packages/character/src/behavior/gait.js`): odvíjení chodidel, ohyb kolen a pohyb pánve se mění s délkou kroku. Při běhu tempo a styl chůze neplatí. Kulhání, belhání, vrávorání a nálada běh zpomalují nebo mění.
 

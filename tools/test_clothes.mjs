@@ -12,7 +12,7 @@ import { Flesh } from '../packages/character/src/body/flesh.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { bodyPart, cuttingMap, fieldOf, hullOf, landmarks, seamRadii, waistRadii } from '../packages/clothes/src/shell.js';
 import { tuckAt } from '../packages/clothes/src/tuck.js';
-import { GARMENTS, WEARABLE, garmentWords, underwear, piece } from '../packages/clothes/src/outfit.js';
+import { GARMENTS, WEARABLE, garmentWords, groupOf, underwear, piece } from '../packages/clothes/src/outfit.js';
 import { hasFaulds } from '../packages/clothes/src/armor.js';
 import { randomOutfit, recolorOutfit } from '../generators/clothes.js';
 import { toggleTag } from '../packages/character/src/text/describe.js';
@@ -636,6 +636,9 @@ assert.equal(loadText('Muž. Dlouhá tunika.').character.outfit.at(-1).item, 'tu
 for (const sex of ['male','female']) for (let i = 0; i < 200; i++) {
   const outfit = randomOutfit(sex);
   assert.ok(outfit.every((g) => WEARABLE.includes(g.item)));
+  const has = (item) => outfit.some((g) => g.item === item);
+  assert.ok(has('shoes') && !has('hat') && outfit.every((g) => groupOf(g.item) !== 'armor'), 'náhodný oděv má boty a nemá zbroj ani klobouk');
+  assert.ok(sex === 'male' ? has('trousers') && !has('skirt') : has('trousers') !== has('skirt'), 'muž má kalhoty, žena kalhoty nebo sukni');
   assert.deepEqual(loadText(saveText(sex,{...readDescription('',sex).character,outfit})).character.outfit,outfit);
 }
 assert.deepEqual(loadText('Muž. Modrá košile nad kolena s velkým rozparkem u krku a malým stojatým límcem.').character.outfit,

@@ -17,7 +17,7 @@ import {
 } from '@chargen/generators';
 import { countRegions, createSimplifier } from '@chargen/common';
 import { download, historyOf } from './files.js';
-import { loadConfig, loadText, newCharacter, person as format, readDescription, saveConfig, saveText } from './person.js';
+import { loadConfig, loadText, newCharacter, openingPeople, person as format, readDescription, saveConfig, saveText } from './person.js';
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
 import { Comic } from './comic.js';
@@ -1318,6 +1318,7 @@ async function openStage() {
       createCharacter: createStageCharacter,
       createPainter: createComicPainter(() => comic.enabled), // stejný styl jako v editoru
       newLook,
+      people: openingPeople(),
       onSelect(person) {
         const tab = sectionTabs.find((t) => t.dataset.section === 'generator');
         tab.disabled = !person;
