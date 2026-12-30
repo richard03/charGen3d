@@ -510,3 +510,11 @@ console.log('Popis, historie a mimika v pořádku');
     assert.equal(describe({ ...varied, shape: { ...varied.shape, age: 0 } }, 'female'), describe(readDescription(bare, 'female').character, 'female'), String(seed));
   }
 }
+
+// Obyčejné prádlo pod oblečením se v popisu nezmiňuje, a přesto při čtení zůstane.
+{
+  const { character } = readDescription('Žena. Zelená sukně. Bílá košile.', 'female');
+  const text = saveText('female', character);
+  assert.ok(!/prádl/.test(text), text);
+  assert.deepEqual(readDescription(text, 'female').character.outfit, character.outfit);
+}
