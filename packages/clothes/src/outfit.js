@@ -360,7 +360,10 @@ export function outfitWords(outfit, sex) {
   const under = outfit.filter((g) => GARMENTS[g.item].under);
   const over = outfit.filter((g) => !GARMENTS[g.item].under);
   const words = [];
-  if (JSON.stringify(under) === JSON.stringify(underwear(sex))) words.push('Ve spodním prádle.');
+  // Obyčejné prádlo má každý a pod oblečením není vidět: zmíní se, jen když na sobě postava nic jiného nemá.
+  if (JSON.stringify(under) === JSON.stringify(underwear(sex))) {
+    if (!over.length) words.push('Ve spodním prádle.');
+  }
   else if (!under.length) words.push('Bez spodního prádla.');
   else if (under.length === 2 && sex === 'female') {
     // Ovin je ve slovním editoru součást prádla. Spodky mohou jeho výchozí odstín přepsat.

@@ -266,15 +266,15 @@ function finish(data, triangles) {
 }
 
 // Vyřízne kus z povrchu těla podél nulové hladiny střihu a odsadí ho o gaps[vrchol] (m).
-// binding převezme váhy kostí a korekce kloubů z průsečíku hrany.
-export function cutShell(shape, field, gaps, smooth, index, binding, last = false, drapes = [], thickness = 0.0015, shoe = false, stiff = null, radiusUnder = null) {
+// lift: kolik z odsazení (m) vede vodorovně od osy těla místo po normále. binding převezme váhy kostí a korekce kloubů z průsečíku hrany.
+export function cutShell(shape, field, gaps, smooth, index, binding, last = false, drapes = [], thickness = 0.0015, shoe = false, stiff = null, radiusUnder = null, lift = null) {
   const { mesh, position0, position, normal } = shape.skin;
   const { share, arm, L } = cuttingMap(shape);
   const owner = [], nearest = [], part = [], under = []; // under: část těla kůže pod látkou (konec hrany uvnitř střihu)
   const attrs = mesh.geometry.attributes;
   const data = Object.fromEntries(Object.keys(SIZES).map((k) => [k, []]));
   const triangles = [], cache = new Map(), lining = new Map(), normals = [], soft = []; // soft: jak moc se smí uhladit
-  const scale = shape.metrics.size;
+  const scale = shape.metrics.size, { centerZ } = landmarks(shape, true);
   const vertex = (a, b, t) => {
     const key = t === 0 ? a : t === 1 ? b : Math.min(a, b) + ':' + Math.max(a, b);
     if (cache.has(key)) return cache.get(key);
@@ -286,7 +286,13 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
     const edge = Math.max(0, lerp(field[a], field[b], t));
     const hem = 1 - smoothstep(edge, 0.003, 0.011);
     if (edge < 1e-7) lining.set(v, null);
-    p.addScaledVector(n, scale * (lerp(gaps[a], gaps[b], t) + hem * 0.0012));
+    const aside = lift ? lerp(lift[a], lift[b], t) * scale : 0;
+    if (aside) {
+      const z = p.z - centerZ, d = Math.hypot(p.x, z), k = aside * smoothstep(d, 0, 0.04 * scale) / (d || 1); // na ose není kam uhnout
+      p.x += p.x * k;
+      p.z += z * k;
+    }
+    p.addScaledVector(n, scale * (lerp(gaps[a], gaps[b], t) + hem * 0.0012) - aside);
     // Mělké sklady na vnitřních stranách kloubů. Na hraně se ztrácejí.
     const armAt = lerp(arm[a], arm[b], t);
     const sleeve = lerp(share[4*a+LIMB_ARM], share[4*b+LIMB_ARM], t);
@@ -729,7 +735,8 @@ function sectionRadii(position, index, y, z, count, outer = false, include, angl
     if (y < Math.min(a.y, b.y, c.y) || y > Math.max(a.y, b.y, c.y)) continue;
     if (include && !(include(ids[i]) && include(ids[i + 1]) && include(ids[i + 2]))) continue;
     for (let j = 0; j < count; j++) {
-      const t = angles ? angles[j] : j * 2 * Math.PI / count;
+      // Nepatrné pootočení: paprsek přesně středem zad by šel po hraně souměrné sítě a minul oba trojúhelníky.
+      const t = angles ? angles[j] : j * 2 * Math.PI / count + 1e-4;
       ray.direction.set(Math.sin(t), 0, Math.cos(t));
       if (ray.intersectTriangle(a, b, c, false, hit)) {
         const d = ray.origin.distanceTo(hit);

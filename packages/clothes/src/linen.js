@@ -888,11 +888,15 @@ export class Wardrobe {
       // Spodní okraj živůtku zbroje přechází do šosů, tam pod ním nic nekouká a nesmí odstávat.
       const joined = (item === 'gambeson' || item === 'mail') && g.length !== 'waist' ? landmarks(shape).waist + 0.03 : -Infinity;
       const press = (i) => (g.fit === 'tight' ? 0.9 : PRESS[item] ?? 0) * (shape.skin.position0[3 * i + 1] < joined ? 1 : smoothstep(field[i], PRESSED.from, PRESSED.to));
-      const pressed = Float32Array.from(under, (u, i) => solid[i] + (u - solid[i]) * (1 - press(i)));
-      const gaps = Float32Array.from(pressed, (u, i) => Math.max(gap + widen[i], u + hem + 0.001 + Math.max(0, widen[i])));
+      const squeeze = (u, i) => solid[i] + (u - solid[i]) * (1 - press(i));
+      const pressed = Float32Array.from(under, squeeze);
+      const gapOver = (u, i) => Math.max(gap + widen[i], u + hem + 0.001 + Math.max(0, widen[i]));
+      const gaps = pressed.map(gapOver);
+      // Volná sukně je od těla vzdálená vodorovně. Po normále by ji kus v rozkroku obcházel dolů a z lemu by visel cíp.
+      const lift = supports.some((m) => m.cloth?.full) && gaps.map((g, i) => Math.max(0, g - gapOver(squeeze(Math.max(still[i], Math.min(solid[i], 0.004)), i), i)));
       // Uhlazení látku odtáhne od těla víc než samotné odsazení, proto rezerva podle síly uhlazení.
       const { geometry, offset, owner, nearest } = cutShell(shape, field, gaps, smooth, index, binding, last, drape?.(landmarks(shape, true), g) ?? [], hem, item === 'shoes', stiff,
-        supports.find((m) => m === this.parts.get('shirt:tube'))?.radius);
+        supports.find((m) => m === this.parts.get('shirt:tube'))?.radius, lift || null);
       const thickness = Float32Array.from(field, (f, i) => (Math.max(gaps[i] + 0.004 * smooth, offset[i] * 1.15 + 0.002) + 0.0015) * smoothstep(f, -0.03, 0));
       // Co z kusu zbude, když ho smáčkne další vrstva. Vycpaná prošívanice nebo kroužková zbroj se skoro nesmáčknou.
       const firm = Float32Array.from(field, (f, i) => {

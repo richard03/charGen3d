@@ -37,6 +37,34 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   const wardrobe = new Wardrobe(body);
   const source = skin.geometry;
   const outfit = underwear(sex);
+  // Tunika přes sukni: v žlábku páteře nesmí trčet hrot a z lemu v rozkroku viset cíp.
+  for (const params of [{ age: -0.83, height: 0.08, hips: 0.03, legs: 0.07 }, {}, { fat: 1, belly: 1, chest: 1, hips: 1 }, { fat: -1, legs: -1, shoulders: -1 }]) {
+    shape.apply(params);
+    update(shape.params);
+    body.shapeUsed = params;
+    const tunic = piece('tunic', undefined, { length: 'hip', sleeves: 'short' });
+    const measure = (worn) => {
+      wardrobe.update([...underwear(sex), ...worn, tunic]);
+      const mesh = wardrobe.parts.get('tunic'), { position: p, restPosition: r } = mesh.geometry.attributes, idx = mesh.fullIndex.array;
+      const near = new Map(), spot = (i) => [0, 1, 2].map((c) => Math.round(r.getComponent(i, c) * 1e6)).join(','), at = new Map();
+      for (let i = 0; i < p.count; i++) if (!at.has(spot(i))) at.set(spot(i), i);
+      for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) {
+        const [a, b] = [spot(idx[t + k]), spot(idx[t + (k + 1) % 3])];
+        if (a !== b) for (const [u, w] of [[a, b], [b, a]]) near.set(u, (near.get(u) ?? new Set()).add(w));
+      }
+      let low = Infinity;
+      const tip = new Map(); // jak daleko bod trčí ze středu svých sousedů
+      for (const [k, set] of near) {
+        low = Math.min(low, p.getY(at.get(k)));
+        tip.set(k, Math.hypot(...[0, 1, 2].map((c) => [...set].reduce((sum, o) => sum + p.getComponent(at.get(o), c), 0) / set.size - p.getComponent(at.get(k), c))));
+      }
+      return { low, tip };
+    };
+    const bare = measure([]), over = measure([piece('skirt', undefined, { length: 'floor' })]), size = shape.metrics.size;
+    const spike = Math.max(...[...over.tip].map(([k, d]) => d - (bare.tip.get(k) ?? 0))) / size;
+    assert.ok(spike < 0.027, `${sex}: z tuniky přes sukni trčí hrot ${(spike * 100).toFixed(1)} cm`);
+    assert.ok(bare.low - over.low < 0.01 * size, `${sex}: z lemu tuniky visí cíp ${((bare.low - over.low) * 100).toFixed(1)} cm`);
+  }
   for (const params of [{}, {fat:1, belly:1, chest:1, hips:1}, {fat:-1, legs:-1, shoulders:-1}]) {
     shape.apply(params);
     update(shape.params);
