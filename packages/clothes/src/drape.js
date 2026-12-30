@@ -652,9 +652,9 @@ export class Drape {
     for (let i = 0; i < legsTo.length; i += 3) inside(legsTo, i);
     const floor = home[1] - at.y + 0.008 * scale;
     let far = 0;
-    const jump = at.distanceTo(origin);
+    const jump = at.distanceTo(origin), away = Math.max(0.4, 8 * dt || 0) * scale; // dál je to přemístění, ne chůze
     const push = new Vector3();
-    if (first || jump > 0.4 * scale) {
+    if (first || jump > away) {
       // Oblečení nebo přemístění: látka začne na stojící postavě a noha se do pózy teprve přesune.
       this.x.set(this.home); this.v.fill(0); this.lying?.fill(0); speed.set(0, 0, 0);
       surface.stations.forEach((c, i) => c.rest.toArray(legsFrom, 3*i));
@@ -662,7 +662,7 @@ export class Drape {
       this.run(0.35, 80, push, floor, 0.6);
     } else {
       // Rozběh a houpání pánve látku na chvíli opozdí.
-      const now = at.clone().sub(origin).divideScalar(time);
+      const now = at.clone().sub(origin).divideScalar(Math.max(time, dt || 0));
       push.copy(now).sub(speed).multiplyScalar(-INERTIA / time).clampLength(0, 5);
       push.set(push.x*cos - push.z*sin, push.y, push.x*sin + push.z*cos);
       speed.copy(now);
@@ -682,7 +682,7 @@ export class Drape {
     surface.legs(surface.at);
     this.release();
     this.hang();
-    this.resume(first || jump > 0.4 * scale ? 0 : Math.exp(-RETURN * time), cos, sin);
+    this.resume(first || jump > away ? 0 : Math.exp(-RETURN * time), cos, sin);
     this.clearLegs();
     for (const panel of panels) outside(this, panel, scale);
     // Volný přední kraj mohla spodní látka odsunout i k noze.

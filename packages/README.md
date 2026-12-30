@@ -119,6 +119,8 @@ body.update(dt, { mind: brain, face: brain.face });
 
 `createWorld(canvas, { format: person, createCharacter })` vytvoří scénu na zadaném plátně. `createCharacter(look)` vrátí slib modelu postavy, tedy totéž co ukázka výš. `world.text()` vrátí scénu v JSON a `world.apply(text)` ji podle JSON upraví. Vlastní styl kreslení se předá jako `createPainter`, viz komentář v `scene/src/world.js`.
 
+Simulace vlasů a volné látky má ve scéně společný časový rozpočet 8 ms na snímek (`scene/src/pace.js`). Dokud se do něj všechno vejde, počítá se v každém snímku. Jinak se řidčeji počítají vlasy a postavy, které jsou daleko nebo mimo záběr; vybraná postava má přednost. Mezi výpočty tvar plynule přechází (`Loose` v `character/src/body/loose.js`). Doplněk se do rozpočtu zapojí vlastností `loose`.
+
 ## Doplněk postavy
 
 Oblečení a chování jsou doplňky, které se k postavě přidávají přes `personWith`. Vlastní doplněk (třeba zbraně) je objekt s klíčem a funkcemi pro čtení a zápis, jejich popis je v `character/src/text/person.js`. Vlastní sítě na postavě se připojují do `body.attachments`.

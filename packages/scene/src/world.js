@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brain, parseCommand } from '@chargen/character';
+import { pace } from './pace.js';
 import { SIDE, WALK_LIMIT, sceneFormat } from './format.js';
 
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;
@@ -204,6 +205,16 @@ export function createWorld(canvas, {
     return { x: (marker.x + 1) * width / 2, y: (1 - marker.y) * height / 2 };
   }
 
+  // Jak moc je postava vidět, podle toho dostane čas na simulaci. Mimo záběr z ní může zůstat stín.
+  const nearby = new THREE.Vector3();
+  function visibility(person) {
+    const { x, z } = person.brain.body;
+    const size = 1 / Math.max(1, nearby.set(x, 1, z).distanceTo(camera.position));
+    nearby.project(camera);
+    const outside = Math.abs(nearby.x) > 1.2 || Math.abs(nearby.y) > 1.5 || Math.abs(nearby.z) > 1;
+    return size * (outside ? 0.2 : 1) * (person === selected ? 2 : 1);
+  }
+
   const raycaster = new THREE.Raycaster();
   let press = null;
   let tap = null; // poslední kliknutí na podlahu: druhé rychle po něm na stejném místě znamená běh
@@ -274,6 +285,10 @@ export function createWorld(canvas, {
     timer.update(now);
     if (!isActive() || !width) return;
     const dt = timer.getDelta();
+    pace(characters.flatMap((person) => {
+      const weight = person.body && visibility(person);
+      return person.body?.loose.map((part) => ({ part, weight })) ?? [];
+    }), dt);
     for (const { brain, body } of characters) {
       if (!body) continue; // model se ještě načítá
       brain.update(dt);

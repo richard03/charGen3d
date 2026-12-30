@@ -84,8 +84,8 @@ function withIndex(full, index) {
 export class Body {
   constructor(sex, root, { edges = null, surface, depth, wireMaterial, patchSkin = null, simplify = null, onCount } = {}) {
     Object.assign(this, { sex, root, patchSkin, simplify, wireMaterial, meshes: [], skins: [], wire: null, quadWire: null, reduced: null });
-    // Doplňky z jiných modulů, které na postavě leží (třeba šatník): { parts: Map sítí, unmask(), animate(dt) }.
-    // unmask vrátí kůži původní síť, než se jí vymění indexy.
+    // Doplňky z jiných modulů, které na postavě leží (třeba šatník): { parts: Map sítí, unmask(), animate(dt), loose }.
+    // loose (nemusí být) = Loose, volné části, které se nemusí počítat v každém snímku. unmask vrátí kůži původní síť, než se jí vymění indexy.
     this.attachments = [];
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -186,14 +186,18 @@ export class Body {
     if (this.wire === this.quadWire && this.wire) this.skins[0].add(this.wire);
   }
 
+  // Části, které počítá simulace.
+  get loose() { return [this.hair, ...this.attachments].flatMap(({ loose }) => loose ?? []); }
+
   // Jeden snímek: mimika, vlasy, měkké tkáně a doplňky. mind dodává dech { breath, effort } (třeba Brain z modulu chování),
   // still = ruční póza bez mrkání, face = výraz tváře (viz FaceMotion.update).
   update(dt, { mind = STILL, still = false, face = 0 } = {}) {
     this.life.update(dt, mind, still, face);
     this.rig.upright(() => {
-      this.hair.update(dt);
+      this.hair.update(dt, false);
+      this.hair.loose.update(dt);
       this.flesh.update(dt);
-      for (const attachment of this.attachments) attachment.animate(dt);
+      for (const attachment of this.attachments) { attachment.animate(dt, false); attachment.loose?.update(dt); }
     });
   }
 }

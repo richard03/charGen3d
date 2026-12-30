@@ -30,6 +30,7 @@ export { GROOM_ROWS } from './src/text/numbers.js';
 
 // Pro moduly, které na postavu něco přidávají (oblečení)
 export { correctiveShader } from './src/body/correct.js';
+export { Loose } from './src/body/loose.js';
 export { breathe } from './src/face/life.js';
 export { SkinSource } from './src/body/skinSource.js';
 

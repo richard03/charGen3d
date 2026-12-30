@@ -21,6 +21,7 @@ const FRICTION = { linen: 0.35, wool: 0.5, leather: 0.5 };
 const LAYER = 0.012;         // m, odstup od volné látky pod pláštěm
 const GAP = 0.005;           // m, vůle nad oděvem
 const STEP = 1 / 420;        // s
+const ROUGH = 14;            // nejvíc kroků hrubšího výpočtu
 const REACH = 0.02;          // m, nejdelší pohyb těla v jednom kroku
 const PASSES = 3;
 const DRAG = 2.6;            // 1/s, odpor vzduchu
@@ -377,7 +378,8 @@ export class Cape {
 
   thin(cut, target) { return thin(COLUMNS, this.N, cut, target); }
 
-  step(dt, panels = []) {
+  // rough: daleká postava, stačí hrubší výpočet.
+  step(dt, panels = [], rough = false) {
     const { skin, body, bone, M, N, x, v, scale, pins, pinsFrom, pinsTo, from, to } = this;
     const time = clamp(dt || 1 / 60, 1 / 240, 1 / 20), m = new THREE.Matrix4().fromArray(skin.skeleton.boneMatrices, 16 * bone), p = new THREE.Vector3();
     body.pose();
@@ -396,9 +398,9 @@ export class Cape {
       this.run(steps / 170, steps, DRAG * 2, null, 0.5);
     };
     const inverse = m.clone().multiply(skin.bindMatrix).invert();
-    if (jump > 0.4 * scale) {
+    if (jump > Math.max(0.4, 8 * dt || 0) * scale) { // dál je to přemístění, ne chůze
       this.fade = this.stuck = 0; this.wrist = [null, null];
-      this.raise(time, yaw);
+      this.raise(Math.max(time, dt || 0), yaw);
       this.open = this.open.map(Math.round);
       dress(100);
     } else {
@@ -406,10 +408,12 @@ export class Cape {
       for (let i = 0; i < to.length; i++) far = Math.max(far, Math.abs(to[i] - from[i]));
       let turn = yaw - this.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      const carry = { x: (at.x - this.origin.x) * (1 - INERTIA), y: (at.y - this.origin.y) * (1 - INERTIA), z: (at.z - this.origin.z) * (1 - INERTIA), turn: turn * (1 - INERTIA), at: this.origin };
+      // Po delší pauze se počítá jen její konec, předtím se látka vezla s postavou.
+      const ride = 1 - INERTIA * time / Math.max(time, dt || 0);
+      const carry = { x: (at.x - this.origin.x) * ride, y: (at.y - this.origin.y) * ride, z: (at.z - this.origin.z) * ride, turn: turn * ride, at: this.origin };
       this.openFrom = this.open.slice();
-      this.raise(time, yaw);
-      this.run(time, clamp(Math.ceil(Math.max(time / STEP, far / (REACH * scale))), 1, 40), DRAG, carry);
+      this.raise(Math.max(time, dt || 0), yaw);
+      this.run(time, clamp(Math.ceil(Math.max(time / STEP, far / (REACH * scale))), 1, rough ? ROUGH : 40), DRAG, carry);
     }
     from.set(to); pinsFrom.set(pinsTo);
     this.origin = at; this.yaw = yaw;

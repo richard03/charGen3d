@@ -3,6 +3,7 @@ import { skinFunctions, skinTone, skinWrinkles, skinMarks, inked, farFace, lidSh
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
 import { correctiveShader } from '../body/correct.js';
+import { Loose } from '../body/loose.js';
 import { animateSkin } from '../face/life.js';
 import * as THREE from 'three';
 import { separate } from './separate.js';
@@ -280,6 +281,7 @@ export class Hair {
     this.headBone = bones.findIndex((b) => b.name === 'head');
     this.spineBone = bones.findIndex((b) => b.name === 'spine_03');
     this.mesh = null;
+    this.loose = new Loose({ meshes: () => (this.chains?.length && this.bound ? [this.mesh] : []), compute: (time) => this.moveChains(time), harm: 0.25 });
     this.triangles = 0;
     this.budget = Infinity; // nejvyšší počet trojúhelníků vlasů a vousů
     this.reduce = latest(async () => {
@@ -1318,9 +1320,14 @@ export class Hair {
     this.paint.value = map;
   }
 
-  // Setrvačnost dlouhých vlasů: zpožďují se za pohybem hlavy.
-  update(dt) {
+  // Setrvačnost dlouhých vlasů: zpožďují se za pohybem hlavy. chains = false: řetízky spočítá loose, až na ně přijde řada.
+  update(dt, chains = true) {
     if (!this.mesh) return;
+    this.sway(dt);
+    if (chains) this.moveChains(dt);
+  }
+
+  sway(dt) {
     const bone = this.skin.skeleton.bones[this.headBone];
     const now = vec().setFromMatrixPosition(bone.matrixWorld);
     const { spring } = this;
@@ -1329,7 +1336,6 @@ export class Hair {
       spring.last = now;
       for (const v of [spring.lastVel, spring.pos, spring.vel]) v.set(0, 0, 0);
       this.swayUniform.value.set(0, 0, 0);
-      this.moveChains(dt);
       return;
     }
     const velocity = now.clone().sub(spring.last).divideScalar(dt);
@@ -1341,14 +1347,14 @@ export class Hair {
     // Do souřadnic postavy: model se otáčí kolem svislé osy.
     const turn = new THREE.Quaternion().setFromRotationMatrix(this.skin.matrixWorld).invert();
     this.swayUniform.value.copy(spring.pos).applyQuaternion(turn);
-    this.moveChains(dt);
   }
 
   // Volné vlasy jako řetízky. Začátek nese hlava (a u dlouhých vlasů páteř), zbytek se pohybuje setrvačností,
   // silně ho brzdí vzduch a jen slabě ho táhne cíl: tvar nesený tělem smíchaný s tvarem, jaký mají vlasy ve
   // vzpřímeném postoji. Vlasy tak hlavně visí, při pohybu se jen líně zhoupnou a tělem neprojdou.
-  moveChains(dt) {
+  moveChains(time) {
     if (!this.chains?.length || !this.bound) return;
+    const dt = clamp(time, 0.001, 0.05);
     const { mesh } = this;
     const { skeleton } = this.skin;
     mesh.updateMatrixWorld();
@@ -1387,7 +1393,7 @@ export class Hair {
         const inward = a.subVectors(hang, p).dot(forward) * chain.side;
         return p.clone().lerp(hang, inward < -0.015 ? Math.min(weight, 0.015 / -inward) : weight);
       });
-      if (!chain.pos || chain.pos[0].distanceTo(goal[0]) > 0.3) {
+      if (!chain.pos || chain.pos[0].distanceTo(goal[0]) > Math.max(0.3, 6 * time)) {
         const start = kind.spine ? carried : goal;
         chain.pos = start.map((p) => p.clone());
         chain.prev = start.map((p) => p.clone());
@@ -1399,6 +1405,11 @@ export class Hair {
       const pins = kind.pins;
       const from = chain.goal;
       chain.goal = goal;
+      // Po delší pauze se počítá jen její konec, předtím se vlasy vezly s postavou.
+      if (time > dt) {
+        a.subVectors(goal[0], from[0]).multiplyScalar(1 - dt / time);
+        for (const list of [pos, prev, from]) for (const p of list) p.add(a);
+      }
       // Vzduch se nese s postavou: vyhlazená vodorovná rychlost kořene.
       wind.subVectors(goal[0], from[0]).divideScalar(dt).setY(0);
       chain.wind.lerp(wind, 1 - Math.exp(-4 * dt));

@@ -1,6 +1,6 @@
 import { finish, surfaceLook } from './finish.js';
 import * as THREE from 'three';
-import { SkinSource, breathe, correctiveShader } from '@chargen/character';
+import { Loose, SkinSource, breathe, correctiveShader } from '@chargen/character';
 import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/common';
 import { Cape } from './cape.js';
 import { Drape } from './drape.js';
@@ -565,6 +565,11 @@ export class Wardrobe {
     this.body = body;
     this.skinSource = body.source ?? new SkinSource(body);
     this.parts = new Map();
+    this.loose = new Loose({
+      meshes: () => (this.moving ?? []).filter((mesh) => mesh.cloth),
+      compute: (time, frames) => this.move(time, { cloth: true, rough: frames > 2 }),
+      growth: 0.4,
+    });
     this.revision = 0;
     this.top = -Infinity;
     this.budget = Infinity; // nejvyšší počet trojúhelníků všech oděvů
@@ -816,10 +821,14 @@ export class Wardrobe {
     if (original.count < index.count) this.bare = { geometry: geo, index: Uint32Array.from(visible), original: original.array, full: index.array };
   }
 
-  animate(dt) {
+  // loose = false: volnou látku spočítá loose, až na ni přijde řada.
+  animate(dt, loose = true) { this.move(dt, { plates: true, cloth: loose }); }
+
+  move(dt, { plates, cloth, rough = false }) {
     let updated = false;
     const panels = [];
     for (const mesh of this.moving ?? []) {
+      if (!(mesh.articulation ? plates : cloth)) continue;
       if (!updated) {
         const skeleton = mesh.skeleton;
         this.body.shape.rig.root.updateMatrixWorld(true);
@@ -828,7 +837,7 @@ export class Wardrobe {
       updated = true;
       if (mesh.articulation) articulate(mesh);
       else {
-        mesh.cloth.step(dt, panels);
+        mesh.cloth.step(dt, panels, rough);
         if (mesh.cloth.points) panels.push(mesh.cloth);
       }
     }
