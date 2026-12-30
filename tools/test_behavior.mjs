@@ -40,6 +40,7 @@ let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let i = 0; i < 300; i++) {
   const b = randomBehavior(random);
+  assert.notEqual(b.style, 'sneaky', 'plížení se nelosuje');
   if (b.trouble !== 'limp' && b.trouble !== 'hobble') b.leg = 'left'; // jinde se noha nepopisuje
   assert.deepEqual({ ...DEFAULT_BEHAVIOR, ...behaviorIn(behaviorWords(b)).behavior }, b, behaviorWords(b));
 }
