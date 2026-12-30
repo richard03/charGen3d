@@ -151,10 +151,23 @@ for (const sex of ['male', 'female']) for (const [name, shape] of Object.entries
   const push = Math.max(...armContacts(brain.rig));
   console.log(`${sex} ${name} ${arms}: odchylka ${(error * 100).toFixed(1)} cm, odtlačení ${push.toFixed(1)}°, ${ms.toFixed(0)} ms`);
   assert.ok(error < 0.06 && push < 14, `${sex} ${name} ${arms}`);
-  // Ruce za zády volně visí: zápěstí rovná, lokty jen pokrčené a ne vytrčené dozadu.
+  // Ruce za zády: lokty jsou u těla, pravá ruka drží levou za zápěstí a nic není zalomené.
   if (arms === 'behind') for (const f of ['l', 'r']) {
     const [wrist, bend, elbow, back] = [`hand_${f}.flex`, `hand_${f}.deviate`, `lowerarm_${f}.flex`, `upperarm_${f}.flex`].map((ch) => pose[ch]);
-    assert.ok(Math.abs(wrist) < 30 && Math.abs(bend) < 15 && elbow < 70 && back > -40, `${sex} ${name}: zalomené ruce za zády (${[wrist, bend, elbow, back].map(Math.round)})`);
+    assert.ok(Math.abs(wrist) < (f === 'l' ? 20 : 40) && Math.abs(bend) <= (f === 'l' ? 15 : 20) && elbow < 80 && back > -40, `${sex} ${name}: zalomené ruce za zády (${[wrist, bend, elbow, back].map(Math.round)})`);
+  }
+  if (arms === 'behind') {
+    // Měří se vypočtená póza v klidu, živá postava náhodně dýchá a přešlapuje.
+    brain.rig.setBones(new Map(Object.entries({ ...brain.base, ...pose })));
+    const { size } = brain.rig.build, at = (joint) => new THREE.Vector3().setFromMatrixPosition(brain.rig.joints.get(joint).bone.matrixWorld);
+    for (const f of ['l', 'r']) {
+      const out = (Math.abs(at(`lowerarm_${f}`).x) - Math.abs(at(`upperarm_${f}`).x)) / size;
+      assert.ok(out < 0.05, `${sex} ${name}: loket trčí do strany o ${(out * 100).toFixed(1)} cm`);
+    }
+    const palm = new THREE.Vector3().setFromMatrixColumn(brain.rig.joints.get('hand_r').bone.matrixWorld, 1).setLength(0.065 * size).add(at('hand_r'));
+    const grip = palm.distanceTo(at('hand_l')) / size;
+    assert.ok(grip < 0.08, `${sex} ${name}: ruka nedrží zápěstí (${(grip * 100).toFixed(1)} cm)`);
+    console.log(`  úchop ${(grip * 100).toFixed(1)} cm`);
   }
 }
 
