@@ -57,7 +57,7 @@ export const MOODS = {
 };
 
 // Vlastní činnost: pauza mezi opakováními (s).
-export const PAUSES = { look: [2.5, 7], pace: [0.4, 1.6], wander: [2, 7], stretch: [8, 18] };
+export const PAUSES = { look: [2.5, 7], pace: [0.4, 1.6], wander: [2, 7] };
 export const AFTER_ORDER = [4, 7]; // jak dlouho po splněném příkazu postava počká, než se vrátí ke své činnosti
 export const AFTER_STOP = 15; // „stůj“ platí déle
 

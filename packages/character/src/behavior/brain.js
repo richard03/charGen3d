@@ -274,7 +274,6 @@ export class Brain {
     this.post ??= { ...this.body, side: 1 };
     this.own = true;
     if (activity === 'look') this.queue.push({ type: 'gesture', name: 'lookAround' });
-    else if (activity === 'stretch') this.queue.push({ type: 'gesture', name: 'stretch' });
     else if (activity === 'pace') {
       // Sem a tam napříč směrem, kterým stála.
       const { x, z, yaw, side } = this.post;

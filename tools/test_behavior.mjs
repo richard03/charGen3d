@@ -34,6 +34,7 @@ said('Vystrašený kluk se plíží.', { mood: 'scared', style: 'sneaky' });
 said('Muž s veselým výrazem.', {}); // výraz obličeje je vzhled, ne nálada
 assert.equal(readDescription('Smutná, vysoká.', 'male').sex, 'female');
 assert.equal(behaviorIn('Klidný výraz, dlouhé ruce').behavior, null);
+assert.equal(loadBehavior({ activity: 'stretch' }, assert.fail).activity, 'stand'); // zrušená činnost
 let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let i = 0; i < 300; i++) {

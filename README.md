@@ -103,7 +103,7 @@ Volné části sukně, tuniky, košile, prošívanice, kroužkové košile, kab�
 
 ## Chování
 
-Záložka **Chování** určuje, náladu (výraz tváře, držení těla, tempo i neklid), jak postava plní příkazy (tempo a styl chůze, kulhání, belhání nebo vrávorání, držení těla) a co dělá bez nich (kam dá ruce, jak je neklidná, jestli se rozhlíží, přechází, toulá nebo protahuje). Příkaz má vždy přednost. Po jeho splnění postava pár sekund počká a vrátí se ke své činnosti, po „stůj“ počká déle.
+Záložka **Chování** určuje, náladu (výraz tváře, držení těla, tempo i neklid), jak postava plní příkazy (tempo a styl chůze, kulhání, belhání nebo vrávorání, držení těla) a co dělá bez nich (kam dá ruce, jak je neklidná, jestli se rozhlíží, přechází nebo toulá). Příkaz má vždy přednost. Po jeho splnění postava pár sekund počká a vrátí se ke své činnosti, po „stůj“ počká déle.
 
 > Starý nervózní muž, kulhá na levou nohu. Ruce za zády.
 

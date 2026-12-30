@@ -15,7 +15,7 @@ export const BEHAVIOR = {
   arms: { label: 'Ruce', group: 'Bez příkazu', values: { loose: ['podél těla'], hips: ['v bok', 'Ruce v bok.'], crossed: ['založené', 'Založené ruce.'], behind: ['za zády', 'Ruce za zády.'] } },
   restlessness: { label: 'Neklid', group: 'Bez příkazu', values: { normal: ['běžný'], calm: ['klidná povaha', 'Klidná povaha.'], nervous: ['nervózní povaha', 'Nervózní povaha.'] } },
   activity: { label: 'Činnost', group: 'Bez příkazu', values: { stand: ['stojí'], look: ['rozhlíží se', 'Rozhlíží se.'], pace: ['přechází', 'Přechází sem a tam.'],
-    wander: ['toulá se', 'Toulá se.'], stretch: ['protahuje se', 'Protahuje se.'] } },
+    wander: ['toulá se', 'Toulá se.'] } },
 };
 const KEYS = Object.keys(BEHAVIOR);
 export const DEFAULT_BEHAVIOR = Object.freeze(Object.fromEntries(KEYS.map((k) => [k, Object.keys(BEHAVIOR[k].values)[0]])));
@@ -26,6 +26,7 @@ export const lame = ({ trouble }) => trouble === 'limp' || trouble === 'hobble';
 export function loadBehavior(value, invalid) {
   if (value === undefined) return { ...DEFAULT_BEHAVIOR };
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('behavior');
+  if (value.activity === 'stretch') value = { ...value, activity: 'stand' }; // zrušená činnost ze starších souborů
   for (const [key, v] of Object.entries(value)) {
     if (!Object.hasOwn(BEHAVIOR, key) || typeof v !== 'string' || !Object.hasOwn(BEHAVIOR[key].values, v)) invalid(`behavior.${key}`);
   }
@@ -72,7 +73,6 @@ const RULES = [
   ['activity', 'look', '(?:se rozhlizi|rozhlizi se)(?: (?:kolem|okolo)(?: sebe)?)?'],
   ['activity', 'pace', 'prechazi(?: (?:sem (?:a )?tam|tam a zpet))?'],
   ['activity', 'wander', '(?:se (?:toula|potuluje)|(?:toula|potuluje) se)(?: (?:kolem|okolo))?'],
-  ['activity', 'stretch', '(?:se protahuje|protahuje se)'],
 ].flatMap(([key, value, pattern]) => ({ key, value, re: new RegExp(`(?<![a-z])(?:(?:ma|s|se|stale|porad|casto|obcas) )*(?:${pattern})(?![a-z])`, 'g') }))
   // Založené ruce „za zády“ nejsou založené na prsou.
   .sort((a, b) => (b.value === 'behind') - (a.value === 'behind'));
