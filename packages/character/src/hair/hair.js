@@ -541,7 +541,7 @@ export class Hair {
         ${lidShade}
         // Přirozené zastínění nosních dírek, koutků a vnitřku boltce.
         float nostril = patchAt(faceXY, vec2(9.5, -42.0), vec2(4.0, 2.7)) * smoothstep(0.08,0.094,vHead.z);
-        float cornerShade = patchAt(faceXY, vec2(lipShape.y*1000.0, lipShape.x*1000.0-2.0), vec2(3.2,2.1));
+        float cornerShade = patchAt(faceXY, vec2(lipShape.y*1000.0, lipShape.x*1000.0-2.0+2.2*clamp(motion.y,0.0,1.0)), vec2(3.2,2.1));
         float ear = smoothstep(71.0,80.0,faceXY.x) * patchAt(vec2(vHead.z*1000.0,eye.y),vec2(-7,-20),vec2(9,12));
         diffuseColor.rgb *= 1.0 - vec3(0.52,0.6,0.61) * nostril - 0.29 * cornerShade * faceMask - vec3(0.18,0.35,0.32)*ear;
         // Boltce proti světlu prosvítají, prsty přidá osvětlení podle zakřivení.
@@ -559,7 +559,7 @@ export class Hair {
           float across = min(abs(vHead.x) / lipShape.y, 1.0);
           float curve = 1.0 - across * across;
           float v = vHead.y + ${(center0.y - this.surface.eyeY).toFixed(5)} - lipShape.x + 0.002 * across * across;
-          float bow = 1.0 - 0.22 * exp(-vHead.x*vHead.x / 0.00001225);
+          float bow = 1.0 - 0.22 * (1.0 - 0.75 * clamp(motion.y, 0.0, 1.0)) * exp(-vHead.x*vHead.x / 0.00001225);
           float inside = v > 0.0 ? lipShape.z * pow(curve, 0.8) * bow - v : lipShape.w * pow(curve, 0.7) + v;
           lipMask = smoothstep(-0.0014, 0.0015, inside) * smoothstep(0.0, 0.06, curve);
           // Barva je poloprůhledná, kůže pod ní prosvítá. Míchá se v odmocnině, tedy zhruba tak, jak světlost vnímá oko.

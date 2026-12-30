@@ -101,6 +101,26 @@ const run = (brain, seconds) => { for (let t = 0; t < seconds; t += DT) brain.up
 const order = (brain, text) => brain.command(parseCommand(text).orders.flatMap((o) => o.tasks));
 const timeOf = (brain) => { let t = 0; for (; t < 60 && (brain.busy || brain.move); t += DT) brain.update(DT); return t; };
 
+// Ochablý postoj: pánev jde dopředu před kotníky, ne dozadu, hrudník za ni a hlava před ni. Kyčle mají v zanožení rezervu.
+for (const sex of ['male', 'female']) {
+  const stand = (b) => {
+    const brain = make(sex, { restlessness: 'calm', ...b });
+    run(brain, 1.5);
+    const { yaw } = brain.body;
+    const ahead = (name) => { const v = new THREE.Vector3().setFromMatrixPosition(brain.rig.joints.get(name).bone.matrixWorld); return v.x * Math.sin(yaw) + v.z * Math.cos(yaw); };
+    const ankle = (ahead('foot_l') + ahead('foot_r')) / 2;
+    return { hip: (ahead('thigh_l') + ahead('thigh_r')) / 2 - ankle, chest: ahead('spine_03') - ankle, head: ahead('head') - ankle, thigh: Math.min(...['l', 'r'].map((f) => brain.pose.get(`thigh_${f}.flex`))) };
+  };
+  for (const b of [{}, { posture: 'upright' }, { posture: 'hunched' }, { mood: 'sad' }, { mood: 'tired' }]) {
+    const at = stand(b);
+    const label = `${sex} ${JSON.stringify(b)} ${JSON.stringify(at)}`;
+    if (process.argv.includes('--detail')) console.log(label);
+    assert.ok(at.hip > 0.03, `Pánev vystrčená dozadu: ${label}`);
+    assert.ok(at.chest < at.hip, `Hrudník před pánví: ${label}`);
+    assert.ok(at.thigh > -17.9, `Kyčel na dorazu: ${label}`);
+  }
+}
+
 // Tempo mění dobu chůze, potíže ji zpomalují a kroky zkracují.
 const walk = (b) => { const brain = make('male', b); run(brain, 1); order(brain, '6 kroků'); return { t: timeOf(brain), z: brain.body.z }; };
 const [normal, slow, fast, limp, hobble] = [{}, { pace: 'slow' }, { pace: 'fast' }, { trouble: 'limp' }, { trouble: 'hobble' }].map(walk);

@@ -198,5 +198,6 @@ export const RELAXED = {
   'upperarm.flex': -2, 'upperarm.abduct': 6, 'upperarm.rotate': -6, 'lowerarm.flex': 14,
   'hand.rotate': -4, 'hand.flex': 4, 'hand.deviate': 2,
   ...curl(22, 26, 14), ...spread(-9, -7, -11), ...thumb(-28, 10, 15, 12),
-  'pelvis.flex': 2, 'spine_03.flex': 1,
+  // Model má v klidu pánev sklopenou dopředu a prohnutá bedra, uvolněný člověk ji má podsazenější.
+  'pelvis.flex': -3, 'spine_01.flex': 3, 'spine_02.flex': 2, 'spine_03.flex': 1,
 };

@@ -107,7 +107,7 @@ Záložka **Chování** určuje, náladu (výraz tváře, držení těla, tempo 
 
 > Starý nervózní muž, kulhá na levou nohu. Ruce za zády.
 
-V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou výchozí chování. Co je nastavené výslovně, má přednost před náladou. Vlastnosti a jejich slova jsou v `packages/character/src/behavior/behavior.js`, číselné hodnoty pro ladění v `packages/character/src/behavior/manners.js`.
+V JSON je chování v objektu `behavior`. Starší soubory bez něj dostanou výchozí chování. Co je nastavené výslovně, má přednost před náladou. Vlastnosti a jejich slova jsou v `packages/character/src/behavior/behavior.js`, číselné hodnoty pro ladění v `packages/character/src/behavior/manners.js`. Shrbená, unavená a smutná postava má pánev podsazenou a posunutou dopředu a kulatí horní záda, nepředklání se v pase. Kontrolní snímky postojů vytvoří `node tools/compare_faces.mjs "--body=Shrbené držení těla|Unavená"`, úsměv `node tools/compare_faces.mjs --smile` (i s `--2d`).
 
 ## Pohyb a kolize
 

@@ -129,17 +129,17 @@ export const skinWrinkles = `
   float glad = clamp(motion.y, 0.0, 1.2);
   if (glad > 0.02 && vHead.z > 0.0) {
     vec2 m = faceXY - vec2(lipShape.y, lipShape.x - 0.002) * 1000.0;
-    float line = skinGroove(m.y - 0.1 * max(m.x, 0.0), 0.65, pixel) * smoothstep(-7.0, -2.0, m.x) * (1.0 - smoothstep(2.0, 3.4, m.x));
-    vec3 dimple = skinSegment(m, vec2(2.4, 0.2), vec2(4.3, 2.4));
+    float line = skinGroove(m.y - 0.045 * pow(max(m.x + 2.0, 0.0), 2.0), 0.65, pixel) * smoothstep(-7.0, -2.0, m.x) * (1.0 - smoothstep(2.0, 3.4, m.x));
+    vec3 dimple = skinSegment(m, vec2(2.4, 0.9), vec2(4.3, 2.3));
     line = max(line, 0.85 * skinGroove(dimple.x, 0.65, pixel) * (1.0 - 0.5 * dimple.z));
     // Závorka: nahoře se stáčí k nosnímu křídlu, u koutku je nejhlubší.
     float up = max(m.y - 2.0, 0.0) / 13.0, low = min(m.y - 2.0, 0.0) / 7.0;
-    float at = 9.5 - 14.0 * pow(up, 1.6) - 1.8 * low * low;
-    float lean = 1.72 * pow(up, 0.6);
-    float bracket = skinGroove((m.x - at) / sqrt(1.0 + lean * lean), 0.8 + 0.5 * age, pixel) * (1.0 - smoothstep(0.65, 1.15, up)) * (1.0 - smoothstep(0.6, 1.0, -low));
+    float at = 9.5 - 9.0 * pow(up, 1.6) - 1.8 * low * low;
+    float lean = 1.11 * pow(up, 0.6);
+    float bracket = skinGroove((m.x - at) / sqrt(1.0 + lean * lean), 1.3 + 0.4 * age, pixel) * (1.0 - smoothstep(0.65, 1.15, up)) * (1.0 - smoothstep(0.6, 1.0, -low));
     float pouch = skinGroove(length(eye.xy - vec2(0.0, 2.0)) - 17.5, 0.6, pixel) * (1.0 - smoothstep(-10.0, -6.0, eye.y)) * (1.0 - smoothstep(6.0, 12.0, abs(eye.x - 1.0)));
     float chinFold = skinGroove(m.y + lipShape.w * 1000.0 + 3.0, 1.0, pixel) * (1.0 - smoothstep(4.0, 9.0, faceXY.x));
-    wrinkle -= glad * (0.42 * line + (0.29 + 0.3 * age) * bracket + (0.21 + 0.2 * age) * pouch + 0.14 * chinFold);
+    wrinkle -= glad * (0.42 * line + (0.29 + 0.3 * age) * (1.0 - 0.4 * inked) * bracket + (0.21 + 0.2 * age) * pouch + 0.14 * chinFold);
   }
   // Rýhy jsou trochu tmavší, protože se do nich dostane méně světla.
   diffuseColor.rgb *= 1.0 + 0.52 * clamp(wrinkle, -0.68, 0.0);

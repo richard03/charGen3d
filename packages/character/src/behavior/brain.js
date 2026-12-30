@@ -34,6 +34,7 @@ const SAME_GOAL = 0.3; // druhé kliknutí dvojkliku nemusí být přesně tam, 
 const HEEL_SPEED = 60; // nejrychlejší návrat automaticky zvednuté paty (°/s)
 const COM_AHEAD = 0.045; // těžiště stojícího člověka je kousek před kotníky
 const WALK_AHEAD = -0.01; // o kolik jsou kyčle za chůze před středem mezi kotníky (m)
+const WALK_TILT = 2; // sklon pánve v pohybu (°), aby noha měla kam zanožit
 const SOFT = 0.01; // jak dlouhý je plynulý přechod mezi dosahy nohou (m)
 const LEAVE = 0.1; // o jaký díl kroku dřív se odrazí noha, která zůstala vzadu
 const FASTEST = 2; // rychlejší kroky už nohy nestíhají plynule
@@ -1197,6 +1198,11 @@ export class Brain {
     add('spine_03.side', 0.8 * lean);
     add('pelvis.turn', -2.5 * load * (1 - walk));
     add('pelvis.flex', 4 * walk * (1 - 0.8 * this.walking.x));
+    // Podsazená pánev patří ke stoji: v pohybu by noha neměla kam zanožit. Sklon hrudníku přitom zůstane.
+    const untuck = Math.max(0, WALK_TILT - (this.base['pelvis.flex'] ?? 0)) * (this.move ? 1 : smooth(walk));
+    add('pelvis.flex', untuck);
+    add('spine_01.flex', -0.4 * untuck);
+    add('spine_02.flex', -0.6 * untuck);
     add('head.side', noise.head(t) * 1.6 - lean * 0.6);
     for (const f of SIDES) {
       const arm = noise[`arm_${f}`];
