@@ -67,7 +67,7 @@ export class FaceMotion {
     this.glowIn -= dt;
     if (this.glowIn <= 0) {
       this.glowIn = 2.5 + Math.random() * 5;
-      this.glow = MathUtils.randFloat(0.6, 1);
+      this.glow = MathUtils.randFloat(0.75, 1);
     }
     const alive = typeof expression === 'object' && smile > 0;
     m.y = MathUtils.damp(m.y, alive ? smile * this.glow : smile, alive ? 2.5 : 7, dt);
@@ -96,7 +96,7 @@ export const animateSkin = `
   float glad = max(0.0, motion.y) * (1.0 + 0.07 * sign(vHead.x)); // úsměv není na obou stranách úplně stejný
   float sour = max(0.0, -motion.y);
   // Při úsměvu tvář nadzvedne spodní víčko.
-  float squint = 0.3 * min(glad, 1.3) * smoothstep(0.001, -0.004, localEye.y);
+  float squint = min(glad, 1.3) * mix(0.18, 0.68, smoothstep(0.001, -0.004, localEye.y));
   float closeBy = max(motion.x, squint) * lidWeight * smoothstep(-0.002, 0.005, localEye.z);
   float arc = max(0.0, 1.0 - localEye.x*localEye.x / 0.00022);
   float shutY = -0.0018 * arc + 0.00055 * smoothstep(-0.011,0.012,localEye.x);
@@ -118,15 +118,15 @@ export const animateSkin = `
   float along = mouth.x / lipShape.y;
   float level = mouth.y / (mouth.y > 0.0 ? 0.021 : 0.016);
   float near = front * exp(-level*level);
-  float bend = near * pow(along, 1.6) * exp(0.8 - 0.8*along*along);
+  float bend = near * along*along * exp(1.0 - along*along);
   float spread = near * along * exp(0.5 - 0.5*along*along);
   float lips = front * exp(-mouth.y*mouth.y / 0.00012) * exp(-along*along);
   vec2 apple = (vec2(mouth.x, localEye.y) - vec2(0.039, -0.031)) / vec2(0.017, 0.014);
   float cheek = front * exp(-dot(apple, apple));
-  transformed.y += bend * (glad * 0.0042 - sour * 0.0034) + cheek * glad * 0.0026
-                 - lips * mouth.y * (0.2 * glad + 0.1 * sour) + lips * sour * 0.0007
+  transformed.y += bend * (glad * 0.005 - sour * 0.0034) + cheek * glad * 0.0026
+                 - lips * mouth.y * ((mouth.y > 0.0 ? 0.34 : 0.14) * glad + 0.1 * sour) + lips * sour * 0.0007
                  - front * motion.w * 0.002 * exp(-abs(mouth.y+0.006)*80.0);
-  transformed.x += sign(vHead.x) * (spread * (glad * 0.0036 - sour * 0.0006) + cheek * glad * 0.0008);
+  transformed.x += sign(vHead.x) * (spread * (glad * 0.0058 - sour * 0.0006) + cheek * glad * 0.0008);
   transformed.z += cheek * glad * 0.0022 - bend * glad * 0.0024;
   // Obočí: zvedá se celé, jeho vnitřní konce zvlášť (smutek nahoru, vztek dolů) a stahuje se k sobě.
   float browUp = localEye.y - 0.021;

@@ -40,7 +40,7 @@ const fist = (bend) => Object.fromEntries(['index', 'middle', 'ring', 'pinky'].f
 export const MOODS = {
   neutral: { speed: 1, step: 1 },
   happy: { speed: 1.08, step: 1.03, swing: 1.15, look: -2, nerves: { rate: 1.2, size: 1.1, breath: 1.05 }, pose: { 'spine_03.flex': -4, 'clavicle.protract': -4, 'head.flex': 1 },
-    face: { smile: 1, brow: 0.12, droop: 0.04 } },
+    face: { smile: 1, droop: 0.04 } },
   sad: { speed: 0.82, step: 0.9, swing: 0.6, look: 9, nerves: { rate: 0.5, size: 0.7, breath: 0.9 },
     pose: { 'spine_02.flex': 5, 'spine_03.flex': 6, 'clavicle.protract': 8, 'neck_01.flex': 6, 'head.flex': 2, 'upperarm.flex': 9 },
     face: { smile: -0.9, inner: 1, pinch: 0.4, droop: 0.14 } },
