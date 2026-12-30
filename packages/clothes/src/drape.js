@@ -22,6 +22,7 @@ const PASSES = 2;
 const STRANDS = { narrow: 24, normal: 28, wide: 38, tunic: 28, shirt: 28, coat: 28, gambeson: 28, mail: 28 }; // pramenů po obvodu, u lemu nesmějí být řidší než noha
 const KNOT = 0.075;          // m, rozestup uzlů na prameni
 const STEP = 1 / 240;        // s, nejdelší krok simulace
+const MOST = 8;              // kroků na snímek; při nízké snímkové frekvenci se radši prodlouží, jinak by simulace scénu brzdila čím dál víc
 const REACH = 0.02;          // m, o kolik se smí noha posunout během jednoho kroku
 const ROUNDS = 4;            // průchodů vazbami v kroku
 const DRAG = 3.2;            // 1/s, tlumení houpání
@@ -666,7 +667,7 @@ export class Drape {
       push.set(push.x*cos - push.z*sin, push.y, push.x*sin + push.z*cos);
       speed.copy(now);
       for (let i = 0; i < legsTo.length; i++) far = Math.max(far, Math.abs(legsTo[i] - legsFrom[i]));
-      this.run(time, clamp(Math.ceil(Math.max(time / STEP, far / (REACH * scale))), 1, 30), push, floor, 1);
+      this.run(time, clamp(Math.ceil(Math.max(time / STEP, far / (REACH * scale))), 1, MOST), push, floor, 1);
     }
     origin.copy(at); this.yaw = yaw;
     legsFrom.set(legsTo); waistFrom.set(waistTo);

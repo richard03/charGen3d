@@ -59,3 +59,18 @@ for (const text of TEXTS) for (const gait of ['walkTo', 'runTo']) for (const [cl
   assert.ok(speed / n > 0.1, `${label}: vlasy jsou ztuhlé`);
   assert.ok(shake / n < 50, `${label}: vlasy se třepou`);
 }
+
+// Vysoké kouty: pramínky u linie končí na temeni a nečtou mimo mapu hlavy.
+{
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(fs.readFileSync(new URL('../packages/character/src/body/models/body_male_lod0.glb', import.meta.url))).buffer, '');
+  const meshes = [];
+  scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
+  const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000), rig = new Rig(scene, skin), shape = new BodyShape(rig, meshes, 'male');
+  shape.apply({});
+  const hair = new Hair({ sex: 'male', skins: [skin], rig, shape }, new THREE.MeshStandardMaterial(), null);
+  const { groom } = readDescription('Muž. Kouty.', 'male').character;
+  for (const thinning of [0, 0.3, 0.5, 0.75, 1]) {
+    hair.build(groom, { thinning });
+    assert.ok(hair.mesh.geometry.attributes.position.array.every(Number.isFinite), `Kouty, řídnutí ${thinning}: neplatné souřadnice`);
+  }
+}

@@ -1024,7 +1024,7 @@ export class Hair {
       const start = this.rowAt(phi, scalpLine(hair, phi) - random() ** 2 * 0.0045);
       const sweep = side * (0.015 + random() * 0.115);
       const fine = random() < 0.32;
-      const depth = fine ? 0.8 + random() * 1.8 : 2.8 + random() * 3.5;
+      const depth = Math.min(start, fine ? 0.8 + random() * 1.8 : 2.8 + random() * 3.5); // nejdál k temeni, dál mapa hlavy nesahá
       const height = 0.001 + random() * (0.003 + hair.messy * 0.002);
       const width = (0.00034 + random() * 0.00035) * scale;
       const u = random();
