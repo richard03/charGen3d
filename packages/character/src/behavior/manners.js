@@ -21,7 +21,6 @@ export const STYLES = {
   sneaky: { speed: 0.6, step: 0.72, lift: 2, roll: 0.5, swing: 0.3, width: -0.015, pose: { 'root.drop': 0.085, 'spine_01.flex': 9, 'spine_02.flex': 9, 'neck_01.flex': 4, 'head.flex': -16,
     'clavicle.elevate': 5, 'upperarm.flex': 24, 'lowerarm.flex': 48 } },
   shuffling: { speed: 0.76, step: 0.55, lift: 0.3, roll: 0.45, swing: 0.4, toe: 4, pose: { 'spine_02.flex': 5, 'spine_03.flex': 4, 'head.flex': -3, 'root.drop': 0.012 } },
-  waddling: { speed: 0.94, step: 0.72, width: 0.04, toe: 13, swing: 0.6, sway: 11, pose: { 'upperarm.abduct': 9, 'spine_01.flex': -3 } },
 };
 
 export const POSTURES = {

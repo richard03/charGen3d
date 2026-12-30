@@ -8,7 +8,7 @@ export const BEHAVIOR = {
     angry: ['naštvaná', 'Naštvaná nálada.'], scared: ['vystrašená', 'Vystrašená nálada.'] } },
   pace: { label: 'Tempo chůze', group: 'Pohyb', values: { normal: ['běžná'], slow: ['pomalá', 'Pomalá chůze.'], fast: ['rychlá', 'Rychlá chůze.'] } },
   style: { label: 'Styl chůze', group: 'Pohyb', values: { normal: ['běžný'], casual: ['ležérní', 'Ležérní krok.'], energetic: ['energický', 'Energický krok.'], military: ['vojenský', 'Vojenský krok.'],
-    sneaky: ['kradmý', 'Kradmý krok.'], shuffling: ['šouravý', 'Šouravý krok.'], waddling: ['kolébavý', 'Kolébavý krok.'] } },
+    sneaky: ['kradmý', 'Kradmý krok.'], shuffling: ['šouravý', 'Šouravý krok.'] } },
   trouble: { label: 'Potíže', group: 'Pohyb', values: { none: ['žádné'], limp: ['kulhá', 'Kulhá'], hobble: ['belhá se', 'Belhá se'], stagger: ['vrávorá', 'Vrávorá.'] } },
   leg: { label: 'Bolavá noha', group: 'Pohyb', values: { left: ['levá', 'na levou nohu.'], right: ['pravá', 'na pravou nohu.'] } },
   posture: { label: 'Držení těla', group: 'Pohyb', values: { relaxed: ['uvolněné'], upright: ['vzpřímené', 'Vzpřímené držení těla.'], hunched: ['shrbené', 'Shrbené držení těla.'] } },
@@ -26,7 +26,9 @@ export const lame = ({ trouble }) => trouble === 'limp' || trouble === 'hobble';
 export function loadBehavior(value, invalid) {
   if (value === undefined) return { ...DEFAULT_BEHAVIOR };
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('behavior');
-  if (value.activity === 'stretch') value = { ...value, activity: 'stand' }; // zrušená činnost ze starších souborů
+  // Zrušená činnost a styl chůze ze starších souborů.
+  if (value.activity === 'stretch') value = { ...value, activity: 'stand' };
+  if (value.style === 'waddling') value = { ...value, style: 'normal' };
   for (const [key, v] of Object.entries(value)) {
     if (!Object.hasOwn(BEHAVIOR, key) || typeof v !== 'string' || !Object.hasOwn(BEHAVIOR[key].values, v)) invalid(`behavior.${key}`);
   }
@@ -55,7 +57,6 @@ const RULES = [
   ['style', 'military', `(?:vojensk|pochodov)\\w*${WALK}|chodi (?:vojensky|jako vojak)|pochoduj\\w*`],
   ['style', 'sneaky', `(?:kradm|plizi)\\w*${WALK}|chodi kradmo|(?:se (?:plizi|krade)|(?:plizi|krade) se)`],
   ['style', 'shuffling', `sourav\\w*${WALK}|chodi souravo|(?:se soura|soura (?:se|nohama|nohy))`],
-  ['style', 'waddling', `(?:kolebav|kachni)\\w*${WALK}|chodi (?:kolebave|jako kachna)|(?:se koleba|koleba se)`],
   ['pace', 'slow', `(?:pomal|loudav)\\w*${WALK}|chodi pomalu|louda se|se louda`],
   ['pace', 'fast', `(?:rychl|svizn)\\w*${WALK}|chodi (?:rychle|svizne)`],
   // Přídavné jméno u části obličeje („smutné oči“, „veselý výraz“) popisuje vzhled, u člověka jeho naladění.
