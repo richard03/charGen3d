@@ -144,13 +144,18 @@ for (const sex of ['male', 'female']) for (const [name, shape] of Object.entries
   const brain = make(sex, { arms }, shape);
   const t0 = performance.now();
   brain.rig.setBones(new Map(Object.entries(brain.base)));
-  const { error } = solveArms(brain.rig, arms);
+  const { pose, error } = solveArms(brain.rig, arms);
   const ms = performance.now() - t0;
   run(brain, 3);
   brain.rig.setBones(brain.pose);
   const push = Math.max(...armContacts(brain.rig));
   console.log(`${sex} ${name} ${arms}: odchylka ${(error * 100).toFixed(1)} cm, odtlačení ${push.toFixed(1)}°, ${ms.toFixed(0)} ms`);
   assert.ok(error < 0.06 && push < 14, `${sex} ${name} ${arms}`);
+  // Ruce za zády volně visí: zápěstí rovná, lokty jen pokrčené a ne vytrčené dozadu.
+  if (arms === 'behind') for (const f of ['l', 'r']) {
+    const [wrist, bend, elbow, back] = [`hand_${f}.flex`, `hand_${f}.deviate`, `lowerarm_${f}.flex`, `upperarm_${f}.flex`].map((ch) => pose[ch]);
+    assert.ok(Math.abs(wrist) < 30 && Math.abs(bend) < 15 && elbow < 70 && back > -40, `${sex} ${name}: zalomené ruce za zády (${[wrist, bend, elbow, back].map(Math.round)})`);
+  }
 }
 
 // Plynulost: každá hodnota chování projde chůzí, gestem i klidem bez trhnutí a s chodidly na zemi.

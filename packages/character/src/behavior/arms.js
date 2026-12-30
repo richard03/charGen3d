@@ -10,6 +10,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 // Kam patří zápěstí, kam míří prsty a dlaň (souřadnice postavy: x doleva, y nahoru, z dopředu; pro levou ruku,
 // pravá je zrcadlově) a výchozí odhad úhlů, od kterého se hledá. k.skin(výška nad pánví): obrys trupu v té výšce.
 // first: ruka, která leží u těla, druhá se jí pak vyhne. shoulder: ramena se s pažemi pohnou také.
+// ease: jak moc má zápěstí zůstat rovné.
 const PLACES = {
   hips: {
     wrist: (k) => { const s = k.skin(0.075); return [s.half + 0.028 * k.size, s.y, s.z + 0.03 * k.size]; },
@@ -33,17 +34,19 @@ const PLACES = {
   },
   behind: {
     first: 'r',
-    // Hřbet pravé ruky leží na kříži, levá ruka v její dlani.
+    // Paže volně visí a ruce se potkají nad hýžděmi: hřbet pravé leží na těle, levá v její dlani. Zápěstí jsou rovná.
     wrist: (k, left) => {
-      const s = k.skin(left ? 0.05 : 0.025);
-      return [0.055 * k.size + 0.45 * Math.max(0, s.half - 0.17 * k.size), s.y, s.z - s.back - (left ? 0.044 : 0.018) * k.size];
+      const x = 0.05 * k.size + 0.15 * Math.max(0, k.skin(0).half - 0.17 * k.size), height = Math.max(-0.12, k.hang) + (left ? 0.025 : 0);
+      const { y, z } = k.behind(x, height, 0.66 * k.arm);
+      return [x, y, z - (left ? 0.03 : 0.002) * k.size];
     },
-    fingers: [-0.88, -0.45, 0], palm: [0, 0, -1], aim: 1,
-    shoulder: { protract: -10 },
-    guess: { flex: -22, abduct: 16, rotate: -60, elbow: 70, twist: -40, wrist: 0, deviate: 0 },
-    curl: 26,
+    fingers: (left) => (left ? [-0.72, -0.69, 0] : [-0.62, -0.78, 0]), palm: [0, 0, -1], aim: 0.35, ease: 4,
+    shoulder: { protract: -5 },
+    guess: { flex: -14, abduct: 12, rotate: -50, elbow: 40, twist: -30, wrist: 0, deviate: 0 },
+    curl: 24,
   },
 };
+const HANG = 0.86; // výška ramene nad zápěstím jako díl délky paže
 const VARS = [['upperarm', 'flex', 'flex'], ['upperarm', 'abduct', 'abduct'], ['upperarm', 'rotate', 'rotate'], ['lowerarm', 'flex', 'elbow'],
   ['hand', 'rotate', 'twist'], ['hand', 'flex', 'wrist'], ['hand', 'deviate', 'deviate']];
 
@@ -71,6 +74,21 @@ export function solveArms(rig, place) {
       const t = clamp((y - a.at.y) / (b.at.y - a.at.y), 0, 1);
       const mix = (key) => a[key] + (b[key] - a[key]) * t;
       return { y, z: a.at.z + (b.at.z - a.at.z) * t, half: mix('half'), front: mix('front'), back: mix('back') };
+    },
+    // Výška nad pánví, kam dosáhne zápěstí volně visící, lehce pokrčené paže: dlouhé paže mají ruce níž.
+    get hang() {
+      const [shoulder, elbow, wrist] = ['upperarm_r', 'lowerarm_r', 'hand_r'].map((name) => new THREE.Vector3().setFromMatrixPosition(rig.joints.get(name).bone.matrixWorld).applyMatrix4(inverse));
+      return (shoulder.y - rings[1].at.y - HANG * (shoulder.distanceTo(elbow) + elbow.distanceTo(wrist))) / size;
+    },
+    // Místo za zády (x do strany), kde se kulička s poloměrem r právě dotkne těla nebo sukně.
+    behind(x, height, r) {
+      const { y, z } = k.skin(height);
+      let [near, far] = [z, z - 0.5 * size];
+      for (let i = 0; i < 12; i++) {
+        const middle = (near + far) / 2;
+        if (obstacles.overlap(v.set(x, y, middle), r) > 0) near = middle; else far = middle;
+      }
+      return { y, z: far };
     },
   };
   const pick = (value, left) => (typeof value === 'function' ? value(left) : value);
@@ -120,7 +138,7 @@ export function solveArms(rig, place) {
       for (const [t, r] of ARM_POINTS) { v.lerpVectors(elbow, wrist, t); sum += touch(r * arm); }
       v.copy(wrist).addScaledVector(along, PALM.along * size);
       sum += touch(PALM.radius * arm);
-      for (let i = 0; i < x.length; i++) sum += 0.25 * ((x[i] - guess[i]) / 30) ** 2;
+      for (let i = 0; i < x.length; i++) sum += 0.25 * (i > 4 ? spec.ease ?? 1 : 1) * ((x[i] - guess[i]) / 30) ** 2;
       return sum;
     };
     // Postupné zkoušení jednotlivých kloubů se zmenšujícím se krokem, z několika začátků: jeden by mohl uváznout za překážkou.
