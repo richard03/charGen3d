@@ -12,7 +12,7 @@ Postava (i s chováním), oblečení, scéna a jejich společné nástroje jsou 
 
 ## Scéna
 
-Aplikace se otevře na záložce **Scéna**, kde stojí Adam, Barbora, Cyril, David a Eva s náhodným vzhledem a oblečením. Křížek vedle jména postavu ze scény odebere. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
+Aplikace se otevře na záložce **Scéna**, kde stojí Adam, Barbora, Cyril, David a Eva s náhodným vzhledem, oblečením a chováním. Křížek vedle jména postavu ze scény odebere. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
 
 Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běží. Příkaz „běž“ ji rozběhne rovně, dokud neřeknete „stůj“ nebo nenarazí na překážku. Když za běhu kliknete jinam, bez zastavení zatočí a doběhne tam. Otočí se jedním krokem: hlava jde napřed a stojná noha se protočí na špičce. Před chůzí je otočení součástí vykročení. Chůze i běh vycházejí z veřejných měření skutečných lidí (`packages/character/src/behavior/gait.js`): odvíjení chodidel, ohyb kolen a pohyb pánve se mění s délkou kroku. Při běhu tempo a styl chůze neplatí. Kulhání, belhání, vrávorání a nálada běh zpomalují nebo mění.
 
@@ -35,7 +35,7 @@ Když popis ženy o líčení mlčí, dostane oční stíny a barvu rtů náhodn
 Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a vlastní barvy převádí na nejbližší slovní výrazy. Výraz tváře, směr pohledu a póza jsou dočasné.
 
 - **Zpět a Znovu** procházejí až 80 stavů vzhledu. Mimo vstupní pole fungují také Ctrl/Cmd+Z a Ctrl/Cmd+Shift+Z.
-- **Náhodná postava** vytvoří postavu podle krátkého náhodného popisu.
+- **Náhodná postava** vytvoří postavu podle krátkého náhodného popisu a vylosuje jí i chování. Oblečení zůstane.
 - **Náhodně generovat** na kartě **Obličej** vybere jeden hlavní rys a nejvýše dva doplňkové. Věk, tělo, účes, barvy a oblečení zůstanou stejné.
 - **Špičatost uší** má rozsah od −100 (zaoblené) do +100 (mírně špičaté). Nula zachovává původní tvar. Při načtení staršího JSON se hodnota +40 převede na +100 a vyšší hodnoty se omezí na stejné maximum.
 - **Uložit TXT** uloží český popis. Po načtení se mohou odstíny a jemné proporce mírně lišit.

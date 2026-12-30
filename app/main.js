@@ -1150,8 +1150,9 @@ function generateFrom(text) {
   commit();
   report('');
 }
-// Nová postava z krátkého náhodného popisu (pohlaví, pár základních charakteristik a zvláštních rysů).
-// Pohlaví se losuje také; dílčí náhody níž ho nechávají. Oblečení zůstane (má vlastní náhodu), popis ho nejmenuje.
+// Nová postava z krátkého náhodného popisu (pohlaví, pár základních charakteristik a zvláštních rysů)
+// a s náhodným chováním, které popis nejmenuje.
+// Pohlaví se losuje také; dílčí náhody níž ho nechávají. Oblečení zůstane (má vlastní náhodu), popis ho také nejmenuje.
 const RANDOM = {};
 RANDOM.character = () => {
   const who = Math.random() < 0.5 ? 'male' : 'female';
@@ -1162,8 +1163,8 @@ RANDOM.character = () => {
     const bottom = outfit.find((g) => g.item === 'braies');
     if (who === 'female' && bottom) outfit.splice(1, 0, piece('bandeau', bottom.color));
     outfits[who] = outfit;
-    behaviors[who] = { ...behaviors[sex] };
   }
+  behaviors[who] = randomBehavior();
   textDressed = textBehaved = false;
   generateFrom(randomDescription(who));
 };
