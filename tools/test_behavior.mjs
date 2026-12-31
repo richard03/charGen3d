@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { Rig } from '../packages/character/src/skeleton/rig.js';
-import { armContacts, capsuleOverlap, Obstacles, PALM } from '../packages/character/src/skeleton/contacts.js';
+import { ARM_POINTS, armContacts, capsuleOverlap, Obstacles, PALM } from '../packages/character/src/skeleton/contacts.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { Brain } from '../packages/character/src/behavior/brain.js';
 import { parseCommand } from '../packages/character/src/behavior/commands.js';
@@ -216,6 +216,21 @@ function fingersInside(rig) {
   return worst / size;
 }
 
+// Předloktí ani dlaně založených rukou neprocházejí druhým předloktím, které je u lokte silnější. Vrací průnik v metrech.
+function forearmsInside(rig) {
+  const { size, radii } = rig.build;
+  const arm = (radii?.arm ?? 0.038) * size;
+  const at = (joint) => new THREE.Vector3().setFromMatrixPosition(rig.joints.get(joint).bone.matrixWorld);
+  const [elbow, wrist] = [at('lowerarm_l'), at('hand_l')];
+  const middle = elbow.clone().lerp(wrist, 0.5);
+  let worst = -Infinity;
+  for (const [t, r] of ARM_POINTS) {
+    const point = at('lowerarm_r').lerp(at('hand_r'), t);
+    worst = Math.max(worst, capsuleOverlap(point, r * arm, [elbow, middle, 0.95 * arm]), capsuleOverlap(point, r * arm, [middle, wrist, 0.75 * arm]));
+  }
+  return worst / size;
+}
+
 // Ruce dojdou na místo a tělo je odtud neodtlačuje.
 for (const sex of ['male', 'female']) for (const [name, shape] of Object.entries(SHAPES)) for (const arms of ['hips', 'crossed', 'behind']) {
   const brain = make(sex, { arms }, shape);
@@ -227,12 +242,18 @@ for (const sex of ['male', 'female']) for (const [name, shape] of Object.entries
   brain.rig.setBones(brain.pose, arms === 'behind');
   const push = Math.max(...armContacts(brain.rig));
   console.log(`${sex} ${name} ${arms}: odchylka ${(error * 100).toFixed(1)} cm, odtlačení ${push.toFixed(1)}°, ${ms.toFixed(0)} ms`);
-  assert.ok(error < 0.06 && push < 14, `${sex} ${name} ${arms}`);
+  // Založené ruce ustoupí druhé paži, cíl zápěstí proto minou víc.
+  assert.ok(error < (arms === 'crossed' ? 0.08 : 0.06) && push < 14, `${sex} ${name} ${arms}`);
   {
     const still = make(sex, { arms }, shape).rig;
     still.setBones(new Map(Object.entries({ ...brain.base, ...pose })), Number(arms === 'behind'));
     const deep = fingersInside(still);
     if (process.argv.includes('--detail')) console.log(`  prsty ${(deep * 100).toFixed(1)} cm`);
+    if (arms === 'crossed') {
+      const through = forearmsInside(still);
+      if (process.argv.includes('--detail')) console.log(`  předloktí ${(through * 100).toFixed(1)} cm`);
+      assert.ok(through < 0.012, `${sex} ${name}: předloktí se prolínají o ${(through * 100).toFixed(1)} cm`);
+    }
     assert.ok(deep < 0.012, `${sex} ${name} ${arms}: prsty jsou ${(deep * 100).toFixed(1)} cm uvnitř`);
   }
   // Ruce za zády: lokty jsou u těla, pravá ruka drží levé předloktí a nic není zalomené.

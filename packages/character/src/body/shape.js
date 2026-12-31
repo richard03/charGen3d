@@ -66,7 +66,7 @@ const upper = {
   noseSize: 0.78, noseBulb: 0.8, noseWidth: 0.85, noseTip: 0.85,
   earOut: 0.72, earSize: 0.8, neckWidth: 0.78,
 };
-const lower = { mouthCorners: 0.72, jawWidth: 0.82, eyeOpen: 0.8 };
+const lower = { mouthCorners: 0.72, jawWidth: 0.82 };
 
 export function shapeValue(key, value) {
   const max = (value < 0 ? lower : upper)[key] ?? 1;

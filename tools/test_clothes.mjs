@@ -237,6 +237,11 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       wardrobe.update([long, ...others.map((name) => piece(name))]);
       assert.equal(wardrobe.parts.has('shirt:tube'), tube, `${sex}: šosy košile s ${others}`);
     }
+    // Sukně leží přes zastrčenou košili každé délky, takže je vidět celá až k pasu.
+    for (const length of ['waist', 'hip', 'above']) {
+      wardrobe.update([piece('shirt', undefined, { length }), piece('skirt')]);
+      assert.equal(wardrobe.parts.get('skirt:tube').cloth.hidden, 0, `${sex} ${lod}: košile (${length}) uřízla vršek sukně`);
+    }
     // Svrchní kusy leží přes šosy košile, i když se látka po oblečení usadí.
     for (const [outer, options] of [['vest'], ['coat'], ...['gambeson', 'mail'].flatMap((item) => ['hip', 'thigh'].map((length) => [item, { length }]))]) {
       wardrobe.update([long, piece(outer, undefined, options)]);

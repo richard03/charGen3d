@@ -13,7 +13,7 @@ import { BodyField } from './collide.js';
 import { HeadSurface, curve } from './surface.js';
 import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
 import { addFaces, planBase, planStrands } from './detail.js';
-import { tucked, growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache, growWisps, looseEnds } from './strands.js';
+import { crownFill, crownLift, tucked, growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache, growWisps, looseEnds } from './strands.js';
 import { BeardPainting, PAINTED, RELIEF, canPaint } from './painted.js';
 import { beardLength, hairLength, hasBeard, hasHair } from './styles.js';
 import { BROW_AREA, TIP, drawBrow, hairTextures, randomizer } from './textures.js';
@@ -918,6 +918,7 @@ export class Hair {
 
     // Viditelnou tloušťku tvoří prameny, plášť pod nimi je tenčí a tmavší. Ježka nese plášť sám.
     const bodyOf = spiky ? full : full * 0.42;
+    const filled = crownLift(hair, loose, full);
 
     // Tloušťka účesu v místě q.
     const thickness = (q, c, along) => {
@@ -925,6 +926,7 @@ export class Hair {
       const top = THREE.MathUtils.smootherstep(q.y, curve(TOP_LINE, az) - 0.045, curve(TOP_LINE, az) + 0.035); // bez schodu mezi temenem a boky
       let t = bodyOf * (loose ? 1 : lerp(hair.sides, 1, top));
       if (!tied) t *= lerp(0.85, 1.2, top);
+      t += filled * crownFill([q.x, q.y, q.z]);
       if (hair.comb === 'back' && !tied) t += Math.min(length, 0.09) * 0.2 * hair.volume * smoothstep(q.z, 0.04, 0.12) * top; // vyčesané čelo
       if (part !== undefined && q.z > -0.01) t *= 1 - 0.7 * bump(q.x - part, 0.011) * top;
       // Hrubé vlny a chomáče místo jednotlivých pramenů.

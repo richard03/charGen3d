@@ -219,7 +219,8 @@ export class FaceShape {
     let front = dz;
     if (p.eyeOpen || p.eyeShape) {
       // Víčko klouže po kouli: co ubere na výšce, přidá dopředu.
-      const opening = p.eyeOpen * (p.eyeOpen > 0 ? 0.34 : 0.5) * fade(d, 0.0145, p.eyeOpen > 0 ? 0.034 : 0.025);
+      // Přivření u dorazu zesílí, aby z očí zbyla úzká štěrbina.
+      const opening = (p.eyeOpen > 0 ? 0.34 * p.eyeOpen : 0.45 * p.eyeOpen - 0.27 * p.eyeOpen ** 4) * fade(d, 0.0145, p.eyeOpen > 0 ? 0.034 : 0.025);
       // Natočení kolem osy X zachová poloměr i u koutků, kde je víčko téměř kolmé.
       const flank = step(Math.abs(dx), 0.001, 0.011) * fade(Math.abs(dx), 0.011, 0.016);
       const curve = 0.26 * (p.eyeShape ?? 0) * flank * fade(d, 0.0145, 0.023);

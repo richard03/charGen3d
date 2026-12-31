@@ -426,7 +426,7 @@ function maskSkirts(parts, shape) {
   // behind: totéž vzadu pod rozepnutým kabátem. Přední polovina zůstává, tu rozevřené šosy odkryjí.
   let behind = Infinity;
   const { centerZ } = landmarks(shape, true), back = (p, v) => p.getZ(v) < centerZ - 0.3 * Math.abs(p.getX(v));
-  for (const key of ['coat:tube', 'mail:tube', 'gambeson:tube', 'tunic:tube', 'shirt:tube', 'skirt:tube']) {
+  for (const key of ['coat:tube', 'mail:tube', 'gambeson:tube', 'tunic:tube', 'skirt:tube', 'shirt:tube']) { // zvenku dovnitř, sukně leží přes košili
     const mesh = parts.get(key), shell = parts.get(key.replace(':tube', ''));
     if (!mesh) {
       // Kus bez šosů (krátký kabát) leží na těle: co je pod ním výš než jeho lem, se nekreslí.

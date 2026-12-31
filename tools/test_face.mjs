@@ -18,6 +18,13 @@ assert.equal(readDescription('Baculatý androgynní obličej.', 'male').characte
   assert.ok(!/vykulen|vesel/.test(text), text);
 }
 
+// Šikmé oči jsou užší než přivřené a v popisu zůstanou šikmé.
+for (const sex of ['male', 'female']) {
+  const [slanted, narrow] = ['Šikmé oči.', 'Přivřené oči.'].map((text) => readDescription(text, sex).character);
+  assert.ok(slanted.shape.eyeOpen < narrow.shape.eyeOpen && slanted.shape.eyeTilt > 0.5);
+  assert.match(describe(slanted), /šikmé oči/i);
+}
+
 for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   const data = await fs.readFile(new URL(`../packages/character/src/body/models/body_${sex}_lod${lod}.glb`, import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '');

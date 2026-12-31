@@ -244,6 +244,15 @@ export function solveArms(rig, place) {
       for (const [t, r] of ARM_POINTS) { v.lerpVectors(elbow, wrist, t); sum += touch(r * arm, t === 0 ? spec.tuck : 0); }
       v.copy(wrist).addScaledVector(along, PALM.along * size);
       sum += touch(PALM.radius * arm, Number(behind && !left)); // levá leží v pravé dlani, ne na těle
+      // Založené paže se kříží šikmo, mezi čtyřmi body předloktí by křížení propadlo. Druhá paže se proto kontroluje hustěji.
+      if (!behind && laid.length) {
+        let most = 0;
+        for (let t = 0; t <= 1; t += 0.125) {
+          v.lerpVectors(elbow, wrist, t);
+          for (const c of laid) most = Math.max(most, capsuleOverlap(v, (1 - 0.34 * t) * arm, c));
+        }
+        sum += (most / (0.006 * size)) ** 2;
+      }
       if (behind) sum += (along.z / (left ? 0.25 : 0.12)) ** 2;
       for (let i = 0; i < x.length; i++) sum += 0.25 * (i > 4 ? spec.ease ?? 1 : 1) * ((x[i] - guess[i]) / 30) ** 2;
       return sum;
@@ -283,9 +292,10 @@ export function solveArms(rig, place) {
       ({ x } = search(x));
       cost(x);
     }
-    hands[side] = { world: world.clone(), arm: [[shoulder.clone(), elbow.clone(), arm * 1.1 + padding], [elbow.clone(), wrist.clone(), arm * 0.8]] };
+    const middle = elbow.clone().lerp(wrist, 0.5); // předloktí je u lokte silnější než u zápěstí
+    hands[side] = { world: world.clone(), arm: [[shoulder.clone(), elbow.clone(), arm * 1.1 + padding], [elbow.clone(), middle, arm], [middle, wrist.clone(), arm * 0.8]] };
     found[side] = x;
-    laid = [[shoulder.clone(), elbow.clone(), arm * 1.1], [elbow.clone(), wrist.clone(), arm * 0.75], [wrist.clone(), along.clone().multiplyScalar((behind ? 0.08 : 0.16) * size).add(wrist), arm * 0.5]]; // i s prsty, za zády jsou sevřené
+    laid = [[shoulder.clone(), elbow.clone(), arm * 1.1], [elbow.clone(), middle, arm * 0.95], [middle, wrist.clone(), arm * 0.75], [wrist.clone(), along.clone().multiplyScalar((behind ? 0.08 : 0.16) * size).add(wrist), arm * 0.5]]; // i s prsty, za zády jsou sevřené
     // Držená ruka je na místě, když její předloktí prochází dlaní té druhé.
     out[`error_${side}`] = behind && left ? Math.abs(capsuleOverlap(k.hold, 0, [wrist, v.lerpVectors(wrist, elbow, 0.5), 0])) : wrist.distanceTo(target);
     if (behind && !left) {

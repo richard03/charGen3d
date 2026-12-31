@@ -8,6 +8,8 @@ const SEAM = 540; // tady v shaderu (face/drawn.js) končí nos a začínají ú
 // Čísla předloh od nuly. Šrafovaný stín se od strniště nepozná podle tvaru, hustý knír od stínu také ne.
 const HATCHED = new Set([23, 30, 69]);
 const DENSE = new Set([6, 9, 10, 14, 22, 27, 41, 49, 67, 77, 89]);
+// Šrafovaný stín srostlý s obrysem chřípí: předloha → mnohoúhelník v bodech políčka, který se vymaže.
+const ERASED = { 81: [[118, 276], [136, 276], [132, 288], [130.5, 296], [131, 305], [135, 311], [142, 314.5], [152, 314.5], [158, 317], [167, 318], [169, 324], [165, 345], [112, 345]] };
 
 // Největší (sign 1) nebo nejmenší (sign −1) hodnota v kruhovém okolí.
 function spread(from, radius, sign) {
@@ -85,14 +87,51 @@ function clean(cell, tattooed, fringe) {
     const hair = !tattooed && high < (aside > 175 ? 205 : fringe ? 264 : 240) && y1 - y0 > 0.5 * (x1 - x0) && !(high > 150 && aside < 60);
     if (hair || Math.hypot(x1 - x0 + 1, y1 - y0 + 1) < limit) for (const k of part) gone[k] = 1;
   }
+  // Šrafy a tečky na boku nosu a vedle chřípí vypadají ve stylu 2D jako šmouhy. Leží na šedém stínu, který je slévá,
+  // proto se tahy hledají podle kontrastu proti němu. Hřbet, chřípí a dírky zůstanou.
+  const inked = (k) => src[k] < smooth[k] * 0.85;
+  seen.fill(0);
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || !inked(start)) continue;
+    const part = [start];
+    seen[start] = 1;
+    let [x0, x1, y0, y1] = [w, 0, h, 0];
+    for (let i = 0; i < part.length; i++) {
+      const x = part[i] % w, y = Math.floor(part[i] / w);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) {
+        const k = b * w + a;
+        if (!seen[k] && inked(k)) { seen[k] = 1; part.push(k); }
+      }
+    }
+    const X = Math.abs((x0 + x1 + 1) / 2 - w / 2) / S, Y = (y0 + y1) / 2 / S;
+    const flank = X > 16 && X < 92 && Y > 385 && Y < 452, beside = X > 58 && X < 112 && Y > 508 && Y < 575;
+    if ((flank || beside) && Math.hypot(x1 - x0 + 1, y1 - y0 + 1) < 34 * S) for (const k of part) gone[k] = 1;
+  }
   const wide = spread(gone, 2, 1);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const k = y * w + x, X = Math.abs(x + 0.5 - w / 2) / S, Y = y / S;
     let value = wide[k] ? Math.max(src[k], smooth[k]) : src[k];
     // Na čele a po stranách tváře zůstanou jen tenké tahy, plochy tam jsou stíny od vlasů a okraj hlavy předlohy.
     const flat = Math.max(1 - step(205, 235, Y), step(130, 190, X) * step(385, 430, Y), step(215, 245, X));
-    value += (Math.min(SKIN, value * SKIN / Math.max(1, smooth[k])) - value) * flat;
+    // Šedý stín vržený vedle chřípí by se na jiné tváři utrhl od nosu. Černý zůstane, splývá s obrysem chřípí.
+    const cast = step(56, 72, X) * (1 - step(110, 130, X)) * step(440, 470, Y) * step(0.35, 0.6, smooth[k] / SKIN);
+    value += (Math.min(SKIN, value * SKIN / Math.max(1, smooth[k])) - value) * Math.max(flat, cast);
     cell[k] = value;
+  }
+}
+
+// Vymaže mnohoúhelník, okraj zjemní na dva body.
+function erase(cell, polygon) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let inside = false, near = Infinity;
+    polygon.forEach(([ax, ay], i) => {
+      const [bx, by] = polygon[(i + 1) % polygon.length];
+      if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+      const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+      near = Math.min(near, Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y));
+    });
+    if (inside) { const k = y * w + x; cell[k] += (Math.max(cell[k], SKIN) - cell[k]) * Math.min(1, near / 2 + 0.3); }
   }
 }
 
@@ -101,6 +140,7 @@ for (let n = 0; n < 92; n++) {
   const cell = fs.readFileSync(`dr/${n}.raw`), c = Math.floor(n / 3);
   if (!DENSE.has(n)) dropNoseShadow(cell, n);
   clean(cell, PORTRAITS[n][2].includes('t'), PORTRAITS[n][2].includes('f'));
+  if (ERASED[n]) erase(cell, ERASED[n]);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     atlas[((Math.floor(c / C) * h + y) * w * C + (c % C) * w + x) * 3 + n % 3] = Math.min(248, Math.round(cell[y * w + x] / 8) * 8);
   }

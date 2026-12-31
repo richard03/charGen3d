@@ -53,7 +53,7 @@ export const FACE_TOPICS = {
     ['vykulen|otevren|vytrestenen|vytresten|vyvalen|vydesen|vyjeven|udiven|prekvapen|rozsiren|poulen', '', { eyeOpen: 1, eyeDepth: 0.4 }],
     ['privren|prizmouren|prihmouren|uzk|ospal|unaven|zuzen|poloprivren|zavren|zasnen|lin|mdl|sterbinov|skviritkov', 'uzsi|linejsi', { eyeOpen: -0.8 }],
     ['mandlov|mandlovit|mandl|orientaln', '', { eyeShape: -0.8, eyeTilt: 0.5, eyeOpen: -0.3, eyeSize: 0.2 }, { whole: true }],
-    ['sikm|zesikmen|asijsk', '', { eyeTilt: 0.9, eyeOpen: -0.6 }], // šikmé oči jsou i nízké
+    ['sikm|zesikmen|asijsk', '', { eyeTilt: 0.7, eyeOpen: -1, eyeShape: -0.6 }], // úzká štěrbina, užší než přivřené oči
     ['kocic|lisc', '', { eyeTilt: 0.9, eyeOpen: -0.45 }, { whole: true }],
     ['smutn|svesen|povisl|povadl|melancholick|uplakan', '', { eyeTilt: -0.9 }],
     ['psi|stenec', '', { eyeTilt: -0.9 }, { whole: true }],

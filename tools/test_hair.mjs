@@ -1,4 +1,5 @@
 import { separate } from '../packages/character/src/hair/separate.js';
+import { crownFill } from '../packages/character/src/hair/strands.js';
 import assert from 'node:assert/strict';
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { BodyField } from '../packages/character/src/hair/collide.js';
@@ -47,4 +48,7 @@ separate([a, b], field);
 assert.ok(a.pos[1].distanceTo(b.pos[1]) > 0.005);
 assert.ok(a.pos[1].equals(a.prev[1]));
 assert.ok(a.pos[0].equals(b.pos[0]));
+// Volné vlasy mají objem i za temenem, aby hlava za ofinou nebyla seříznutá. Ofina a boky nic navíc nedostanou.
+assert.ok(crownFill([0, 0.1, -0.05]) > 0.9 && crownFill([0, 0.07, -0.08]) > 0.6);
+assert.ok(crownFill([0, 0.09, 0.07]) < 0.01 && crownFill([0.08, 0.02, 0]) < 0.01);
 console.log('Kolize vlasů v pořádku');

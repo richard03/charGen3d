@@ -264,6 +264,11 @@ function combing(hair, part) {
   };
 }
 
+// Temeno volných vlasů: u víru prameny teprve začínají a leží u kůže, dál se vrší. Bez podložení by hlava
+// za ofinou byla seříznutá. crownFill (0–1) říká, kde na hlavě (klidové souřadnice) objem přibude, crownLift kolik ho tam je.
+export const crownFill = ([, y, z]) => smoothstep(y, 0.035, 0.085) * (1 - smoothstep(z, 0.0, 0.05));
+export const crownLift = (hair, loose, body) => (loose && hair.tie === 'none' && !['balding', 'tonsure'].includes(hair.crown) ? 0.75 * body : 0);
+
 // Vlasy na hlavě. options: length (m), part, loose, bottom (výška střihu), body (tloušťka účesu), knots (místa uzlů), nape (výška vlasů na zátylku).
 export function growStrands(h, hair, { length, part, loose, bottom, body, knots, nape = null }) {
   const { surface } = h;
@@ -281,6 +286,7 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
   const count = Math.round((tied && !half ? 1500 : hanging ? 1500 : 3000) * lerp(0.8, 1.15, hair.volume) * (1 - 0.35 * (hair.thinning ?? 0)));
   // Rozpuštěné vlasy mají na temeni navíc krátké prameny. Dlouhým při menším počtu článků zbudou na hlavě rovné úseky,
   // které se zaříznou pod plášť, a temeno by bylo hladké.
+  const filled = crownLift(hair, loose, body);
   const crown = loose && !tied ? Math.round(count * 0.4) : 0;
   // Rozcuchané a vlnité vlasy se slepují do pramenů: každý vlas se ke konci přikloní k vůdčímu ve svém okolí.
   const gather = 0.92 * smoothstep(hair.messy + hair.curl, 0.2, 0.55);
@@ -341,8 +347,8 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
       }
         : ring ? (c, d) => d.set(0, Math.sign(0.078 - c[1]), 0)
           : (c, d) => { if (fringe) d.set((c[0] - (part ?? 0) * 0.5) * 3, -1, 0.6); else comb(c, d); d.add(turn); },
-      gap: (k, far) => 0.0006 + lerp(0.25, 1, smoothstep(rim + far * 0.6, 0, 0.035)) * (knot || ring || short ? (short ? body * lerp(0.5, 0.64, smoothstep(az, 0.7, 1.4)) + 0.0022 * depth : body * 0.42 + lift * depth) * smoothstep(far, 0, 0.014) * lerp(0.6, 1, near) * (1 - 0.35 * smoothstep(k, 0.6, 1)) // nad pláštěm po celé délce
-        : (lift * depth + raise * (0.5 + 0.5 * depth)) * smoothstep(far, 0, free ? 0.05 : reach * 0.35) * (free ? 1 : 1 - 0.35 * smoothstep(k, 0.6, 1))
+      gap: (k, far) => 0.0006 + lerp(0.25, 1, smoothstep(rim + far * 0.6, 0, 0.035)) * (knot || ring || short ? (short ? body * lerp(0.5, 0.64, smoothstep(az, 0.7, 1.4)) + filled * crownFill(q0) + 0.0022 * depth : body * 0.42 + lift * depth) * smoothstep(far, 0, 0.014) * lerp(0.6, 1, near) * (1 - 0.35 * smoothstep(k, 0.6, 1)) // nad pláštěm po celé délce
+        : (lift * depth + (free ? filled * crownFill(q0) : 0) + raise * (0.5 + 0.5 * depth)) * smoothstep(far, 0, free ? 0.05 : reach * 0.35) * (free ? 1 : 1 - 0.35 * smoothstep(k, 0.6, 1))
           + wild * 0.004 * seed * k)
         + (free && far > 0.02 ? 0.01 * bump(Math.atan2(Math.abs(q0[0]), q0[2] - 0.045) - 1.6, 0.3) * bump(q0[1] + 0.012, 0.035) : 0), // přes ucho
       falls: (c) => free && c[1] < Math.max(0.014, scalpLine(hair, Math.atan2(c[0], c[2] - 0.045)) + 0.012) && Math.atan2(Math.abs(c[0]), c[2] - 0.045) > fallsFrom,
