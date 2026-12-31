@@ -8,7 +8,7 @@ Aplikace se skládá ze šesti částí. Pět je samostatných balíčků, kter�
 | `@chargen/character` | 3D model postavy bez oblečení (tělo, obličej, vlasy, kostra), pohyb, příkazy, nálada a povaha, pózy, slovní popis, JSON, barvy postavy, export GLB, soubory modelů | common |
 | `@chargen/clothes` | Šatník, střihy, simulace látky, barvy a materiály oblečení, jeho popis a JSON | character, common |
 | `@chargen/scene` | 3D scéna s postavami, výběr a chůze klikáním, popis scény v JSON | character |
-| `@chargen/generators` | Náhodné generátory: celá postava, tělo, obličej, vlasy, barvy, líčení, oblečení, chování. Leží mimo `packages/`, ve složce `generators/` | character, clothes |
+| `@chargen/generators` | Náhodné generátory: celá postava, tělo, obličej, kresba obličeje, vlasy, barvy, líčení, oblečení, chování. Leží mimo `packages/`, ve složce `generators/` | character, clothes |
 | `app/` | Uživatelské rozhraní: panely, historie, ukládání souborů, ruční pózování, kreslený styl | všechny |
 
 Každý balíček má veřejné rozhraní v `index.js`, ostatní soubory jsou vnitřní. Hranice hlídá `node tools/test_modules.mjs`.

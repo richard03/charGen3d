@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  AUTOMATIC, BEHAVIOR, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
+  AUTOMATIC, BEHAVIOR, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, DRAWING, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
   GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT, NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, SCAR_PARAMS, Brain, inked, ageOf, appearance, behaviorIn,
   carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard, lame,
   naturalLips, paintedColors, parseCommand, pick, pickLabel, picked, tagColor,
@@ -13,7 +13,7 @@ import {
   tuckShader, underwear,
 } from '@chargen/clothes';
 import {
-  individualize, newSeed, randomBehavior, randomBody, randomColors, randomDescription, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
+  individualize, newSeed, randomBehavior, randomBody, randomColors, randomDescription, randomDrawing, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
 } from '@chargen/generators';
 import { countRegions, createSimplifier } from '@chargen/common';
 import { download, historyOf } from './files.js';
@@ -147,6 +147,8 @@ function reshape() {
 const outfits = { male: underwear('male'), female: underwear('female') };
 // Chování: jak plní příkazy a co dělá bez nich (viz modul chování).
 const behaviors = { male: { ...DEFAULT_BEHAVIOR }, female: { ...DEFAULT_BEHAVIOR } };
+// Kresba obličeje ve stylu 2D: { eyes, nose, cheeks }.
+const drawings = { male: {}, female: {} };
 const grooms = { male: emptyGroom(), female: emptyGroom() };
 const setGroom = (who, groom) => { grooms[who] = groomFor(who, groom); };
 function regroom() {
@@ -174,12 +176,13 @@ function setColor(part, color) {
 }
 
 // Tvar, účes a barvy dohromady, tak jak je popisuje text v levém panelu.
-const character = () => ({ shape: shapes[sex], groom: grooms[sex], colors: colors[sex], outfit: outfits[sex], behavior: behaviors[sex] });
-function setCharacter({ shape, groom, colors: painted, outfit, behavior }) {
+const character = () => ({ shape: shapes[sex], groom: grooms[sex], colors: colors[sex], drawing: drawings[sex], outfit: outfits[sex], behavior: behaviors[sex] });
+function setCharacter({ shape, groom, colors: painted, drawing, outfit, behavior }) {
   const changed = difference(character(), { shape, groom, colors: painted, outfit });
   if (changed.some((k) => !k.includes('.'))) shapes[sex] = shape; // tvar je nejdražší, přepočítá se jen při změně
   if (changed.some((k) => /^(hair|beard|brow)\.|^color\.hair/.test(k))) setGroom(sex, groom);
   colors[sex] = painted;
+  drawings[sex] = drawing;
   outfits[sex] = outfit;
   behaviors[sex] = behavior;
 }
@@ -253,7 +256,7 @@ function applyLook() {
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
   body.eyes.realism.value = toon.enabled || comic.enabled ? 0 : 1;
-  body.paint({ shape: shapes[body.sex], colors: colors[body.sex] });
+  body.paint({ shape: shapes[body.sex], colors: colors[body.sex], drawing: drawings[body.sex] });
   body.hair.show(surface === 'normal' ? surfaces.normal : null);
 }
 
@@ -457,6 +460,7 @@ function syncRows() {
   syncShape();
   syncHair();
   syncColor();
+  syncDrawing();
   syncClothes();
   syncBehavior();
   syncConfig();
@@ -752,7 +756,30 @@ const resetShape = (keys) => {
   queueShape();
 };
 $('#shapeReset').addEventListener('click', () => resetShape(BODY_KEYS));
-$('#faceReset').addEventListener('click', () => resetShape(FACE_KEYS));
+$('#faceReset').addEventListener('click', () => {
+  drawings[sex] = {};
+  resetShape(FACE_KEYS);
+});
+// Kresba obličeje: popis ji nejmenuje, proto má vlastní výběry mimo PICK_MENU.
+const drawingSet = Object.assign(document.createElement('fieldset'), { className: 'pickset' });
+drawingSet.append(Object.assign(document.createElement('legend'), { textContent: 'Kresba ve stylu 2D' }));
+const drawingRows = Object.entries(DRAWING).map(([part, { label, values }]) => {
+  const line = Object.assign(document.createElement('label'), { className: 'pick' });
+  const select = document.createElement('select');
+  select.append(new Option('bez kresby', ''), ...Object.entries(values).map(([id, [text]]) => new Option(text, id)));
+  select.addEventListener('change', () => {
+    const { [part]: _, ...rest } = drawings[sex];
+    drawings[sex] = select.value ? { ...rest, [part]: select.value } : rest;
+    queueShape();
+  });
+  line.append(Object.assign(document.createElement('span'), { textContent: label }), select);
+  drawingSet.append(line);
+  return { part, select };
+});
+$('#paneFace').append(drawingSet);
+function syncDrawing() {
+  for (const { part, select } of drawingRows) select.value = drawings[sex][part] ?? '';
+}
 
 // --- vlasy a vousy ---
 // Části nabídky, které patří jen jednomu pohlaví: vousy muži. Jednotlivé střihy hlídají značky v syncDescription.
@@ -1043,6 +1070,8 @@ function applyDescription() {
       person.shape = { ...person.shape, [key]: shapes[found][key] };
     }
     person = individualize(person, found, ops, seed);
+    // Kresbu tváře text také nejmenuje. Vybraná zůstane, dokud se nelosuje nová podoba.
+    if (seed === readSeed && Object.keys(drawings[found]).length) person.drawing = drawings[found];
     readSeed = seed;
     const dressed = clothesIn(text).text !== text.normalize('NFC');
     if (!dressed && !textDressed) person.outfit = outfits[found];
@@ -1082,11 +1111,12 @@ description.addEventListener('keydown', (e) => {
 // Jedna položka historie pro celé tažení posuvníku nebo potvrzený popis.
 // Napsaný popis patří k historii, dokud postavu popisuje: složený popis (written) pak odpovídá postavě.
 const ownText = () => (description.value !== written && written === compose() ? description.value : null);
-const snapshot = () => ({ sex, shapes, grooms, colors, outfits, behaviors, arrived, seed, textDressed, textBehaved, text: ownText() });
+const snapshot = () => ({ sex, shapes, grooms, colors, drawings, outfits, behaviors, arrived, seed, textDressed, textBehaved, text: ownText() });
 function restore(state) {
   Object.assign(shapes, state.shapes);
   Object.assign(grooms, state.grooms);
   Object.assign(colors, state.colors);
+  Object.assign(drawings, state.drawings);
   Object.assign(outfits, state.outfits);
   Object.assign(behaviors, state.behaviors);
   arrived = state.arrived;
@@ -1129,6 +1159,7 @@ function replacePerson(who, person, text = null) {
   shapes[who] = person.shape;
   outfits[who] = person.outfit;
   colors[who] = person.colors;
+  drawings[who] = person.drawing;
   behaviors[who] = person.behavior;
   setGroom(who, person.groom);
   setSex(who);
@@ -1182,7 +1213,7 @@ function replaceShapeKeys(fresh, keys) {
   return shape;
 }
 RANDOM.Shape = () => randomPart({ shape: replaceShapeKeys(randomBody(sex), BODY_KEYS) });
-RANDOM.Face = () => randomPart({ shape: randomFace(sex, shapes[sex]) });
+RANDOM.Face = () => randomPart({ shape: randomFace(sex, shapes[sex]), drawing: randomDrawing(sex, shapes[sex].age) });
 RANDOM.Hair = () => {
   const { groom, shape } = randomHair(sex);
   randomPart({ shape: replaceShapeKeys(shape, HAIR_KEYS), groom: { ...groom, color: grooms[sex].color } });
@@ -1236,9 +1267,9 @@ $('#exportGlb').onclick = async () => {
 };
 
 // Model postavy pro scénu.
-async function createStageCharacter({ sex, character: { shape, groom, colors, outfit } }) {
+async function createStageCharacter({ sex, character: { shape, groom, colors, drawing, outfit } }) {
   const model = await loadBody(sex, 0, { wire: false, onCount: () => {} });
-  model.setLook({ shape, groom, colors }, hairCover(model.shape, headCover(outfit)));
+  model.setLook({ shape, groom, colors, drawing }, hairCover(model.shape, headCover(outfit)));
   model.wardrobe.update(outfit);
   return model;
 }
@@ -1263,13 +1294,14 @@ function editPerson(person) {
     restore(structuredClone(session.state));
     remember = session.remember;
   } else {
-    const { sex: who, character: { shape, groom, colors: painted, outfit, behavior } } = structuredClone(person.look);
+    const { sex: who, character: { shape, groom, colors: painted, drawing, outfit, behavior } } = structuredClone(person.look);
     const both = (make) => ({ male: make('male'), female: make('female') });
     restore({
       sex: who,
       shapes: { ...both(() => ({})), [who]: shape },
       grooms: { ...both(emptyGroom), [who]: groomFor(who, groom) },
       colors: { ...both(() => ({ ...DEFAULT_COLORS })), [who]: painted },
+      drawings: { ...both(() => ({})), [who]: drawing },
       outfits: { ...both(underwear), [who]: outfit },
       behaviors: { ...both(() => ({ ...DEFAULT_BEHAVIOR })), [who]: behavior },
       arrived: null,

@@ -4,6 +4,7 @@
 // úprava textu změní jen to, co text nově řekne. Jednoznačný popis postavy je až JSON (saveConfig).
 import { ageOf, applyOps, emptyGroom, groomFor, newCharacter, readOps } from '@chargen/character';
 import { eyesWord, hairColorWord, mildSkinWord } from './colors.js';
+import { randomDrawing } from './drawing.js';
 import { COMMON_CUTS } from './hair.js';
 import { lipsWord, shadowLevel, shadowWord } from './makeup.js';
 import { choose, seeded } from './random.js';
@@ -44,5 +45,7 @@ export function individualize(character, sex, ops, seed) {
   // Barva vlasů jen jako barva: slovo „vlasy“ by holé hlavě vrátilo vlasy.
   if (!ops.some(recolors)) groom = { ...groom, color: applyOps(newCharacter(), readOps(hairColorWord(random('hair'))).ops).groom.color };
   const colored = applyOps({ ...character, shape, groom, colors }, extra.flatMap((text) => readOps(text, sex).ops).filter((op) => op.paint));
-  return { ...colored, groom: groomFor(sex, colored.groom) };
+  // Kresbu obličeje text nejmenuje. Postava bez tohoto doplňku ji nedostane.
+  const drawing = 'drawing' in character ? { drawing: randomDrawing(sex, shape.age, random('drawing')) } : {};
+  return { ...colored, groom: groomFor(sex, colored.groom), ...drawing };
 }

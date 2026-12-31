@@ -41,9 +41,20 @@ const { outfitPart } = await import('@chargen/clothes');
 const dressed = personWith([outfitPart]).loadText('Muž. Kalhoty.').character;
 assert.ok(dressed.outfit.some((g) => g.item === 'trousers') && !('behavior' in dressed));
 
+// Kresba obličeje pro styl 2D: přesně ji určuje JSON, starší soubor ji nemá a neznámý díl se odmítne.
+const { DRAWING, drawingPart } = await import('@chargen/character');
+const inkedOnly = personWith([drawingPart]);
+const config = (drawing) => JSON.stringify({ ...JSON.parse(inkedOnly.saveConfig(sex, inkedOnly.newCharacter(sex))), drawing });
+assert.deepEqual(inkedOnly.loadConfig(config({ eyes: 'gentle', nose: 'fine' })).character.drawing, { eyes: 'gentle', nose: 'fine' });
+assert.deepEqual(inkedOnly.loadConfig(config(undefined)).character.drawing, {});
+for (const wrong of [{ eyes: 'fine' }, { eyes: 'toString' }, { mouth: 'fine' }, [], null, 'gentle']) assert.throws(() => inkedOnly.loadConfig(config(wrong)), /drawing/);
+const { drawingCells } = await import('../packages/character/src/face/drawn.js');
+assert.deepEqual(drawingCells({}), [-1, -1, -1]);
+for (const [part, { values }] of Object.entries(DRAWING)) for (const id of Object.keys(values)) assert.equal(drawingCells({ [part]: id }).filter((cell) => cell >= 0).length, 1, id);
+
 // Generátory: každý jde použít sám, stejná náhoda dá stejný výsledek a vrátí jen svou část postavy.
 const g = await import('@chargen/generators');
-const { BEHAVIOR, COLOR_PARAMS, FACE_KEYS, HAIR_PARAMS, PARAMS } = await import('@chargen/character');
+const { ageOf, BEHAVIOR, COLOR_PARAMS, FACE_KEYS, HAIR_PARAMS, PARAMS } = await import('@chargen/character');
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const only = (shape, keys) => assert.ok(Object.keys(shape).every((key) => keys.includes(key)), Object.keys(shape).join());
 const names = (params) => params.map(([key]) => key);
@@ -58,6 +69,14 @@ for (const who of ['male', 'female']) {
     const colors = twice((random) => g.randomColors(who, random));
     only(colors.shape, names(COLOR_PARAMS));
     only(twice((random) => g.randomFace(who, {}, random)), FACE_KEYS);
+    for (const years of [18, 30, 47, 60, 90]) {
+      const drawing = twice((random) => g.randomDrawing(who, ageOf(years), random));
+      assert.deepEqual(Object.keys(drawing), Object.keys(DRAWING));
+      for (const [part, id] of Object.entries(drawing)) {
+        const [,, weights, [from, to]] = DRAWING[part].values[id];
+        assert.ok(weights[who === 'male' ? 0 : 1] > 0 && years >= from && years <= to, `${who} ${years}: ${id}`);
+      }
+    }
     assert.deepEqual(Object.keys(twice((random) => g.randomBehavior(random))), Object.keys(BEHAVIOR));
     const makeup = twice((random) => g.randomMakeup(who, colors.colors.skin, random));
     if (who === 'male') assert.ok(!makeup.lips && !makeup.shadow && !colors.colors.lips && !colors.colors.shadow);

@@ -3,6 +3,7 @@ export { randomCharacter, randomDescription } from './character.js';
 export { individualize, newSeed } from './individualize.js';
 export { randomBody } from './body.js';
 export { randomFace } from './face.js';
+export { randomDrawing } from './drawing.js';
 export { randomHair } from './hair.js';
 export { randomColors } from './colors.js';
 export { randomMakeup } from './makeup.js';

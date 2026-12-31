@@ -1,5 +1,6 @@
 import { latest, reduceCover, patchSurface, swapIndex } from '@chargen/common';
 import { skinFunctions, skinTone, skinWrinkles, skinMarks, inked, farFace, lidShade, bloodTint } from '../face/skin.js';
+import { drawingCells, drawnFace, drawnMap, drawnUniforms } from '../face/drawn.js';
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
 import { correctiveShader } from '../body/correct.js';
@@ -341,6 +342,7 @@ export class Hair {
     this.detail = { value: new THREE.Vector4() };
     this.marks = { value: new THREE.Vector4() }; // jizvy a propadlé tváře, viz skinMarks
     this.flush = { value: 0 }; // ruměnec tváří 0–1
+    this.drawn = { value: new THREE.Vector3(-1, -1, -1) }; // díly kresby pro styl 2D, viz face/drawn.js
     this.paintSkin(skinMaterial, body.life);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
   }
@@ -479,6 +481,8 @@ export class Hair {
       shader.uniforms.faceMarks = this.marks;
       shader.uniforms.inked = inked;
       shader.uniforms.skinFlush = this.flush;
+      shader.uniforms.drawnMap = drawnMap;
+      shader.uniforms.drawnCells = this.drawn;
       shader.uniforms.hairPaint = this.paint;
       shader.uniforms.browPaint = this.browPaint;
       const eye = this.surface.eye0.clone().sub(center0);
@@ -496,7 +500,7 @@ export class Hair {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
       this.patchSkin?.(shader);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec4 skinDetail; uniform vec4 faceMarks; uniform float inked; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform float lipStrength;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.fragmentShader = `${drawnUniforms}uniform vec4 motion; uniform vec4 skinDetail; uniform vec4 faceMarks; uniform float inked; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform float lipStrength;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
@@ -553,6 +557,7 @@ export class Hair {
         // Pigment a póry i mimo obličej, pod barvou rtů a vousů.
         diffuseColor.rgb *= 1.0 + texelDetail.r * vec3(0.10, 0.16, 0.18);
         float skinPores = texelDetail.b * 0.000055 + grain * 0.00002 + wrinkle * 0.001;
+        ${drawnFace}
         // Rty: obrys se srdíčkem nahoře a obloukem dole, koutky klesají.
         float lipMask = 0.0;
         if (vHead.z > 0.0) {
@@ -594,6 +599,11 @@ export class Hair {
       shader.fragmentShader = skinLighting(shader.fragmentShader)
         .replace('normal = skinBump(', 'skinThin = max(skinThin, smoothstep(70.0, 160.0, skinCurve) * step(0.17, length(vHead)));\n      normal = skinBump(');
     };
+  }
+
+  // Kresba obličeje { eyes, nose, cheeks }. Dokud se nenačte atlas, je tvář bez ní.
+  setDrawing(drawing) {
+    this.drawn.value.fromArray(drawnMap.value ? drawingCells(drawing) : [-1, -1, -1]);
   }
 
   // Postaví účes a vousy znovu podle parametrů a současného tvaru postavy.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadDrawn } from '../face/drawn.js';
 import { Eyes } from '../face/eyes.js';
 import { FaceMotion } from '../face/life.js';
 import { prepareBlood } from '../face/skin.js';
@@ -136,7 +137,7 @@ export class Body {
   }
 
   // Barvy a povrch kůže, očí a rtů. Barva vlasů je součást účesu.
-  paint({ shape, colors }) {
+  paint({ shape, colors, drawing }) {
     const { params } = this.shape;
     this.hair.detail.value.set(shape.freckles ?? 0, params.creases, oldness(params.age), params.character);
     this.hair.flush.value = shape.flush ?? 0;
@@ -144,13 +145,14 @@ export class Body {
     this.hair.marks.value.set(shape.scarEye ?? 0, shape.scarCheek ?? 0, shape.scarMouth ?? 0, hollow);
     this.eyes.color.value.set(colors.eyes);
     this.hair.setColors(colors);
+    this.hair.setDrawing(drawing);
   }
 
   // Celý vzhled postavy najednou. cover: pokrývka hlavy, viz Hair.build.
-  setLook({ shape, groom, colors }, cover = null) {
+  setLook({ shape, groom, colors, drawing }, cover = null) {
     this.applyShape(shape);
     this.hair.build(groom, this.shape.params, cover);
-    this.paint({ shape, colors });
+    this.paint({ shape, colors, drawing });
     for (const mesh of this.skins) mesh.material = this.hair.skinMaterial;
   }
 
@@ -224,7 +226,7 @@ export function createBodyLoader({ simplify, patchSkin, anisotropy = 1 } = {}) {
     // lod: 0 hrubší, 1 jemnější. wire: připravit i drátěnou síť. onCount: ohlásí změnu počtu trojúhelníků vlasů.
     async load(sex, lod = 0, { wire = false, onCount } = {}) {
       const [model, lines] = MODELS[sex][lod];
-      const [{ scene: root }, edges] = await Promise.all([gltf.loadAsync(model), wire ? loadEdges(lines) : null]);
+      const [{ scene: root }, edges] = await Promise.all([gltf.loadAsync(model), wire ? loadEdges(lines) : null, loadDrawn()]);
       return new Body(sex, root, { edges, surface: surfaces.clay, depth, wireMaterial, patchSkin, simplify, onCount });
     },
   };
