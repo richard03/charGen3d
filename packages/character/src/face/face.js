@@ -99,6 +99,8 @@ function aged(p) {
     eyeDepth: add('eyeDepth', -0.31 * m - 0.5 * f),
     eyeOpen: add('eyeOpen', -0.13 * m - 0.28 * old),
     cheeks: add('cheeks', -0.19 * c - 0.24 * old + 0.19 * young),
+    // Vysoko posazené lícní kosti jsou vidět: samy trochu vystoupí. Nízké zůstanou ploché.
+    cheekbones: add('cheekbones', 0.9 * Math.max(0, p.cheekHeight ?? 0)),
     lips: add('lips', -0.22 * c - 0.57 * old + 0.12 * young),
     noseLength: add('noseLength', 0.16 * c + 0.28 * old),
     noseWidth: add('noseWidth', 0.19 * c),
@@ -189,7 +191,7 @@ export class FaceShape {
     const { mouthWidth, jawWidth, eyeSpacing, cheeks, cheekbones } = params;
     this.width = clamp(mouthWidth + (0.055 * jawWidth + 0.095 * eyeSpacing) * (1 - Math.abs(mouthWidth)), -1, 1);
     this.boneWidth = 0.019 + 0.003 * cheeks;
-    this.boneLift = cheekbones * 0.0065 * (1 - 0.22 * Math.max(0, cheeks));
+    this.boneLift = cheekbones * (cheekbones > 0 ? 0.0085 : 0.0065) * (1 - 0.22 * Math.max(0, cheeks));
     this.active = FACE_KEYS.some((k) => params[k]) || this.old > 0 || this.sink > 0;
     this.atEye = [0, 0, 0];
     if (this.active) this.features(this.eye.x, 0, this.eye.z, this.atEye);
@@ -314,9 +316,12 @@ export class FaceShape {
       dy -= p.noseLength * 0.007 * step(below, 0.002, 0.034) * fade(below, 0.044, 0.062) * fade(ax, 0.018, 0.034) * across;
       dz += p.noseSize * (p.noseSize > 0 ? 0.013 : 0.009) * step(below, -0.004, 0.032) * fade(below, 0.039, 0.054) * fade(ax, 0.005, 0.024) * across;
       dx += ax * p.noseWidth * (p.noseWidth > 0 ? 0.34 : 0.3) * step(below, -0.004, 0.028) * fade(below, 0.045, 0.06) * fade(ax, 0.017, 0.04) * across;
-      dz += p.noseHump * 0.0055 * bell(below, 0.013, 0.011) * fade(ax, 0.003, 0.015);
+      // Orlí nos: hrb pod kořenem vystoupí nad přímku ke špičce a špička se pod ním skloní. Prohnutý hřbet stačí mírnější.
+      const hook = Math.max(0, p.noseHump);
+      dz += (p.noseHump > 0 ? 0.0085 * hook : 0.0055 * p.noseHump) * bell(below, 0.013 + 0.003 * hook, 0.011) * fade(ax, 0.003, 0.015);
       const end = bell(u, tip, 0.012) * fade(ax, 0.005, 0.02) * step(z, 0.135, 0.156);
-      dy += p.noseTip * 0.006 * end;
+      dy += (p.noseTip * 0.006 - hook * 0.003) * end;
+      dz -= hook * 0.001 * end;
       const bulb = p.noseBulb * (p.noseBulb > 0 ? 0.4 : 0.3) * bell(Math.hypot(ax, u - tip, (z - 0.152) * 0.8), 0, 0.013);
       dx += ax * bulb;
       dy += (u - tip) * bulb;
@@ -334,7 +339,9 @@ export class FaceShape {
       const fullness = clamp(p.lips + own - 0.45 * sunk, -1, 1.4) * bell(u, lip, 0.0115) * fade(ax, 0.014, 0.031);
       dy += (u - lip) * fullness * (fullness > 0 ? 0.4 : 0.6); // plné rty vystoupí víc dopředu než do výšky
       dz += fullness * (this.codex ? 0.003 : 0.0058);
-      dz += (p.mouthDepth ?? 0) * (p.mouthDepth > 0 ? 0.004 : 0.0055) * bell(u, lip, 0.017) * fade(ax, 0.02, 0.045);
+      // Zapadlá ústa berou s sebou i horní ret a kůži nad ním až k nosu.
+      dz += p.mouthDepth > 0 ? p.mouthDepth * 0.004 * bell(u, lip, 0.017) * fade(ax, 0.02, 0.045)
+        : -0.0085 * sunk * bell(u, lip + 0.003, 0.018) * fade(ax, 0.02, 0.045);
       // Zdvih koutků končí kousek za koutkem, jinak by se vráska táhla do tváře a ústa vypadala širší.
       const corner = this.corner;
       dy += p.mouthCorners * 0.006 * mouth * step(ax, 0.3 * corner, corner) * fade(ax, corner + 0.002, corner + 0.02);

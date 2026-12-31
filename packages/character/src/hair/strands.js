@@ -66,7 +66,7 @@ function lay(h, start, { flow, gap, length, step, falls, stop, side, guard = fal
 
 // Pásek podél bodů. Normály míří ven z hlavy a jsou napříč trochu vyklenuté, takže pramen vypadá oblý
 // a celý účes se stínuje jako jeden objem, ne jako hromada plochých pásků.
-function ribbon(h, points, { width, tone, spine, shell = 2, u, tilt = 0, swayOf = null, flat = false, coil = false, fuzz = false, hug = false }) {
+function ribbon(h, points, { width, tone, spine, shell = 2, u, tilt = 0, swayOf = null, flat = false, blunt = 0, smooth = 0, coil = false, fuzz = false, hug = false }) {
   if (points.length < 3) return;
   const { builder } = h;
   const last = points.length - 1;
@@ -79,12 +79,12 @@ function ribbon(h, points, { width, tone, spine, shell = 2, u, tilt = 0, swayOf 
     t.subVectors(points[Math.min(last, i + 1)].p, points[Math.max(0, i - 1)].p).normalize();
     side.crossVectors(t, n).normalize().multiplyScalar(Math.cos(tilt)).addScaledVector(n, Math.sin(tilt));
     const k = i / last;
-    const half = width * (1 - 0.8 * k ** 2.5);
+    const half = width * (1 - lerp(0.8, 0.15, blunt) * k ** 2.5); // blunt: rovně zastřižený konec
     const shade = tone * lerp(0.72, 1, smoothstep(k, 0, 0.3)) * lerp(1, 1.07, k);
     for (const across of [-1, 1]) {
       const at = p.clone().addScaledVector(side, across * half);
-      builder.vertex(at, u + across * half * 3, flat ? k * TIP : k, h.hairColor, shade, swayOf?.(points[i]) ? 0 : spine(at), swayOf?.(points[i]) ?? 0, 0, shell, 0, across, 0.35 + k * 5, side.clone().multiplyScalar(across * half).add(grow ?? ORIGIN));
-      builder.normal.set(builder.count - 1, (light ?? n).clone().addScaledVector(side, across * (light ? 0.3 : 0.55)).normalize()); // light: kam je pramen přivrácený světlu, když stojí nebo je pootočený
+      builder.vertex(at, u + across * half * 3, flat ? k * TIP : k * lerp(1, TIP, blunt), h.hairColor, shade, swayOf?.(points[i]) ? 0 : spine(at), swayOf?.(points[i]) ?? 0, 0, shell, 0, across, 0.35 + k * 5, side.clone().multiplyScalar(across * half).add(grow ?? ORIGIN));
+      builder.normal.set(builder.count - 1, (light ?? n).clone().addScaledVector(side, across * (light ? 0.3 : lerp(0.55, 0.12, smooth))).normalize()); // light: kam je pramen přivrácený světlu, když stojí nebo je pootočený
     }
   });
   builder.grid({ from: start, rows: last + 1, cols: 2, coil, fuzz, hug }); // lícem ven, jinak by se normály otočily do hlavy
@@ -269,6 +269,9 @@ function combing(hair, part) {
 export const crownFill = ([, y, z]) => smoothstep(y, 0.035, 0.085) * (1 - smoothstep(z, 0.0, 0.05));
 export const crownLift = (hair, loose, body) => (loose && hair.tie === 'none' && !['balding', 'tonsure'].includes(hair.crown) ? 0.75 * body : 0);
 
+// Rovné učesané vlasy: prameny leží vedle sebe a končí ve stejné výšce, 0 = vlnité nebo rozcuchané. Jen pro volné vlasy.
+export const sleekness = (hair, loose) => (loose ? (1 - smoothstep(hair.curl, 0, 0.2)) * (1 - smoothstep(hair.messy, 0.15, 0.55)) : 0);
+
 // Vlasy na hlavě. options: length (m), part, loose, bottom (výška střihu), body (tloušťka účesu), knots (místa uzlů), nape (výška vlasů na zátylku).
 export function growStrands(h, hair, { length, part, loose, bottom, body, knots, nape = null }) {
   const { surface } = h;
@@ -287,6 +290,7 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
   // Rozpuštěné vlasy mají na temeni navíc krátké prameny. Dlouhým při menším počtu článků zbudou na hlavě rovné úseky,
   // které se zaříznou pod plášť, a temeno by bylo hladké.
   const filled = crownLift(hair, loose, body);
+  const sleek = sleekness(hair, loose);
   const crown = loose && !tied ? Math.round(count * 0.4) : 0;
   // Rozcuchané a vlnité vlasy se slepují do pramenů: každý vlas se ke konci přikloní k vůdčímu ve svém okolí.
   const gather = 0.92 * smoothstep(hair.messy + hair.curl, 0.2, 0.55);
@@ -324,7 +328,7 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
     let reach = knot || ring || short ? lerp(0.05, 0.09, random()) : free ? 1.3 : Math.max(0.005 + 0.004 * left, length * fade * jitter * lerp(0.3, 1, left));
     if (fringe) reach = Math.max(reach, 0.12);
     const level = fringe ? lerp(0.058, 0.026, hair.fringe) + (random() - 0.5) * (0.008 + 0.02 * hair.messy) + 0.012 * smoothstep(az, 0.45, 0.72)
-      : (loose ? bottom : nape ?? 0) + (random() - 0.35) * (0.02 + 0.08 * hair.messy) + (hair.fringe && loose ? 0.16 * hair.messy * high * random() : 0);
+      : (loose ? bottom : nape ?? 0) + (random() - 0.35) * (0.02 + 0.08 * hair.messy) * (1 - 0.85 * sleek) + (hair.fringe && loose ? 0.16 * hair.messy * high * random() : 0);
     if (free && !fringe && (q.y < level + 0.012 || (az > 1.7 && q.y < 0.005))) continue; // pod hranou střihu, nebo schované pod padajícími vlasy
     // Kolik smí krátké vlasy přesáhnout přes vlasovou linii.
     const over = 0.002 + (az > 0.8 ? 0.006 + 0.45 * Math.max(0, reach - 0.02) : 0.25 * Math.max(0, reach - 0.035)) * (hair.crown === 'full' ? 1 : 0.5);
@@ -332,9 +336,9 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
     // Vyčesané čelo: prameny u linie nejdřív stoupají, pak se kladou dozadu.
     const rim = hair.crown === 'balding' ? curve(BALD_EDGE, az) - q.y : hair.crown === 'tonsure' ? TONSURE - q.y : 1; // u lysiny vlasy přiléhají
     const raise = hair.comb === 'back' && !knot && !ring && !short ? Math.min(length, 0.075) * 0.26 * hair.volume * smoothstep(q.z, 0.03, 0.1) * high : 0;
-    const wild = hair.messy * 0.8;
+    const wild = hair.messy * 0.8 * (1 - 0.9 * sleek);
     const turn = vec(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(short ? wild * 0.4 : wild);
-    const depth = 0.22 + 0.88 * rank;
+    const depth = lerp(0.22 + 0.88 * rank, 0.42 + 0.3 * rank, sleek);
     const points = lay(h, root, {
       length: reach,
       step: knot || ring || short ? reach / 6 : free || fringe ? 0.014 : Math.max(0.003, reach / 7),
@@ -368,7 +372,7 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
     ribbon(h, thin(points, moving ? (curls ? 18 : 11) : knot || short ? 6 : fringe || curls ? 8 : 5), {
       width: (knot || ring || short ? 0.0042 : lerp(0.0028, 0.0062, smoothstep(reach, 0.01, 0.12))) * lerp(0.3, 1, left ** 1.5) * (0.7 + 0.6 * random()) * s,
       tone: lerp(0.72, 1.06, rank) * (0.86 + 0.28 * random()),
-      spine, u: random(), tilt: (random() - 0.5) * (0.5 + hair.messy), shell: 1 + Math.floor(rank * 2.99), flat: Boolean(knot || ring || short), hug: Boolean(knot || ring || short), coil: curls && !knot && !ring,
+      spine, u: random(), tilt: (random() - 0.5) * (0.5 + hair.messy) * (1 - 0.8 * sleek), blunt: free ? sleek : 0, smooth: sleek, shell: 1 + Math.floor(rank * 2.99), flat: Boolean(knot || ring || short), hug: Boolean(knot || ring || short || sleek > 0.5), coil: curls && !knot && !ring,
       swayOf: moving ? ({ hang, u }) => (hang ? clamp((edgeOf - u) * 1.8, 0.001, 0.8) : 0) : null,
     });
   }

@@ -13,7 +13,7 @@ import {
   tuckShader, underwear,
 } from '@chargen/clothes';
 import {
-  PORTRAITS_MENU, individualize, newSeed, portraitCharacter, randomBehavior, randomBody, randomColors, randomDescription, randomDrawing, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
+  PORTRAITS_MENU, individualize, keepDrawing, newSeed, portraitCharacter, randomBehavior, randomBody, randomColors, randomDescription, randomDrawing, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
 } from '@chargen/generators';
 import { countRegions, createSimplifier } from '@chargen/common';
 import { download, historyOf } from './files.js';
@@ -1058,8 +1058,8 @@ function applyDescription() {
       person.shape = { ...person.shape, [key]: shapes[found][key] };
     }
     person = individualize(person, found, ops, seed);
-    // Kresbu tváře text také nejmenuje. Vybraná zůstane, dokud se nelosuje nová podoba.
-    if (seed === readSeed && Object.keys(drawings[found]).length) person.drawing = drawings[found];
+    // Kresbu tváře text také nejmenuje. Vybraná zůstane, dokud se nelosuje nová podoba nebo nezmění věk.
+    if (seed === readSeed && Object.keys(drawings[found]).length) person.drawing = keepDrawing(drawings[found], person.drawing, shapes[found].age, person.shape.age);
     readSeed = seed;
     const dressed = clothesIn(text).text !== text.normalize('NFC');
     if (!dressed && !textDressed) person.outfit = outfits[found];

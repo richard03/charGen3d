@@ -98,6 +98,12 @@ const names = (params) => params.map(([key]) => key);
   assert.equal(bearded('Muž. Plnovous.'), 1);
   assert.equal(bearded('Žena. Sestřih.', 'female'), 0);
 }
+// Změna věku v textu vymění kresbu z předlohy jiného věku: dvacetiletý nesmí mít vrásky šedesátníka. Jinak kresba zůstane.
+{
+  const old = { eyes: 'p49', nose: 'p20', forehead: 'p52' }, fresh = { eyes: 'p35', nose: 'p35', forehead: 'p76' };
+  assert.deepEqual(g.keepDrawing(old, fresh, ageOf(20), ageOf(20)), old);
+  assert.deepEqual(g.keepDrawing(old, fresh, ageOf(60), ageOf(20)), { eyes: 'p35', nose: 'p20', forehead: 'p76' });
+}
 for (const who of ['male', 'female']) {
   const made = { hair: new Set(), eyes: new Set(), painted: 0, body: new Set() };
   for (let i = 1; i <= 60; i++) {

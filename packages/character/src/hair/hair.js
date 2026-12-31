@@ -13,7 +13,7 @@ import { BodyField } from './collide.js';
 import { HeadSurface, curve } from './surface.js';
 import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
 import { addFaces, planBase, planStrands } from './detail.js';
-import { crownFill, crownLift, tucked, growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache, growWisps, looseEnds } from './strands.js';
+import { crownFill, crownLift, sleekness, tucked, growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache, growWisps, looseEnds } from './strands.js';
 import { BeardPainting, PAINTED, RELIEF, canPaint } from './painted.js';
 import { beardLength, hairLength, hasBeard, hasHair } from './styles.js';
 import { BROW_AREA, TIP, drawBrow, hairTextures, randomizer } from './textures.js';
@@ -553,9 +553,11 @@ export class Hair {
           vec2 cell = floor(uv / 3.2);
           float seed = fract(sin(dot(cell, vec2(41.123, 17.73))) * 43758.54);
           vec2 spot = fract(uv / 3.2) - 0.25 - 0.5 * fract(vec2(seed * 19.0, seed * 31.0));
-          float mask = exp(-abs(eye.y + 17.0) * 0.085) * (1.0 - smoothstep(40.0, 62.0, abs(uv.x)));
-          float freckles = (1.0 - smoothstep(0.06, 0.22, length(spot))) * step(seed, skinDetail.x);
-          diffuseColor.rgb *= 1.0 - vec3(0.32, 0.48, 0.55) * mask * freckles;
+          // Výrazné pihy jsou i větší, tmavší a sahají od čela po čelist.
+          float many = smoothstep(0.5, 1.0, skinDetail.x);
+          float mask = exp(-abs(eye.y + 17.0) * mix(0.085, 0.035, many)) * (1.0 - smoothstep(40.0, 62.0, abs(uv.x)));
+          float freckles = (1.0 - smoothstep(0.06 + 0.2 * many * fract(seed * 7.0), 0.22 + 0.2 * many * fract(seed * 7.0), length(spot))) * step(seed, skinDetail.x * (1.0 - 0.3 * many));
+          diffuseColor.rgb *= 1.0 - vec3(0.32, 0.48, 0.55) * (1.0 + 0.35 * many) * mask * freckles;
         }
         ${skinWrinkles}
         ${skinMarks}
@@ -919,6 +921,7 @@ export class Hair {
     // Viditelnou tloušťku tvoří prameny, plášť pod nimi je tenčí a tmavší. Ježka nese plášť sám.
     const bodyOf = spiky ? full : full * 0.42;
     const filled = crownLift(hair, loose, full);
+    const rough = 1 - 0.85 * sleekness(hair, loose); // rovné vlasy mají plášť bez chomáčů a s rovnou hranou
 
     // Tloušťka účesu v místě q.
     const thickness = (q, c, along) => {
@@ -930,9 +933,9 @@ export class Hair {
       if (hair.comb === 'back' && !tied) t += Math.min(length, 0.09) * 0.2 * hair.volume * smoothstep(q.z, 0.04, 0.12) * top; // vyčesané čelo
       if (part !== undefined && q.z > -0.01) t *= 1 - 0.7 * bump(q.x - part, 0.011) * top;
       // Hrubé vlny a chomáče místo jednotlivých pramenů.
-      const clump = (0.12 + 0.23 * hair.messy) * ridge[c];
+      const clump = (0.12 + 0.23 * hair.messy) * ridge[c] * rough;
       t *= 1 + clump * smoothstep(along, 0.15, 0.7);
-      if (!tied) t *= 1 + hair.messy * 0.32 * Math.sin(c * 5.3 + along * 17) * smoothstep(along, 0, 0.2);
+      if (!tied) t *= 1 + hair.messy * rough * 0.32 * Math.sin(c * 5.3 + along * 17) * smoothstep(along, 0, 0.2);
       return t * (1 + hair.curl * 0.3 * Math.sin(q.y * 190 + c * 2.4) * Math.cos(q.x * 130 + q.z * 110));
     };
 
@@ -991,7 +994,7 @@ export class Hair {
       const last = column.at(-1);
       if (plan.falls) {
         const level = plan.nape && !loose ? 0.105 - napeLength : bottom;
-        this.drape(column, plan, { level: level + 0.045 + cut[c] * (0.012 + 0.05 * hair.messy), extra, body: bodyOf, hair, ridge: ridge[c], c });
+        this.drape(column, plan, { level: level + 0.045 + cut[c] * (0.012 + 0.05 * hair.messy) * rough, extra, body: bodyOf, hair, ridge: ridge[c], c });
       } else if (plan.fringe) {
         // Ofina: plášť pokračuje přes čelo až nad oči.
         const low = lerp(0.064, 0.036, hair.fringe) + cut[c] * 0.006 + (az > 0.55 ? 0.012 : 0);

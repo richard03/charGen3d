@@ -3,6 +3,7 @@ import { FACE_PARAMS, measureFace } from '../face/face.js';
 
 const { clamp, radToDeg, smoothstep } = THREE.MathUtils;
 const FACE_DETAIL = 1.6; // o kolik je obličej při zjednodušování důležitější než zbytek těla
+const BRIDGE = 0.003; // o kolik se při zjednodušování vyklene hřbet nosu, aby na něm zůstaly body
 
 // Souřadnice v metrech od roviny očí. Plynulé váhy nevytvoří na hranici oblasti šev.
 export function detailWeight(x, y, z, eyeX, head, trunk, nz, joint = 0) {
@@ -231,6 +232,9 @@ export class BodyShape {
         const lid = (1 - smoothstep(radius, 0.014, 0.021)) * smoothstep(position[i + 2] - z, -0.003, 0.005);
         const factor = 1 + strength * (importance - 1 + 6 * lid);
         for (let axis = 0; axis < 3; axis++) normal[i + axis] *= factor;
+        // Hřbet nosu je v klidu rovný a zjednodušení by ho nechalo bez bodů. Orlí nos by pak neměl z čeho vystoupit.
+        const below = this.face.shift - (position[i + 1] - y);
+        if (Math.abs(position[i]) < 0.016 && position[i + 2] > z) position[i + 2] += BRIDGE * Math.exp(-(((below - 0.016) / 0.01) ** 2)) * (1 - smoothstep(Math.abs(position[i]), 0.003, 0.015));
         const grow = FACE_DETAIL * headWeight[i / 3] * smoothstep(position[i + 2] - z, -0.075, 0);
         if (!grow) continue;
         position[i] *= 1 + grow;

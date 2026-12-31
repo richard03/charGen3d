@@ -1,5 +1,5 @@
 import { separate } from '../packages/character/src/hair/separate.js';
-import { crownFill } from '../packages/character/src/hair/strands.js';
+import { crownFill, sleekness } from '../packages/character/src/hair/strands.js';
 import assert from 'node:assert/strict';
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { BodyField } from '../packages/character/src/hair/collide.js';
@@ -51,4 +51,7 @@ assert.ok(a.pos[0].equals(b.pos[0]));
 // Volné vlasy mají objem i za temenem, aby hlava za ofinou nebyla seříznutá. Ofina a boky nic navíc nedostanou.
 assert.ok(crownFill([0, 0.1, -0.05]) > 0.9 && crownFill([0, 0.07, -0.08]) > 0.6);
 assert.ok(crownFill([0, 0.09, 0.07]) < 0.01 && crownFill([0.08, 0.02, 0]) < 0.01);
+// Rovné vlasy leží hladce a mají rovnou hranu, vlnité, rozcuchané a krátké ne.
+assert.ok(sleekness({ curl: 0, messy: 0.2 }, true) > 0.9);
+for (const [hair, loose] of [[{ curl: 0.35, messy: 0.2 }, true], [{ curl: 0, messy: 0.9 }, true], [{ curl: 0, messy: 0.2 }, false]]) assert.equal(sleekness(hair, loose), 0);
 console.log('Kolize vlasů v pořádku');

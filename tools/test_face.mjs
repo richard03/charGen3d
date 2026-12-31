@@ -62,7 +62,29 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   const base = position.array.slice();
   apply('vysoké lícní kosti');
   assert.ok(position.getY(cheek) > base[cheek * 3 + 1] + 0.002);
-  assert.ok(Math.abs(position.getX(cheek) - base[cheek * 3]) < 1e-6);
+  assert.ok(position.getX(cheek) > base[cheek * 3] + 0.001, 'vysoké lícní kosti vystoupí, jinak nejsou vidět');
+  // Orlí nos: hřbet se vyklene nad přímku od kořene ke špičce. Zapadlá ústa vezmou s sebou i horní ret.
+  const ridge = [-8, -12, -16, -20, -24].map((u) => {
+    let at = 0, best = -Infinity;
+    for (let i = 0; i < position0.length; i += 3) {
+      const off = Math.abs((position0[i + 1] - y) * 1000 - u);
+      if (Math.abs(position0[i]) < 0.003 && off < 3 && position0[i + 2] * 1000 - off * 4 > best) { best = position0[i + 2] * 1000 - off * 4; at = i / 3; }
+    }
+    return at;
+  });
+  const root = landmark(0, 0, 135);
+  const bulge = () => Math.max(...ridge.map((i) => {
+    const k = (position.getY(i) - position.getY(root)) / (position.getY(nose) - position.getY(root));
+    return position.getZ(i) - position.getZ(root) - k * (position.getZ(nose) - position.getZ(root));
+  }));
+  apply('rovný nos');
+  const straight = bulge();
+  apply('orlí nos');
+  assert.ok(bulge() > straight + 0.006, `${sex}: hrb orlího nosu ${bulge()}, rovný ${straight}`);
+  const upperLip = landmark(0, -64, 160);
+  apply('zapadlá ústa');
+  assert.ok(position.getZ(upperLip) < base[upperLip * 3 + 2] - (sex === 'male' ? 0.007 : 0.005), // ženská ústa jsou o něco hlouběji už v klidu
+     `${sex}: horní ret zapadlých úst ${base[upperLip * 3 + 2] - position.getZ(upperLip)}`);
   apply('široké čelo');
   assert.ok(position.getX(temple) > base[temple * 3] + 0.002);
   assert.ok(Math.abs(position.getX(cheek) - base[cheek * 3]) < 1e-6);
