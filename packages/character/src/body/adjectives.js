@@ -78,12 +78,15 @@ export const SHAPE_TOPICS = {
   ]],
 };
 export const BODY_KEYS = PARAMS.map(([k]) => k);
+// Slovo jen o jednom z těchto rozměrů je modifikátor: přičte se k tomu, co určuje stavba těla. „Dlouhé ruce“ jsou
+// u vytáhlé postavy delší než u zavalité, „široká ramena“ širší u svalnaté než u hubené.
+export const MODIFIED = new Set(['height', 'legs', 'arms', 'shoulders', 'chest', 'belly', 'hips']);
 
 // Nabídka v panelu. Slova se shodují s podstatným jménem v rodě, aby z nich šla složit věta.
 // more = další tvary, které umí použít popis postavy, ale v panelu by zabíraly místo.
 export const SHAPE_MENU = [
   { title: 'Postava', noun: 'postava', words: ['průměrná', 'malá', 'vysoká', 'obrovská', 'hubená', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'mohutná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní', 'vychrtlá'],
     more: ['drobná', 'nízká', 'velká', 'silná', 'těžká', 'slabá', 'urostlá', 'šlachovitá', 'plnoštíhlá', 'vytáhlá', 'ramenatá', 'břichatá', 'bokatá', 'prsatá', 'hlavatá', 'široká', 'úzká', 'dlouhá'] },
-  { title: 'Části těla', words: ['dlouhé nohy', 'krátké nohy', 'dlouhé ruce', 'krátké ruce', 'široká ramena', 'úzká ramena', 'velké břicho', 'ploché břicho', 'široké boky', 'úzké boky', 'mohutný hrudník', 'úzký hrudník', 'velká hlava', 'malá hlava'],
+  { title: 'Části těla', words: ['dlouhé nohy', 'krátké nohy', 'dlouhé ruce', 'krátké ruce', 'široká ramena', 'úzká ramena', 'velké břicho', 'ploché břicho', 'široké boky', 'úzké boky', 'mohutný hrudník', 'úzký hrudník', 'velká hlava', 'malá hlava', 'dlouhý krk', 'krátký krk', 'silný krk', 'tenký krk', 'labutí krk', 'býčí krk'],
     more: ['velké svaly', 'slabé svaly'] },
 ];

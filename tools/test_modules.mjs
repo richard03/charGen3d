@@ -50,6 +50,13 @@ assert.deepEqual(inkedOnly.loadConfig(config(undefined)).character.drawing, {});
 // Starší soubory jmenují díly slovem.
 assert.ok(Object.values(inkedOnly.loadConfig(config({ eyes: 'gentle', nose: 'fine' })).character.drawing).every((id) => /^p\d\d$/.test(id)));
 for (const wrong of [{ eyes: 'p00' }, { eyes: 'toString' }, { ears: 'p01' }, [], null, 'gentle']) assert.throws(() => inkedOnly.loadConfig(config(wrong)), /drawing/);
+// Popisky říkají, jak kresba vypadá: žádné číslo ani věk předlohy, u jednoho dílu se neopakují a díl patří k části obličeje.
+const { FACE } = await import('@chargen/character');
+for (const { label, group, values } of Object.values(DRAWING)) {
+  const labels = Object.values(values).map((v) => v.label);
+  assert.equal(new Set(labels).size, 92, label);
+  assert.ok(labels.every((text) => text && !/\d/.test(text)) && FACE.some((part) => part.title === group), label);
+}
 const { drawingCells } = await import('../packages/character/src/face/drawn.js');
 assert.deepEqual([...drawingCells({})], [-1, -1, -1, -1, -1, -1]);
 for (const [part, { values }] of Object.entries(DRAWING)) for (const id of Object.keys(values)) assert.equal(drawingCells({ [part]: id }).filter((cell) => cell >= 0).length, 1, id);
@@ -58,6 +65,16 @@ for (const [part, { values }] of Object.entries(DRAWING)) for (const id of Objec
 const g = await import('@chargen/generators');
 const { ageOf, BEHAVIOR, COLOR_PARAMS, FACE_KEYS, HAIR_PARAMS, PARAMS } = await import('@chargen/character');
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// Skupiny oblečení: každý kus patří právě do jedné a náhoda nové skupiny nesahá na ostatní.
+const { CLOTHES_GROUPS, WEARABLE, dressGroup, groupOf } = await import('@chargen/clothes');
+assert.deepEqual(Object.values(CLOTHES_GROUPS).flat().toSorted(), [...WEARABLE].toSorted());
+assert.deepEqual([...CLOTHES_GROUPS.extra].toSorted(), ['belt', 'cape', 'gloves', 'hat', 'shoes']);
+for (const who of ['male', 'female']) for (const group of Object.keys(CLOTHES_GROUPS)) for (let i = 1; i <= 40; i++) {
+  const worn = g.randomOutfit(who, rng(i)), fresh = g.randomGroup(who, group, rng(i + 100), worn);
+  assert.ok(fresh.length && fresh.every((item) => groupOf(item.item) === group), `${who}, ${group}`);
+  const others = (outfit) => outfit.filter((item) => groupOf(item.item) !== group);
+  assert.deepEqual(others(dressGroup(worn, group, fresh)), others(worn));
+}
 const only = (shape, keys) => assert.ok(Object.keys(shape).every((key) => keys.includes(key)), Object.keys(shape).join());
 const names = (params) => params.map(([key]) => key);
 for (const who of ['male', 'female']) {

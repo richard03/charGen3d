@@ -9,6 +9,7 @@ import { Brain } from '../packages/character/src/behavior/brain.js';
 import { parseCommand } from '../packages/character/src/behavior/commands.js';
 import { BodyShape, SHAPE_RANGES } from '../packages/character/src/body/shape.js';
 import { SHAPE_MENU } from '../packages/character/src/body/adjectives.js';
+import { appearance } from '../packages/character/src/body/age.js';
 import { FACE, FACE_KEYS } from '../packages/character/src/face/face.js';
 import { COLOR_MENU } from '../packages/character/src/colors.js';
 import { GROOM_MENU, groomFor, groomSex } from '../packages/character/src/hair/styles.js';
@@ -102,7 +103,7 @@ described('dlouhá bílá brada', 'Dlouhé vousy. Bílé vlasy.');
 described('vlasy sahající do pasu, zapletené do copu, barva kaštanová', 'Cop, vlasy po pas. Kaštanové vlasy.');
 described('zelený ork', 'Svalnatá postava. Drsný obličej, plochý nos, široká čelist, špičaté uši. Holá hlava. Zelená kůže.');
 described('Krásná černovlasá žena s modrýma očima jako nebe, tmavou pletí a smyslnými rty.', 'Jemný obličej, plné rty, výrazné lícní kosti. Tmavá kůže, modré oči, černé vlasy.');
-described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Mohutná nízká postava. Plochý nos, býčí krk. Dvoudenní strniště, husté vousy. Černé vlasy.');
+described('Nízký, ale mohutný muž s býčí šíjí, zlomeným nosem a hustým černým strništěm', 'Mohutná a nízká postava, býčí krk. Plochý nos. Dvoudenní strniště, husté vousy. Černé vlasy.');
 
 // Co popis nepobral, to ohlásí a k ničemu jinému nepřiřadí.
 const rest = (text) => { const { character, unknown, unseen, guessed } = readDescription(text, 'male'); return [describe(character), unknown, unseen, guessed.map(([typed]) => typed)]; };
@@ -171,6 +172,15 @@ for (let i = 0; i < 1000; i++) {
   assert.deepEqual(named.unknown, [], words);
   const restored = loadConfig(saveConfig(sex, c)).character;
   assert.deepEqual(restored, { ...c, shape: { ...Object.fromEntries(Object.keys(restored.shape).map(k => [k, 0])), ...c.shape } }, words);
+}
+
+// Vrásky nemají posuvník, z věku se ale musí dostat až k barvení kůže (bez hodnoty by zčernala).
+for (const age of [undefined, 1]) {
+  const shape = new BodyShape(loadRig('male'), []);
+  const wrinkles = appearance({ age }, 'male').creases;
+  assert.equal(shape.params.creases, 0);
+  shape.apply({ age, ...appearance({ age }, 'male') });
+  assert.ok(Number.isFinite(wrinkles) && shape.params.creases === wrinkles);
 }
 
 // Obě předloktí u objemnější postavy. Korekce nesmí přepsat zadanou pózu.

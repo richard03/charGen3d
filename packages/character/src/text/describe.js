@@ -37,7 +37,7 @@ function toPhrase(text, extra) {
     peaks: Object.keys(set).filter((k) => peak && Math.abs(set[k]) === peak),
     claims: Object.keys(set),
   };
-  return { text, ops, rank: Math.max(...ops.map((op) => op.rank)), ...shape, ...(is && { is }), ...extra };
+  return { text, ops, rank: Math.max(...ops.map((op) => op.rank)), add: ops.some((op) => op.add), ...shape, ...(is && { is }), ...extra };
 }
 // Přídavné jméno a podstatné jméno, aby šlo víc vlastností spojit: „trochu široký orlí nos“.
 const split = (text) => {
@@ -52,7 +52,7 @@ const groomWords = ({ noun, shapes, traits, details = [], more, moreTraits }) =>
   ...[...traits, ...moreTraits].map((word) => toPhrase(`${word} ${noun}`, { adjective: word, noun })),
 ];
 const shapeWords = SHAPE_MENU.flatMap(({ noun, words, more }) => [...words, ...more].map((word) => (noun
-  ? { text: `${word} ${noun}`, adjective: word, noun } : { text: word, ...split(word) })));
+  ? { text: `${word} ${noun}`, order: 0, adjective: word, noun } : { text: word, order: 1, ...split(word) }))); // části těla až za postavou
 const faceWords = FACE.flatMap(({ words, more = [] }, order) => [...words, ...more].map((text) => ({ text, order, ...split(text) })));
 
 // Stupně slova: samotné slovo, silnější tvar a doraz. Slabší stupně („trochu svalnatá“, „hranatější obličej“)
@@ -130,7 +130,6 @@ const exactValue = (number, character) => ({ order: number.order, rank: 3, ops: 
 export const SCARS = ['přes levé oko', 'přes pravé oko', 'na levé tváři', 'na pravé tváři', 'přes ústa vlevo', 'přes ústa vpravo'].map((where) => `jizva ${where}`);
 const detailWords = [
   'femininní obličej', 'výrazně femininní obličej', 'androgynní obličej', 'maskulinní obličej', 'výrazně maskulinní obličej',
-  'hladká pleť', 'jemné vrásky', 'vrásky', 'hluboké vrásky',
   'bez šedin', 'první šediny', 'šediny', 'úplné zešedivění',
   'bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů',
   'pihy', 'jemné pihy', 'výrazné pihy',
@@ -166,9 +165,10 @@ function solve({ view, words, numbers }, character, verbal) {
       if (phrase.is && !inside(goal, phrase.is)) return;
       if (phrase.word && out.some((p) => p.word === phrase.word)) return; // „lehce orlí orlí nos“
       // Slovní popis nedoskládává přesnou hodnotu druhým slovem o téže vlastnosti: „svalnatá postava, velmi velké svaly“.
-      if (verbal && phrase.peaks?.length && out.some((p) => p.peaks?.some((k) => phrase.peaks.includes(k)))) return;
+      // Modifikátor (add) ke stavbě těla patří: „svalnatá postava, úzká ramena“.
+      if (verbal && phrase.peaks?.length && out.some((p) => p.add === phrase.add && p.peaks?.some((k) => phrase.peaks.includes(k)))) return;
       // Slova se při čtení použijí podle pořadí rank, ne podle toho, kdy jsme je našli.
-      rate([...out, phrase], phrase.rank >= top ? applyOps(current, phrase.ops) : build([...out, phrase]), handicap);
+      rate([...out, phrase], phrase.rank >= top && !phrase.add ? applyOps(current, phrase.ops) : build([...out, phrase]), handicap);
       // „velké šikmé oči“: někdy slovo sedne, jen když stojí před ostatními.
       if (phrase.keys && phrase.keys.length > 1 && out.length) rate([phrase, ...out], build([phrase, ...out]), handicap + 0.5);
     };
@@ -331,7 +331,7 @@ function describeAnew(character, sex) {
 }
 
 // --- čtení ---
-// Vrátí { sex, character, unknown, unseen, ignored, guessed, clash, dropped }, viz readOps a person.js. clash jsou slova, která si odporují,
+// Vrátí { sex, character, unknown, unseen, ignored, guessed, clash, dropped, remarks }, viz readOps a person.js. remarks jsou věty o slovech, která nic nemění. clash jsou slova, která si odporují,
 // takže na výslednou postavu nesedí („orlí zdvižený nos“). Pohlaví určí text: nejdřív slova jako „žena“
 // nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky. Když text nic neprozradí, platí sex.
 // dropped jsou věty o tom, co postava jiného pohlaví mít nemůže, a proto se nepoužilo.
@@ -358,7 +358,7 @@ export function readDescription(text, sex, parts = []) {
   if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
   const { character } = report;
   return {
-    sex: found, ops: report.ops, unknown: report.unknown, unseen: [...report.unseen, ...[...extras.values()].flatMap((extra) => extra.unseen ?? [])], ignored: [...extras.values()].flatMap((extra) => extra.ignored ?? []), guessed: report.guessed, clash: report.clash,
+    sex: found, ops: report.ops, remarks: [...new Set(report.remarks)], unknown: report.unknown, unseen: [...report.unseen, ...[...extras.values()].flatMap((extra) => extra.unseen ?? [])], ignored: [...extras.values()].flatMap((extra) => extra.ignored ?? []), guessed: report.guessed, clash: report.clash,
     character: { ...character, groom: groomFor(found, character.groom), ...Object.fromEntries(parts.map(({ key }) => [key, extras.get(key).value(found)])) }, dropped: groomNotes(found, character.groom),
   };
 }
@@ -418,6 +418,6 @@ export function toggleTag(character, text) {
   // Dřívější slovo, kterému nové přepíše to hlavní, už neplatí: po „kulatém“ obličeji zbude jen „hranatý“.
   // Slovo s oblastí zůstane, dokud na postavu i s novou značkou sedí („malý“ a „orlí“ nos spolu jdou).
   const after = applyOps(character, tag.ops).shape;
-  const kept = list.filter((p) => !p.peaks?.some((k) => tag.claims.includes(k)) && !(p.is && !inside(after, p.is)));
+  const kept = list.filter((p) => !(p.add === tag.add && p.peaks?.some((k) => tag.claims.includes(k))) && !(p.is && !inside(after, p.is)));
   return applyOps(kept.length < list.length ? rebuild(kept) : character, tag.ops);
 }

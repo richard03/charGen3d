@@ -12,13 +12,13 @@ export const FACE_TOPICS = {
     ['kratk', 'kratsi', { faceLength: -0.8 }],
     ['sirok|zplostel|ploch', 'sirsi|plossi', { headWidth: 0.8 }],
     ['uzk|uzouck|stihl|tenk', 'uzsi|tensi|tenci', { headWidth: -0.8 }],
-    ['hranat|ctvercov|ctverhrann|krabicovit', '', { jawWidth: 0.9, chinWidth: 0.7, cheeks: -0.1 }],
+    ['hranat|ctvercov|ctverhrann|krabicovit', '', { jawWidth: 0.9, chinWidth: 0.7 }],
     ['ovaln|vejcit|elipsovit|soumern|symetrick|pravideln|souladn', '', { faceLength: 0.25, jawWidth: -0.3, chinWidth: -0.2 }],
     ['srdcit|srdcov|srdickov|trojuhelnikov|trojuhelnickov', '', { jawWidth: -0.6, chinWidth: -0.6, cheekbones: 0.5, headWidth: 0.2, cheeks: 0.2 }],
     ['diamantov|kosodelnikov|kosoctvercov', '', { foreheadWidth: -0.55, cheekbones: 0.75, jawWidth: -0.45, chinWidth: -0.55 }],
     ['lisc', '', { jawWidth: -0.8, chinWidth: -0.6, cheekbones: 0.5, headWidth: 0.2 }, { whole: true }],
     ['huben|vyhubl|propadl|strhan|vpadl|vyzabl|vychrtl|kostnat|pohubl|prepadl|vychudl', '', { cheeks: -0.9, cheekbones: 0.5, jawWidth: -0.2 }],
-    ['baculat|boubelat|buclat|pln|tlust|opuchl|oteklych?|otekl|nafoukl|macat|kypr|mekk', 'tlustsi', { cheeks: 0.9, jawWidth: 0.3, neckWidth: 0.2 }],
+    ['baculat|boubelat|buclat|pln|tlust|opuchl|oteklych?|otekl|nafoukl|macat|kypr|mekk', 'tlustsi', { cheeks: 0.9, jawWidth: 0.3 }],
     ['ostr|vyrazn|rezan|orezan|vyrysovan|markantn|sochan|chlapsk|muzn|muzsk', '', { cheekbones: 0.8, cheeks: -0.5, jawWidth: 0.4, brow: 0.3 }],
     ['jemn|nezn|zensk|nevyrazn|pekn|krasn|hezk|puvabn|lahodn|pohledn|roztomil|mil|nadhern|prekrasn|atraktivn|libezn|krehk', 'hezci', { brow: -0.8, jawWidth: -0.5, cheekbones: -0.2, noseSize: -0.3, noseWidth: -0.4 }],
     ['andelsk|panenkovsk|elfsk', '', { brow: -0.8, jawWidth: -0.5, cheekbones: -0.2, noseSize: -0.3, noseWidth: -0.4 }, { whole: true }],
@@ -180,13 +180,13 @@ export const FACE_TOPICS = {
     ['lidsk', '', { earPoint: 0 }],
   ]],
   neck: ['krk(?:u|em|y)?|krc(?:ek|ku|kem)|sij\\w*|hrdl\\w*|zatyl\\w*', [
-    ['dlouh|vysok', 'delsi', { neckLength: 0.9 }],
+    ['dlouh|vysok', 'delsi', { neckLength: 0.5 }],
     // Labutí šíje je vždy dlouhá a štíhlá.
-    ['labut|zirafi', '', { neckLength: 0.9 }, { like: { neckWidth: -0.5 }, is: { neckLength: [0.6, 1], neckWidth: [-1, 0] }, whole: true }],
-    ['kratk|zadn', 'kratsi', { neckLength: -0.9 }],
+    ['labut|zirafi', '', { neckLength: 0.7 }, { like: { neckWidth: -0.5 }, is: { neckLength: [0.45, 1], neckWidth: [-1, 0] }, whole: true }],
+    ['kratk|zadn', 'kratsi', { neckLength: -0.5 }],
     ['siln|tlust|sirok|mohutn|velk|svalnat|pevn', 'tlustsi|sirsi|vetsi', { neckWidth: 0.9 }],
     // Býčí šíje je vždy mohutná a krátká: nemá slabší ani silnější stupeň (whole).
-    ['byc|byk', '', { neckWidth: 1 }, { like: { neckLength: -0.5 }, is: { neckWidth: [0.75, 1], neckLength: [-1, -0.2] }, whole: true }],
+    ['byc|byk', '', { neckWidth: 1 }, { like: { neckLength: -0.35 }, is: { neckWidth: [0.75, 1], neckLength: [-1, -0.15] }, whole: true }],
     ['tenk|uzk|huben|stihl|slab|mal|utl|krehk|stihlouck', 'tensi|tenci|uzsi|mensi', { neckWidth: -0.9 }],
   ]],
   // „přísný výraz“, „smutný úsměv“: co se dá z nálady vidět na obličeji.

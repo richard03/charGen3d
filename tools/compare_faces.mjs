@@ -90,11 +90,7 @@ window.checkSliders = async () => {
   if ('thinning' in shapes[sex]) throw Error('Obnovení řídnutí vlasů');
   await move('age', 85);
   if (yearsOf(body.shape.params.age) !== 85 || body.hair.hairAge.value.x < 0.9) throw Error('Věk nebo šedivění');
-  const input = await move('creases', 0);
-  if (body.hair.detail.value.y !== 0) throw Error('Ruční nastavení vrásek');
-  input.closest('label').querySelector('button').click();
-  await next();
-  if (body.hair.detail.value.y < 0.9) throw Error('Automatické vrásky');
+  if (body.hair.detail.value.y < 0.9) throw Error('Vrásky podle věku');
 };
 window.checkClothes = async () => {
   sex = 'female';

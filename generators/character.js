@@ -21,7 +21,7 @@ export function randomCharacter(sex, random = Math.random) {
 
 // Krátký popis: pohlaví a 1–4 další základní charakteristiky (stavba, věk, kůže, vlasy) a 0–5 zvláštních rysů
 // (oči, rty, nos, vousy, pihy…). Co popis nezmíní, doplní individualize.
-const AGES = { male: ['mladík', 'mladý muž', 'starší muž', 'stařec', '20 let', '45 let', '60 let'], female: ['dívka', 'mladá žena', 'starší žena', 'stařena', '20 let', '45 let', '60 let'] };
+const AGES = { male: ['mladík', 'mladý muž', 'starší muž', 'stařec', '20 let', '40 let', '60 let'], female: ['dívka', 'mladá žena', 'starší žena', 'stařena', '20 let', '40 let', '60 let'] };
 export function randomDescription(sex, random = Math.random) {
   const male = sex === 'male';
   const cut = cutWord(sex, random);

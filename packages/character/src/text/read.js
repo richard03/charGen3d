@@ -8,7 +8,7 @@ import { normalize } from '@chargen/common';
 import { LITTLE, VERY, graded, gradeOf, wordGrade, wordTable } from './grades.js';
 import { emptyGroom } from '../hair/styles.js';
 import { BARE_GROOM, GROOM_NOUNS, NO_GROOM, STYLE_WORDS, groomWord, paintGroom, takeStyles } from '../hair/words.js';
-import { BODY_KEYS, SHAPE_TOPICS } from '../body/adjectives.js';
+import { BODY_KEYS, MODIFIED, SHAPE_TOPICS } from '../body/adjectives.js';
 import { ageOf, AUTOMATIC } from '../body/age.js';
 import { takeNumbers } from './numbers.js';
 import { inside } from './regions.js';
@@ -21,7 +21,17 @@ export const newCharacter = (sex, parts = []) => ({
 
 // Slovo s oblastí (like, is): pevné hodnoty set platí vždy, typické hodnoty like jen u parametrů, které jsou
 // zatím výchozí, a co by slovo vylučovalo, se vrátí do jeho oblasti. „Malý orlí nos“ tak zůstane malý.
-function applyOp(c, { set, like, is, groom, paint, unset }) {
+// Modifikátor (add) se přičte k hodnotě ze stavby těla. Drží ji base: ze dvou slov o tomtéž platí jen pozdější.
+function applyOp(c, { set, like, is, groom, paint, unset, add }, base) {
+  if (add) {
+    const shape = { ...c.shape };
+    for (const [k, v] of Object.entries(set)) {
+      if (!base.has(k)) base.set(k, shape[k] ?? 0);
+      shape[k] = Math.round(Math.min(1, Math.max(-1, base.get(k) + v)) * 1e4) / 1e4;
+    }
+    return { ...c, shape };
+  }
+  for (const k of Object.keys(set ?? {})) base.delete(k);
   // unset vrátí automatiku: „neutrální obličej“ je výchozí obličej svého pohlaví.
   if (unset) return { ...c, shape: Object.fromEntries(Object.entries(c.shape).filter(([k]) => !unset.includes(k))) };
   if (set && is) {
@@ -37,7 +47,10 @@ function applyOp(c, { set, like, is, groom, paint, unset }) {
   if (groom) return { ...c, groom: groom(c.groom) };
   return { ...c, colors: paintedColors(c.colors, paint.part, paint.color) };
 }
-export const applyOps = (character, ops) => ops.toSorted((a, b) => a.rank - b.rank).reduce(applyOp, character);
+export function applyOps(character, ops) {
+  const base = new Map();
+  return ops.toSorted((a, b) => a.rank - b.rank).reduce((c, op) => applyOp(c, op, base), character);
+}
 
 // --- slovníky ---
 const TOPICS = { ...SHAPE_TOPICS, ...FACE_TOPICS };
@@ -67,10 +80,14 @@ const meant = anyOf(MEANINGS.map(({ re }) => re));
 const paint = (part, color) => [{ rank: 2, paint: { part, color } }];
 export const paintOps = (part, color) => (part === 'hair' ? paintGroom('eyebrow', color ?? DEFAULT_HAIR) : paint(part, color));
 
+const MODIFIER = 1.5; // pořadí mezi stavbou těla (1) a tvary jeho částí (2)
 // Operace slova. Odstupňuje se celá jeho podoba; záporná míra („méně orlí“) oblast slova opouští.
 // Slovo bez stupňů (whole) platí vždy celé: „lehce býčí krk“ je prostě býčí krk.
 function wordOp(rank, { value, region }, amount) {
   if (region?.whole && amount > 0) amount = 1;
+  const keys = Object.keys(value);
+  // Modifikátor platí až po slovech o celé stavbě, ať v textu stojí kdekoli.
+  if (keys.length === 1 && MODIFIED.has(keys[0])) return { rank: Math.max(rank, MODIFIER), add: true, set: graded(value, amount), ...(region?.whole && { whole: true }) };
   if (!region?.is) return { rank, set: graded(value, amount), ...(region?.whole && { whole: true }) };
   const all = graded({ ...region.like, ...value }, amount);
   if (amount < 0) return { rank, set: all };
@@ -247,6 +264,8 @@ function tokenize(text, sex, report) {
   plain = plain.replace(/\bintenzita stinu (0|100|[1-9]\d?)\b%?/g, (_, n) => exact(paint('shadowStrength', Number(n))));
   plain = takeNumbers(plain, (op) => exact([op]));
   plain = plain.replace(/\bpredcasne (?=sediv)/g, '');
+  // Vrásky určuje jen věk. Slovo o nich nic nezmění, ale starší soubor jím nesmí přestat jít načíst.
+  const wrinkles = () => { report.remarks.push('Vrásky se řídí věkem postavy.'); return exact([]); };
   const trait = (key, value) => exact([{ rank: 1, set: { [key]: value } }]);
   plain = plain
     .replace(/\b(vyrazne |velmi )?(femininn\w*|maskulinn\w*|neutraln\w*|androgynn\w*) (?:oblicej\w*|rys\w*|tvar\w*)\b/g, (_, strong, kind, at, whole) => {
@@ -255,7 +274,7 @@ function tokenize(text, sex, report) {
       if (kind[0] === 'n') return exact([{ rank: 1, unset: ['character'] }]);
       return trait('character', (kind[0] === 'f' ? -1 : kind[0] === 'm' ? 1 : 0) * (strong ? 1 : 0.55));
     })
-    .replace(/\b(?:hladk\w* plet\w*|bez vrasek)\b/g, () => trait('creases', 0))
+    .replace(/\b(?:hladk\w* plet\w*|bez vrasek)\b/g, () => wrinkles())
     .replace(/\b(bez sedin|prvni sedin\w*|sedin\w*|uplne zesediveni)\b/g, (s) =>
       trait('silver', s.startsWith('bez') ? 0 : s.startsWith('prvni') ? 0.2 : s.startsWith('uplne') ? 1 : 0.6))
     .replace(/\b(bez ridnuti vlasu|mirne ridnuti vlasu|ridnouci vlas\w*|silne ridnuti vlasu)\b/g, (s) =>
@@ -263,7 +282,7 @@ function tokenize(text, sex, report) {
   plain = plain.replace(/\b(?:(bez|jemn(?:e|ymi)|vyrazn(?:e|ymi)|hlubok(?:e|ymi)) )?(pih(?:y|a|u|ami|ou|ama|ovat\w*)?|vrask\w*)\b/g, (_, grade, word, at, whole) => {
     if (grade) drop(grade, whole.slice(0, at));
     if (word.startsWith('pih')) return exact([{ rank: 1, set: { freckles: grade === 'bez' ? 0 : !grade ? 0.65 : grade.startsWith('jemn') ? 0.3 : 1 } }]);
-    return trait('creases', grade === 'bez' ? 0 : !grade ? 0.6 : grade.startsWith('jemn') ? 0.23 : 1);
+    return wrinkles();
   });
   // „Jizva přes levé oko“, „zjizvený obličej“. Bez strany je jizva vlevo, samotné „jizvy“ jsou po celém obličeji.
   const ALL_SCARS = { scarEye: 1, scarCheek: -1, scarMouth: 1 };
@@ -540,7 +559,7 @@ function resolve(noun, topic, adj, grade, adjs) {
 
 // Přečte text. Vrátí operace, neznámá slova, věci, které postava zatím neumí, a opravené překlepy [původní, opravené].
 export function readOps(text, sex = null) {
-  const report = { ops: [], unknown: [], unseen: [], guessed: [], male: 0, female: 0 };
+  const report = { ops: [], remarks: [], unknown: [], unseen: [], guessed: [], male: 0, female: 0 };
   const segments = tokenize(text, sex, report);
   const sentences = [];
   segments.forEach((segment, i) => {
@@ -558,7 +577,7 @@ export function readOps(text, sex = null) {
     }
   }
   // „urostlý voják“: co text říká o postavě výslovně, nahradí celý dojem, ne jen část jeho hodnot.
-  const said = new Set(report.ops.flatMap(({ rank, set }) => (rank === 1 && set ? Object.keys(set) : [])));
+  const said = new Set(report.ops.flatMap(({ rank, set }) => ((rank === 1 || rank === MODIFIER) && set ? Object.keys(set) : [])));
   report.ops = report.ops.filter(({ rank, set }) => {
     if (rank >= 0.5 || !set) return true;
     const peak = Math.max(...Object.values(set).map(Math.abs));

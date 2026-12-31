@@ -76,10 +76,8 @@ export function blendCharacter(sex, random) {
   const face = blendFace(sex, base.years, random);
   const body = Object.fromEntries(Object.entries(base.shape).filter(([key]) => !FACE_KEYS.includes(key)));
   for (const key of ['fat', 'muscle']) body[key] = round(clamp((body[key] ?? 0) + (random() - random()) * 0.2, -1, 1));
-  // Krk a podbradek patří ke stavbě těla, ne k obličeji.
-  for (const key of ['neckWidth', 'neckLength', 'doubleChin']) {
-    delete face[key];
-    if (base.shape[key]) face[key] = base.shape[key];
-  }
+  // Podbradek patří ke stavbě těla, ne k obličeji.
+  delete face.doubleChin;
+  if (base.shape.doubleChin) face.doubleChin = base.shape.doubleChin;
   return { shape: { ...body, ...face }, groom: blendGroom(sex, base.years, random), colors: paint(base.colors) };
 }

@@ -147,7 +147,7 @@ function reshape() {
 const outfits = { male: underwear('male'), female: underwear('female') };
 // Chování: jak plní příkazy a co dělá bez nich (viz modul chování).
 const behaviors = { male: { ...DEFAULT_BEHAVIOR }, female: { ...DEFAULT_BEHAVIOR } };
-// Kresba obličeje ve stylu 2D: { eyes, nose, cheeks }.
+// Kresba obličeje ve stylu 2D: { brows, eyes, nose, cheeks, forehead, mouth }.
 const drawings = { male: {}, female: {} };
 const grooms = { male: emptyGroom(), female: emptyGroom() };
 const setGroom = (who, groom) => { grooms[who] = groomFor(who, groom); };
@@ -587,17 +587,17 @@ const posing = createPosing({ scene, camera, canvas });
 
 // Na kartě Kostra se pózuje ručně, jinak postavu řídí mozek.
 let manual = false;
-// Oba panely mají stejné karty: Vzhled (Tělo, Obličej, Vlasy, Barvy) a Oblečení (skupiny a barvy) a drží
+// Oba panely mají stejné karty: Vzhled (Tělo, Obličej, Vlasy, Barvy) a Oblečení (skupiny kusů) a drží
 // stejné téma. Pravý panel má navíc Kostru pod Vzhledem a Nastavení, levý Chování; druhý panel pak ukazuje, co ukazoval naposledy.
 const TOPICS = ['Shape', 'Face', 'Hair', 'Color'];
 const BODY_TABS = [...TOPICS, 'Rig'];
-const WEAR_TABS = ['Under', 'Over', 'Armor', 'Dye'];
+const WEAR_TABS = ['Over', 'Armor', 'Extra', 'Under'];
 const MAIN = ['Character', 'Outfit', 'Settings'];
 let main = 'Character'; // karta pravého panelu
 let leftMain = 'Character';
 let topic = 'Shape'; // téma postavy v levém panelu
 let bodyTab = 'Shape'; // totéž vpravo, kde může být i Kostra
-let wearTab = 'Under';
+let wearTab = 'Over';
 function selectTab(list, pane, tab, name) {
   for (const t of list) {
     $(`#${pane}${t}`).hidden = t !== name;
@@ -670,7 +670,7 @@ function pickGroups(box, groups) {
         if (color) option.style.setProperty('--c', color);
         return option;
       });
-      options.splice(row.noneAt ?? 0, 0, new Option(row.none, '')); // výchozí volba je obvykle první, u věku mezi ostatními
+      if (row.none) options.unshift(new Option(row.none, '')); // věk výchozí volbu nemá
       select.append(...options);
       select.addEventListener('change', () => {
         setCharacter(pick(character(), row, select.value));
@@ -691,7 +691,7 @@ function pickGroups(box, groups) {
   });
 }
 pickGroups($('#paneShape'), PICK_MENU.shape);
-pickGroups($('#paneFace'), PICK_MENU.face);
+const faceSets = new Map(pickGroups($('#paneFace'), PICK_MENU.face).map(({ group, set }) => [group.key, set]));
 function partOf(box, title, content) {
   const part = document.createElement('details');
   part.name = `${box.id}Part`; // otevřená je vždy jen jedna
@@ -761,23 +761,20 @@ $('#faceReset').addEventListener('click', () => {
   drawings[sex] = {};
   resetShape(FACE_KEYS);
 });
-// Kresba obličeje: popis ji nejmenuje, proto má vlastní výběry mimo PICK_MENU.
-const drawingSet = Object.assign(document.createElement('fieldset'), { className: 'pickset' });
-drawingSet.append(Object.assign(document.createElement('legend'), { textContent: 'Kresba ve stylu 2D' }));
-const drawingRows = Object.entries(DRAWING).map(([part, { label, values }]) => {
-  const line = Object.assign(document.createElement('label'), { className: 'pick' });
+// Kresba obličeje pro styl 2D: popis ji nejmenuje, proto má vlastní výběry mimo PICK_MENU, každý u své části obličeje.
+const drawingRows = Object.entries(DRAWING).map(([part, { label, group, values }]) => {
+  const line = Object.assign(document.createElement('label'), { className: 'pick', title: 'Vidět jen ve stylu 2D' });
   const select = document.createElement('select');
-  select.append(new Option('bez kresby', ''), ...Object.entries(values).map(([id, { label: text }]) => new Option(text, id)));
+  select.append(new Option('bez textury', ''), ...Object.entries(values).toSorted(([, a], [, b]) => a.label.localeCompare(b.label, 'cs')).map(([id, { label: text }]) => new Option(text, id)));
   select.addEventListener('change', () => {
     const { [part]: _, ...rest } = drawings[sex];
     drawings[sex] = select.value ? { ...rest, [part]: select.value } : rest;
     queueShape();
   });
   line.append(Object.assign(document.createElement('span'), { textContent: label }), select);
-  drawingSet.append(line);
+  faceSets.get(group).append(line);
   return { part, select };
 });
-$('#paneFace').append(drawingSet);
 function syncDrawing() {
   for (const { part, select } of drawingRows) select.value = drawings[sex][part] ?? '';
 }
@@ -898,44 +895,38 @@ for (const item of WEARABLE) {
   const wear = legend.querySelector('input');
   group.append(legend);
   const selects = {};
-  const row = (key, label, options, box = group) => {
+  const row = (key, label, options) => {
     const line = document.createElement('label');
     line.className = 'pick';
     const select = document.createElement('select');
     select.append(...options);
     line.append(Object.assign(document.createElement('span'), { textContent: label }), select);
-    box.append(line);
+    group.append(line);
     selects[key] = select;
     select.addEventListener('change', () => wearChange(item, (g) => g && select.value !== 'custom' ? { ...g, [key]: select.value } : g, true));
-    return line;
   };
-  // Barvy všech kusů jsou pohromadě na kartě Barvy, u každého kusu ostatní vlastnosti.
   const custom = new Option('vlastní odstín', 'custom');
   custom.disabled = true;
-  const shade = row('color', item === 'braies' ? 'Spodní prádlo' : spec.label, [...linen.map((entry) => {
+  row('color', 'Barva', [...linen.map((entry) => {
     const option = new Option(colorWord(item, entry), entry[0]);
     option.style.setProperty('--c', entry[0]);
     return option;
-  }), custom], $('#paneDye'));
+  }), custom]);
   for (const [key, option] of Object.entries(spec.options)) {
     row(key, option.label, Object.entries(option.values).map(([value, [words, , , label]]) => new Option(label ?? words, value)));
   }
   wear.addEventListener('change', () => wearChange(item, (g) => wear.checked ? g ?? piece(item) : null, true));
-  const tab = { under: 'Under', over: 'Over', armor: 'Armor' }[groupOf(item)];
+  const tab = { under: 'Under', over: 'Over', armor: 'Armor', extra: 'Extra' }[groupOf(item)];
   if (item !== 'bandeau') $(`#pane${tab}`).append(group);
 
-  // Vpravo: kus se obléká na kartě své skupiny, libovolná barva je na kartě Barvy.
+  // Vpravo: zaškrtávátko „nosí“ a libovolná barva.
   const detail = Object.assign(document.createElement('div'), { className: 'garment' });
-  detail.innerHTML = `<label><input type="checkbox"> ${spec.label}</label>`;
-  const toggle = detail.querySelector('input');
+  detail.innerHTML = `<label><input type="checkbox"> ${spec.label}</label><input type="color" aria-label="Barva – ${spec.label}">`;
+  const [toggle, dye] = detail.querySelectorAll('input');
   $(`#detail${tab}`).append(detail);
-  const tint = Object.assign(document.createElement('label'), { className: 'garment' });
-  tint.innerHTML = `<span>${spec.label}</span><input type="color" aria-label="Barva – ${spec.label}">`;
-  const dye = tint.querySelector('input');
-  $('#detailDye').append(tint);
   toggle.addEventListener('change', () => wearChange(item, (g) => toggle.checked ? { ...(g ?? piece(item)), color: dye.value } : null));
   dye.addEventListener('input', () => wearChange(item, (g) => g && { ...g, color: dye.value }));
-  clothesControls.push({ item, group, wear, selects, toggle, dye, tint, shade });
+  clothesControls.push({ item, group, wear, selects, toggle, dye });
 }
 const wearOutfit = (outfit) => {
   arrived = null;
@@ -945,7 +936,7 @@ const wearOutfit = (outfit) => {
   commit();
   report('');
 };
-// Každá skupina oblečení (kromě barev) jde vylosovat znovu (jen v levém panelu), nebo svléknout; ostatní skupiny zůstanou.
+// Každá skupina oblečení jde vylosovat znovu (jen v levém panelu), nebo svléknout; ostatní skupiny zůstanou.
 for (const pane of document.querySelectorAll('[data-group]')) {
   const left = !!pane.closest('#words');
   const group = pane.dataset.group;
@@ -959,10 +950,8 @@ for (const button of document.querySelectorAll('[data-dress]')) {
   button.onclick = () => wearOutfit(button.dataset.dress === 'none' ? [] : underwear(sex));
 }
 function syncClothes() {
-  for (const { item, group, wear, selects, toggle, dye, tint, shade } of clothesControls) {
+  for (const { item, group, wear, selects, toggle, dye } of clothesControls) {
     const garment = outfits[sex].find(g => g.item === item);
-    shade.hidden = !garment || item === 'bandeau';
-    tint.hidden = !garment;
     const band = item === 'braies' && outfits[sex].find(g => g.item === 'bandeau');
     const shown = garment ?? piece(item);
     toggle.checked = !!garment;
@@ -978,7 +967,6 @@ function syncClothes() {
     dye.disabled = !garment;
     dye.value = shown.color;
   }
-  for (const note of document.querySelectorAll('[data-dye-empty]')) note.hidden = outfits[sex].length > 0;
 }
 
 // --- chování ---
@@ -1060,11 +1048,11 @@ function applyDescription() {
   clearTimeout(typingTimer);
   const text = description.value;
   if (text !== read) {
-    const { sex: found, character: described, ops, unknown, unseen, ignored, guessed, clash, dropped } = readDescription(text, sex);
+    const { sex: found, character: described, ops, unknown, unseen, ignored, guessed, clash, dropped, remarks } = readDescription(text, sex);
     let person = described;
     const notes = [];
     if (found !== sex) notes.push(`Podle popisu jde o ${WHOM[found]}.`);
-    notes.push(...dropped);
+    notes.push(...dropped, ...remarks);
     // Skryté drobnosti (nepravidelnost tváře) text nepopisuje, proto zůstanou, jak byly.
     // S novým seedem (jiná podoba, náhodná postava) se losují znovu.
     if (seed === readSeed) for (const key of HIDDEN) if (person.shape[key] === undefined && shapes[found][key] !== undefined) {
@@ -1471,8 +1459,7 @@ renderer.setAnimationLoop((now) => {
     moveFollow(brain.body.x, brain.body.z);
   }
   // I při ručním pózování musí vlasy reagovat na novou polohu kostí.
-  const expression = $('#expression').value;
-  body?.update(timer.getDelta(), { mind: brain, still: manual, face: expression === 'mood' ? brain?.face ?? 0 : Number(expression) });
+  body?.update(timer.getDelta(), { mind: brain, still: manual, face: brain?.face ?? 0 });
   controls.update();
   aimZoom();
   posing.update();

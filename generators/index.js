@@ -8,5 +8,5 @@ export { randomDrawing } from './drawing.js';
 export { randomHair } from './hair.js';
 export { randomColors } from './colors.js';
 export { randomMakeup } from './makeup.js';
-export { randomArmor, randomGroup, randomOutfit, randomUnderwear, recolorOutfit } from './clothes.js';
+export { randomArmor, randomExtras, randomGroup, randomOutfit, randomUnderwear, recolorOutfit } from './clothes.js';
 export { randomBehavior } from './behavior.js';

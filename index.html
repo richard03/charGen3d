@@ -55,9 +55,6 @@
     </div>
     <div class="pane picks" id="paneFace" role="tabpanel" aria-labelledby="tabFace" hidden>
       <div class="seg"><button type="button" data-random="Face" title="Nový obličej; tělo, vlasy a barvy zůstanou">Náhodně generovat</button></div>
-      <label class="pick"><span>Výraz tváře</span>
-        <select id="expression"><option value="mood">Podle nálady</option><option value="0">Klidný</option><option value="1">Úsměv</option><option value="-0.8">Smutný</option></select>
-      </label>
     </div>
     <div class="pane picks" id="paneHair" role="tabpanel" aria-labelledby="tabHair" hidden>
       <div class="seg"><button type="button" data-random="Hair" title="Nový účes a vousy; barva vlasů zůstane">Náhodně generovat</button></div>
@@ -70,20 +67,17 @@
     <div class="seg"><button type="button" data-random="behavior" title="Nové chování; vzhled a oblečení zůstanou">Náhodné chování</button></div>
   </div>
   <div class="pane" id="paneOutfit" role="tabpanel" aria-labelledby="tabOutfit" hidden>
-    <div class="seg"><button type="button" data-random="outfit" title="Celý nový oděv">Náhodné oblečení</button></div>
+    <div class="seg"><button type="button" data-random="outfit" title="Celý nový oděv">Náhodné oblečení</button><button type="button" data-random="Dye" title="Nové barvy všeho, co má postava na sobě">Náhodné barvy</button></div>
     <div class="seg tabs cols2" role="tablist" aria-label="Skupina oblečení">
-      <button type="button" role="tab" id="tabUnder" aria-controls="paneUnder" aria-selected="true">Spodní prádlo</button>
-      <button type="button" role="tab" id="tabOver" aria-controls="paneOver" aria-selected="false">Svrchní oblečení</button>
+      <button type="button" role="tab" id="tabOver" aria-controls="paneOver" aria-selected="true">Svrchní oblečení</button>
       <button type="button" role="tab" id="tabArmor" aria-controls="paneArmor" aria-selected="false">Zbroj</button>
-      <button type="button" role="tab" id="tabDye" aria-controls="paneDye" aria-selected="false">Barvy</button>
+      <button type="button" role="tab" id="tabExtra" aria-controls="paneExtra" aria-selected="false">Doplňky</button>
+      <button type="button" role="tab" id="tabUnder" aria-controls="paneUnder" aria-selected="false">Spodní prádlo</button>
     </div>
-    <div class="pane picks" id="paneUnder" role="tabpanel" aria-labelledby="tabUnder" data-group="under"></div>
-    <div class="pane picks" id="paneOver" role="tabpanel" aria-labelledby="tabOver" data-group="over" hidden></div>
+    <div class="pane picks" id="paneOver" role="tabpanel" aria-labelledby="tabOver" data-group="over"></div>
     <div class="pane picks" id="paneArmor" role="tabpanel" aria-labelledby="tabArmor" data-group="armor" hidden></div>
-    <div class="pane picks" id="paneDye" role="tabpanel" aria-labelledby="tabDye" hidden>
-      <div class="seg"><button type="button" data-random="Dye" title="Nové barvy všeho, co má postava na sobě">Náhodně generovat</button></div>
-      <p class="hint" data-dye-empty>Postava nemá nic na sobě.</p>
-    </div>
+    <div class="pane picks" id="paneExtra" role="tabpanel" aria-labelledby="tabExtra" data-group="extra" hidden></div>
+    <div class="pane picks" id="paneUnder" role="tabpanel" aria-labelledby="tabUnder" data-group="under" hidden></div>
   </div>
 </form>
 
@@ -142,17 +136,15 @@
   <div class="pane" id="detailOutfit" role="tabpanel" aria-labelledby="detailTabOutfit" hidden>
     <div class="seg"><button type="button" data-dress="under">Výchozí prádlo</button><button type="button" data-dress="none">Svléknout</button></div>
     <div class="seg tabs cols2" role="tablist" aria-label="Skupina oblečení">
-      <button type="button" role="tab" id="detailTabUnder" aria-controls="detailUnder" aria-selected="true">Spodní prádlo</button>
-      <button type="button" role="tab" id="detailTabOver" aria-controls="detailOver" aria-selected="false">Svrchní oblečení</button>
+      <button type="button" role="tab" id="detailTabOver" aria-controls="detailOver" aria-selected="true">Svrchní oblečení</button>
       <button type="button" role="tab" id="detailTabArmor" aria-controls="detailArmor" aria-selected="false">Zbroj</button>
-      <button type="button" role="tab" id="detailTabDye" aria-controls="detailDye" aria-selected="false">Barvy</button>
+      <button type="button" role="tab" id="detailTabExtra" aria-controls="detailExtra" aria-selected="false">Doplňky</button>
+      <button type="button" role="tab" id="detailTabUnder" aria-controls="detailUnder" aria-selected="false">Spodní prádlo</button>
     </div>
-    <div class="pane" id="detailUnder" role="tabpanel" aria-labelledby="detailTabUnder" data-group="under"></div>
-    <div class="pane" id="detailOver" role="tabpanel" aria-labelledby="detailTabOver" data-group="over" hidden></div>
+    <div class="pane" id="detailOver" role="tabpanel" aria-labelledby="detailTabOver" data-group="over"></div>
     <div class="pane" id="detailArmor" role="tabpanel" aria-labelledby="detailTabArmor" data-group="armor" hidden></div>
-    <div class="pane" id="detailDye" role="tabpanel" aria-labelledby="detailTabDye" hidden>
-      <p class="hint" data-dye-empty>Postava nemá nic na sobě.</p>
-    </div>
+    <div class="pane" id="detailExtra" role="tabpanel" aria-labelledby="detailTabExtra" data-group="extra" hidden></div>
+    <div class="pane" id="detailUnder" role="tabpanel" aria-labelledby="detailTabUnder" data-group="under" hidden></div>
   </div>
   <div class="pane" id="detailSettings" role="tabpanel" aria-labelledby="detailTabSettings" hidden>
     <fieldset><legend>Konfigurace postavy (JSON)</legend>

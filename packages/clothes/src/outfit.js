@@ -391,10 +391,12 @@ export const outfitPart = {
 // Levý panel nabízí oblečení po skupinách; každou jde zvlášť vylosovat nebo svléknout.
 const UNDER = ['braies', 'bandeau'];
 const ARMOR = ['gambeson', 'mail', 'armor', 'helmet'];
+const EXTRA = ['cape', 'hat', 'gloves', 'belt', 'shoes'];
 export const CLOTHES_GROUPS = {
-  under: UNDER.filter((k) => WEARABLE.includes(k)),
-  over: WEARABLE.filter((k) => !UNDER.includes(k) && !ARMOR.includes(k)),
+  over: WEARABLE.filter((k) => ![...UNDER, ...ARMOR, ...EXTRA].includes(k)),
   armor: ARMOR.filter((k) => WEARABLE.includes(k)),
+  extra: EXTRA.filter((k) => WEARABLE.includes(k)),
+  under: UNDER.filter((k) => WEARABLE.includes(k)),
 };
 export const groupOf = (item) => Object.keys(CLOTHES_GROUPS).find((group) => CLOTHES_GROUPS[group].includes(item));
 

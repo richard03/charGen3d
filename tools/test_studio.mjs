@@ -96,7 +96,7 @@ const fine = describe(readDescription('Muž. Trochu svalnatá postava, nepatrně
 assert.doesNotMatch(fine, /nepatrně|lehce|trochu|mírně|delší|hranatější/, fine);
 assert.match(fine, /přivřené oči/, fine);
 for (const text of ['lehce býčí krk', 'trochu býčí šíje', 'výrazně býčí krk', 'býčí šíje']) {
-  assert.deepEqual(readDescription(`Muž. ${text}.`, 'male').character.shape, { neckWidth: 1, neckLength: -0.5 }, text);
+  assert.deepEqual(readDescription(`Muž. ${text}.`, 'male').character.shape, { neckWidth: 1, neckLength: -0.35 }, text);
 }
 assert.deepEqual(ladder('býčí krk').map((s) => s.text), ['býčí krk']);
 // Přirovnání ke zvířeti, věci nebo bytosti platí vždy celá, stupeň je nezmění.
@@ -208,6 +208,34 @@ for (const [text, part, expected] of [
   assert.equal(picked(pick(pick(full, mustache, 'řídítka'), style, 'kozí bradka'), mustache), 'řídítka');
 }
 
+// Tělo: věk nabízí jen tři hodnoty, stavba je druhá a ostatní výběry se k ní přičítají.
+{
+  const { rows } = PICK_MENU.shape[0];
+  const row = (label) => rows.find((r) => r.label === label);
+  const [age, build] = rows;
+  assert.deepEqual([age.label, build.label, age.options.map((o) => o.label)], ['Věk', 'Stavba těla', ['20 let', '40 let', '60 let']]);
+  const plain = readDescription('Muž.', 'male').character;
+  assert.equal(picked(plain, age), '30 let');
+  assert.equal(yearsOf(pick(plain, age, '60 let').shape.age), 60);
+  const parts = rows.slice(2);
+  // Každá dvojice stavba + modifikátor se ukáže tak, jak se vybrala, na pořadí nezáleží a zrušený modifikátor vrátí stavbu.
+  for (const { tag } of build.options) for (const part of parts) for (const option of part.options) {
+    const alone = pick(plain, build, tag);
+    const one = pick(alone, part, option.tag), other = pick(pick(plain, part, option.tag), build, tag);
+    assert.deepEqual(one.shape, other.shape, `${tag}, ${option.tag}`);
+    assert.deepEqual([picked(one, build), picked(one, part)], [tag, option.tag]);
+    assert.notDeepEqual(one.shape, alone.shape, `${tag}, ${option.tag}`);
+    assert.deepEqual(pick(one, part, '').shape, alone.shape, `${tag} bez ${option.tag}`);
+  }
+  // Slovo o části těla v textu dělá totéž, ať stojí kdekoli, a neopakuje se dvakrát.
+  const wide = pick(pick(plain, build, 'svalnatá postava'), row('Ramena'), 'široká ramena').shape;
+  for (const text of ['Svalnatý muž, široká ramena.', 'Muž, široká ramena, svalnatá postava.', 'Svalnatý muž, široká ramena, široká ramena.']) assert.deepEqual(readDescription(text, 'male').character.shape, wide, text);
+  assert.ok(wide.shoulders > readDescription('Muž. Široká ramena.', 'male').character.shape.shoulders);
+  // Doladění posuvníkem změna jiného výběru nesmaže.
+  const tuned = { ...plain, shape: { ...wide, arms: 0.12 } };
+  assert.equal(pick(tuned, row('Boky'), 'široké boky').shape.arms, 0.12);
+}
+
 // Automatika a explicitní nula se liší i po uložení a opětovném načtení.
 for (let years = 18; years <= 90; years++) {
   const t = readDescription('Žena. ' + years + ' let.', 'female').character;
@@ -295,17 +323,23 @@ for (const sex of ['male', 'female']) {
   assert.ok(calm > 60 && total / 250 < 14, `${calm} ${total / 250}`);
 }
 
-const older = readDescription('Žena. 75 let. Jemné vrásky. Androgynní obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
-assert.deepEqual(older.shape, { age: ageOf(75), creases: 0.23, character: 0, silver: 0, thinning: 0 });
+const older = readDescription('Žena. 75 let. Androgynní obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
+assert.deepEqual(older.shape, { age: ageOf(75), character: 0, silver: 0, thinning: 0 });
 assert.deepEqual(loadText(saveText('female', older)).character.shape, older.shape);
 const auto = { ...older, shape: { age: ageOf(75) } };
-assert.equal(difference(older, auto).length, 4);
+assert.equal(difference(older, auto).length, 3);
 for (const c of [older, auto]) {
   const restored = loadConfig(saveConfig('female', c)).character;
   assert.deepEqual(appearance(restored.shape, 'female'), appearance(c.shape, 'female'));
 }
 assert.equal(yearsOf(loadConfig(JSON.stringify({ ...auto, sex: 'female', shape: { age: 0.9 } })).character.shape.age), 75);
-assert.equal(readDescription('Stařenka bez vrásek', 'male').character.shape.creases, 0);
+// Vrásky určuje jen věk: slova o nich ani hodnota ze staršího souboru nic nezmění, ale načtení nezabrání.
+for (const text of ['Stařenka bez vrásek', 'Žena. 75 let. Hluboké vrásky.']) {
+  const read = readDescription(text, 'male');
+  assert.ok(!('creases' in read.character.shape) && read.remarks.length === 1 && !read.unknown.length && !read.unseen.length, text);
+  loadText(text);
+}
+assert.ok(!('creases' in loadConfig(JSON.stringify({ ...JSON.parse(saveConfig('female', auto)), shape: { creases: 0.6 } })).character.shape));
 assert.ok(appearance(auto.shape, 'male').silver > 0.75);
 assert.ok(appearance({}, 'male').character > appearance({}, 'female').character);
 assert.ok(offset({ character: 1 }, 0.05, -0.08) > offset({ character: -1 }, 0.05, -0.08));
@@ -346,7 +380,7 @@ for (const [value, words] of [[14, 'Ježek.'], [60, 'Polodlouhé vlasy.'], [80, 
   const { character } = loadText('Muž. Délka vlasů ' + value);
   assert.equal(describe(character), words);
 }
-assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 'male').character), 'Hluboké vrásky, pihy.');
+assert.equal(describe(readDescription('žena s pihami a výraznými vráskami', 'male').character), 'Pihy.');
 assert.equal(describe(readDescription('Muž, 37 let', 'female').character), '37 let.');
 assert.equal(loadConfig(JSON.stringify({ ...JSON.parse(json), shape: { wrinkles: 1 } })).character.shape.age, 1); // starý formát: plné vrásky = 90 let
 assert.ok(detailWeight(0.083, -0.02, -0.085, 0.031, 1, 0, 0) > 1);
@@ -471,7 +505,8 @@ assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
   assert.doesNotMatch(describe(read('Muž. Maskulinní obličej.').character, 'male'), /obličej/);
   assert.deepEqual(read('Muž. Neutrální obličej.').character.shape, {});
   assert.match(describe(read('Muž. Androgynní obličej.').character, 'male'), /Androgynní obličej/);
-  assert.match(describe(read('Muž, baculatý obličej, hranatý obličej.').character, 'male'), /Baculatý hranatý obličej/);
+  assert.match(describe(read('Muž, protáhlý obličej, hranatý obličej.').character, 'male'), /Protáhlý a hranatý obličej/);
+  assert.match(describe(read('Muž, baculatý obličej, hranatý obličej.').character, 'male'), /Hranatý obličej, plné tváře/);
   for (const sex of ['male', 'female']) for (let i = 0; i < 100; i++) assert.doesNotMatch(describe(generate(sex), sex), /neutrální/i);
 }
 console.log('Popis, historie a mimika v pořádku');

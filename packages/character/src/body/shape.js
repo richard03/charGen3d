@@ -35,6 +35,8 @@ export const PARAMS = [
   ['legs', 'Délka nohou', 'Krátké – dlouhé'],
   ['arms', 'Délka paží', 'Krátké – dlouhé'],
   ['head', 'Velikost hlavy', 'Malá – velká'],
+  ['neckLength', 'Délka krku', 'Krátký – dlouhý'],
+  ['neckWidth', 'Šířka krku', 'Tenký – silný'],
 ];
 
 // V JSON zůstávají tyto volby v shape kvůli kompatibilitě se staršími postavami.
@@ -133,7 +135,7 @@ export class BodyShape {
   constructor(rig, meshes, sex) {
     this.rig = rig;
     this.sex = sex;
-    this.params = Object.fromEntries(Array.from(SHAPE_RANGES.keys(), (k) => [k, 0]));
+    this.params = { ...Object.fromEntries(Array.from(SHAPE_RANGES.keys(), (k) => [k, 0])), creases: 0 };
     const { bones } = rig.skin.skeleton;
     this.index = new Map(bones.map((b, i) => [b, i]));
     this.bones = bones.map((bone) => {
@@ -270,6 +272,7 @@ export class BodyShape {
 
   apply(params) {
     const p = this.params = Object.fromEntries(Array.from(SHAPE_RANGES, ([k, { min, max }]) => [k, shapeValue(k, clamp(params[k] ?? 0, min, max))]));
+    p.creases = params.creases ?? 0; // vrásky nemají posuvník, spočítá je z věku appearance()
     p.neckWidth += 0.17 * p.character * (1 - Math.abs(p.neckWidth));
     this.face?.set(p);
     const neutral = Object.values(p).every((v) => v === 0);

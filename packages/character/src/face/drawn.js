@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { LOOKS } from './looks.js';
 import { PORTRAITS } from './portraits.js';
 
 // Kresba obličeje pro styl 2D: obočí, tahy a stíny z kreslených portrétů. Díly z různých předloh jdou libovolně míchat,
 // leží v klidových souřadnicích hlavy, takže se hýbou s mimikou a přizpůsobí se tvaru tváře i pleti.
-// Atlas drawn.png skládá tools/build_drawn.mjs podle těchto rozměrů (v bodech). Vousy a barva rtů zůstávají modelu.
+// Atlas drawn.png skládá tools/portraits/atlas.mjs podle těchto rozměrů (v bodech). Vousy a barva rtů zůstávají modelu.
 export const DRAWN = {
   WIDTH: 336, HEIGHT: 492, COLUMNS: 8, ROWS: 4, // políčko je celá tvář; do každého se vejdou tři předlohy, jedna na barevný kanál
   TOP: 320, // horní hrana políčka v mapě hlavy 2048 × 1344 (360° dokola, výška −0,20 až 0,14 m)
@@ -11,18 +12,16 @@ export const DRAWN = {
   SKIN: 232, // hodnota, která znamená barvu pleti
 };
 
-const OF = { male: 'muž', female: 'žena' };
-const name = ([sex, years], i) => `${String(i + 1).padStart(2, '0')} – ${OF[sex]}, ${years} let`;
-const values = (blocked) => Object.fromEntries(PORTRAITS.map((portrait, i) => [`p${String(i + 1).padStart(2, '0')}`, { label: name(portrait, i), cell: i, sex: portrait[0], years: portrait[1], notes: portrait[2], blocked: [...blocked].some((note) => portrait[2].includes(note)) }]));
+const values = (part, blocked) => Object.fromEntries(PORTRAITS.map((portrait, i) => [`p${String(i + 1).padStart(2, '0')}`, { label: LOOKS[part][i], cell: i, sex: portrait[0], years: portrait[1], notes: portrait[2], blocked: [...blocked].some((note) => portrait[2].includes(note)) }]));
 
-// Nabídka dílů: klíč do JSON → { popisek, předlohy }. blocked = na předloze ten díl není vidět, náhoda ho nevybere.
+// Nabídka dílů: klíč do JSON → { popisek, skupina obličeje, ke které patří (viz FACE), předlohy }. blocked = na předloze ten díl není vidět, náhoda ho nevybere.
 export const DRAWING = {
-  brows: { label: 'Kresba obočí', values: values('') },
-  eyes: { label: 'Kresba očí', values: values('') },
-  nose: { label: 'Kresba nosu', values: values('') },
-  cheeks: { label: 'Kresba tváří', values: values('c') },
-  forehead: { label: 'Kresba čela', values: values('f') },
-  mouth: { label: 'Kresba kolem úst', values: values('m') },
+  brows: { label: 'Textura obočí', group: 'Čelo', values: values('brows', '') },
+  eyes: { label: 'Textura kolem očí', group: 'Oči', values: values('eyes', '') },
+  nose: { label: 'Textura nosu', group: 'Nos', values: values('nose', '') },
+  cheeks: { label: 'Textura tváří', group: 'Líce', values: values('cheeks', 'c') },
+  forehead: { label: 'Textura čela', group: 'Čelo', values: values('forehead', 'f') },
+  mouth: { label: 'Textura kolem úst', group: 'Ústa', values: values('mouth', 'm') },
 };
 export const drawingOf = (id) => Object.fromEntries(Object.entries(DRAWING).filter(([, part]) => !part.values[id].blocked).map(([part]) => [part, id]));
 

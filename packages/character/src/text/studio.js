@@ -47,6 +47,7 @@ export function loadConfig(text, parts = []) {
     shape = Number.isFinite(wrinkles) && wrinkles > 0 ? { ...rest, age: ageOf(35 + 55 * Math.min(1, wrinkles)) } : rest;
   }
   for (const [key, value] of Object.entries(shape)) {
+    if (key === 'creases') continue; // vrásky dřív šly nastavit, teď je určuje věk
     if (!ranges.has(key) || !Number.isFinite(value) || value < ranges.get(key).min || value > ranges.get(key).max ||
         (key === 'earPoint' && version !== 3 && value < 0)) invalid(`shape.${key}`);
     // Ve staré stupnici odpovídalo +40 dnešnímu +100. Vyšší špičky už nevytváříme.

@@ -12,7 +12,6 @@ export const FACE = [
   { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'diamantový obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
     more: ['ustupující profil', 'předsunutý profil', 'krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
     ['character', 'Charakter rysů', 'Femininní – maskulinní'],
-    ['creases', 'Hloubka vrásek', 'Hladká pleť – hluboké', 0],
     ['asymmetry', 'Asymetrie tváře', 'Levá – pravá'],
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
@@ -69,10 +68,6 @@ export const FACE = [
     ['earSize', 'Velikost uší', 'Malé – velké'],
     ['earOut', 'Odstávání', 'Přilehlé – odstávající'],
     ['earPoint', 'Špičatost', 'Kulaté – mírně špičaté'],
-  ] },
-  { title: 'Krk', words: ['dlouhý krk', 'krátký krk', 'silný krk', 'tenký krk', 'labutí krk', 'býčí krk'], params: [
-    ['neckLength', 'Délka krku', 'Krátký – dlouhý'],
-    ['neckWidth', 'Šířka krku', 'Tenký – silný'],
   ] },
 ];
 export const FACE_PARAMS = FACE.flatMap((part) => part.params);

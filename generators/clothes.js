@@ -17,21 +17,21 @@ const LEANINGS = {
 // Stav a nýty u všech kusů: většina oblečení je v pořádku.
 const USUAL = { wear: { new: [6, 6], worn: [2, 2], patched: [1, 1] }, studs: { no: [4, 4], yes: [1, 1] } };
 const hideColor = (random) => choose(['#3b2a20', '#3b2a20', '#78533e', '#292728'], random);
+const weigh = (entries, sex, random) => weighted(entries.filter(([item]) => !GARMENTS[item]?.off), sex, random);
+const anyOptions = (item, sex, random) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
+  [key, weigh(Object.keys(o.values).map((value) => [value, (LEANINGS[item]?.[key] ?? USUAL[key])?.[value] ?? [1, 1]]), sex, random)]));
 const LEGS = [['trousers', [1, 1]], ['skirt', [0, 1]]];
 const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
 export function randomOutfit(sex, random = Math.random) {
-  const weigh = (entries) => weighted(entries.filter(([item]) => !GARMENTS[item]?.off), sex, random);
   const pick = (list) => choose(list, random);
   const chance = (p) => random() < p;
-  const any = (item) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
-    [key, weigh(Object.keys(o.values).map((value) => [value, (LEANINGS[item]?.[key] ?? USUAL[key])?.[value] ?? [1, 1]]))]));
   const cloth = () => pick(linen)[0];
   const hide = () => hideColor(random);
   const outfit = underwear(sex);
-  const add = (item, options = {}, color = cloth()) => outfit.push(piece(item, color, { ...any(item), ...options }));
+  const add = (item, options = {}, color = cloth()) => outfit.push(piece(item, color, { ...anyOptions(item, sex, random), ...options }));
 
-  add(weigh(LEGS));
-  const top = weigh(TOPS);
+  add(weigh(LEGS, sex, random));
+  const top = weigh(TOPS, sex, random);
   add(top);
   add('shoes', {}, hide());
   if (chance(0.2)) add('gloves', {}, hide());
@@ -73,10 +73,26 @@ export function randomArmor(random = Math.random) {
   return armor.filter((g) => WEARABLE.includes(g.item));
 }
 
+// Doplňky: boty skoro vždy, ostatní občas. Klobouk nepřidá, když už na hlavě něco je.
+export function randomExtras(sex, random = Math.random, outfit = []) {
+  const chance = (p) => random() < p;
+  const cloth = () => choose(linen, random)[0], hide = () => hideColor(random);
+  const covered = outfit.some((g) => GARMENTS[g.item].head && groupOf(g.item) !== 'extra');
+  const items = [];
+  if (chance(0.9)) items.push(['shoes', hide()]);
+  if (chance(0.4)) items.push(['belt', hide()]);
+  if (chance(0.35)) items.push(['gloves', hide()]);
+  if (!covered && chance(0.35)) items.push(['hat', cloth()]);
+  if (chance(0.3)) items.push(['cape', cloth()]);
+  if (!items.length) items.push(['shoes', hide()]);
+  return items.filter(([item]) => WEARABLE.includes(item)).map(([item, color]) => piece(item, color, anyOptions(item, sex, random)));
+}
+
 // Kusy oblečení jedné skupiny z náhodného oděvu. Přes zbroj, kterou postava má (outfit), nejde vesta ani kabát.
 export function randomGroup(sex, group, random = Math.random, outfit = []) {
   if (group === 'under') return randomUnderwear(sex, random);
   if (group === 'armor') return randomArmor(random);
+  if (group === 'extra') return randomExtras(sex, random, outfit);
   const armored = outfit.some((g) => groupOf(g.item) === 'armor' && g.item !== 'helmet');
   return randomOutfit(sex, random).filter((g) => groupOf(g.item) === 'over' && !(armored && ['vest', 'coat'].includes(g.item)));
 }
