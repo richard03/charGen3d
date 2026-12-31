@@ -33,17 +33,19 @@ export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, s
     return [{ order, item, bottom, open: mesh.cloth.open }];
   });
   const set = (geo, { own = 0, arms = true, cloth = false, plate = false, above, from = 0, to = 0.08 }) => {
-    const { skinIndex, skinWeight, position, restPosition = position } = geo.attributes, n = position.count;
+    const { skinIndex, skinWeight, position, cutPoint = position, restPosition } = geo.attributes, n = position.count;
+    // Jen u volné látky je restPosition už ve velikosti postavy a zůstává stejná i při pohybu.
+    const p = cloth ? restPosition : cutPoint;
     let { lift } = geo.attributes;
     if (lift?.count !== n) geo.setAttribute('lift', lift = new THREE.BufferAttribute(new Float32Array(4 * n), 4));
     for (let i = 0; i < n; i++) {
       let share = 0;
       if (arms) for (let j = 0; j < 4; j++) if (arm[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
       if (share > 0.5) { lift.setXYZW(i, top * size, pelvis, waist, 1 + (ARMS * own + (plate ? 0.012 : 0)) * size); continue; } // nárameník je navrchu i proti kyrysu
-      const y = restPosition.getY(i), loose = size * smoothstep(waist - y, from * size, to * size);
+      const y = p.getY(i), loose = size * smoothstep(waist - y, from * size, to * size);
       let covers = 0;
       if (loose) for (const { bottom, open } of above) {
-        const behind = open ? smoothstep(centerZ - restPosition.getZ(i) - 0.5 * Math.abs(restPosition.getX(i)), 0, 0.04 * size) : 1;
+        const behind = open ? smoothstep(centerZ - p.getZ(i) - 0.5 * Math.abs(p.getX(i)), 0, 0.04 * size) : 1;
         covers += behind * smoothstep(y - bottom, 0, 0.04 * size);
       }
       const near = own - RETREAT * covers;

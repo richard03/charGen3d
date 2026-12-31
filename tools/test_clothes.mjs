@@ -37,6 +37,28 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   const wardrobe = new Wardrobe(body);
   const source = skin.geometry;
   const outfit = underwear(sex);
+  // U vysoké postavy musí po ořezu zůstat v pase překryv obou dílů tuniky po celém obvodu.
+  {
+    const params = { age: -0.83, height: 0.9, hips: 0.08, legs: -0.03 };
+    shape.apply(params);
+    update(shape.params);
+    body.shapeUsed = params;
+    wardrobe.update([piece('trousers', undefined, { fit: 'tight', length: 'calf' }),
+      piece('tunic', undefined, { length: 'thigh', sleeves: 'elbow' })]);
+    const { waist, centerZ } = landmarks(shape, true);
+    for (const key of ['tunic', 'tunic:tube']) {
+      const { geometry } = wardrobe.parts.get(key);
+      const radii = seamRadii(geometry, waist, centerZ, 48);
+      assert.ok(radii.every(r => r > 0), `${sex} LOD${lod}: ${key} nedosahuje po celém obvodu k pasu`);
+      // Nad pasem se žádný díl nesmí při kreslení vysunout před druhý.
+      const { position, lift } = geometry.attributes;
+      for (const i of new Set(geometry.index.array)) {
+        if (position.getY(i) >= waist && geometry.userData.part?.[i] !== 'arm') {
+          assert.equal(lift.getX(i), 0, `${sex} LOD${lod}: ${key} má nad pasem posun v hloubce`);
+        }
+      }
+    }
+  }
   // Tunika přes sukni: v žlábku páteře nesmí trčet hrot a z lemu v rozkroku viset cíp.
   for (const params of [{ age: -0.83, height: 0.08, hips: 0.03, legs: 0.07 }, {}, { fat: 1, belly: 1, chest: 1, hips: 1 }, { fat: -1, legs: -1, shoulders: -1 }]) {
     shape.apply(params);

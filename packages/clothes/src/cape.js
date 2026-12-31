@@ -31,6 +31,7 @@ const FASTEST = 8;           // m/s
 const STUCK = 15;            // snímků, po kterých se plášť proražený paží srovná
 const OPEN = 0.2;            // s, za jak dlouho se cíp odhrne za zvedanou paži
 const BEHIND = 1.85;         // rad od směru vpřed, kam se okraj odhrnutého cípu dostane; rameno je v 1,57
+const BACK = 2.9;            // rad, kde odhrnutí přechází do zadního dílu
 const AHEAD = 0.18;          // s, o kolik dopředu se odhaduje poloha zápěstí
 const LOWERED = 0.25;        // s, jak dlouho musí být paže dole, než se cíp vrátí
 const FADE = 0.45;           // s, jak dlouho srovnání trvá
@@ -205,6 +206,7 @@ class Under {
 export class Cape {
   constructor(shape, { top, bottom, clasp }, under, material, supports) {
     const scale = this.scale = shape.metrics.size, L = landmarks(shape, true);
+    this.rig = shape.rig;
     this.skin = shape.skin.mesh;
     this.friction = FRICTION[material];
     this.bone = this.skin.skeleton.bones.findIndex((b) => b.name === 'spine_03');
@@ -350,16 +352,18 @@ export class Cape {
     // Cíp nad každou paží: sloupce od předního okraje k zádům, jejich úhel v klidu a úhel po odhrnutí. Úhel roste od směru vpřed přes rameno dozadu.
     const { M, N, center, scale, tether, body: { cores, arms, stations } } = this, half = (cores.length - arms) / 2;
     this.flaps = [0, 1].map((side) => {
-      const sign = Math.sign(stations[cores[arms + side * half][0]].rest.x), node = [], from = [], to = [];
+      const sign = Math.sign(stations[cores[arms + side * half][0]].rest.x), node = [], from = [], to = [], lift = [];
       const angle = (i) => { const a = Math.atan2((this.rest[3*i] - center.x) * sign, this.rest[3*i+2] - center.z); return a < -2.1 ? a + 2 * Math.PI : a; };
       const column = (q) => (sign > 0 ? q : M - 1 - q);
       let count = 0;
       while (count < M - 1 && angle(column(count)) < Math.PI - 0.05) count++;
       for (let k = 1; k < N; k++) for (let q = 0; q < count; q++) {
-        const i = k * M + column(q), a = angle(i), goal = lerp(BEHIND, 2.9, q / count), free = smoothstep(tether[i], 0.04 * scale, 0.16 * scale);
-        if (goal > a && free) { node.push(3 * i); from.push(a); to.push(lerp(a, goal, free)); }
+        const i = k * M + column(q), a = angle(i), goal = lerp(BEHIND, BACK, q / count), free = smoothstep(tether[i], 0.04 * scale, 0.16 * scale);
+        if (goal <= a || !free) continue;
+        node.push(3 * i); from.push(a); to.push(lerp(a, goal, free));
+        lift.push(smoothstep(tether[i], 0.1 * scale, 0.22 * scale)); // u spony není vůle na oblouk přes rameno
       }
-      return { sign, node: Uint32Array.from(node), from: Float32Array.from(from), to: Float32Array.from(to) };
+      return { sign, node: Uint32Array.from(node), from: Float32Array.from(from), to: Float32Array.from(to), lift: Float32Array.from(lift) };
     });
     this.write(this.toRest);
     this.geometry.setAttribute('restPosition', this.geometry.attributes.position.clone());
@@ -489,7 +493,8 @@ export class Cape {
       const dx = to[h]-to[o], dz = to[h+2]-to[o+2], now = [(dx*cos - dz*sin) * sign / scale, (to[h+1]-to[o+1]) / scale, (dx*sin + dz*cos) / scale], last = this.wrist[side] ?? now;
       const soon = (c, t) => now[c] + clamp((now[c] - last[c]) / time, -3, 3) * t, out = soon(0, AHEAD), up = soon(1, AHEAD / 3), ahead = now[2];
       this.wrist[side] = now;
-      const raised = out > 0.24 || up > -0.1 || (ahead > 0.36 && up > -0.24);
+      // Plán otevře cíp dřív, než se zápěstí rozběhne. Při návratu a ruční póze rozhoduje skutečná poloha.
+      const raised = this.rig.raisingArms?.[side] || out > 0.24 || up > -0.1 || (ahead > 0.36 && up > -0.24);
       if (raised) this.lowered[side] = 0; else if (now[0] < 0.2 && now[1] < -0.25) this.lowered[side] += time;
       if (raised && !this.open[side]) {
         // Odhrnuje se z místa, kde látka právě je.
@@ -501,22 +506,35 @@ export class Cape {
   }
 
   // Úhel bodu látky kolem krku od směru vpřed přes rameno na straně sign dozadu.
-  angle(i, sign) {
-    const { x, aim: { cx, cz, sin, cos } } = this, u = x[i]-cx, w = x[i+2]-cz, a = Math.atan2((u*cos - w*sin) * sign, u*sin + w*cos);
+  angle(i, sign, x = this.x) {
+    const { cx, cz, sin, cos } = this.aim, u = x[i]-cx, w = x[i+2]-cz, a = Math.atan2((u*cos - w*sin) * sign, u*sin + w*cos);
     return a < -2.1 ? a + 2 * Math.PI : a;
   }
 
   // Cíp nad zvednutou paží se drží za ní, jako když se odhrne závěs.
   sweep(t) {
-    const { x, old, aim } = this;
+    const { x, old, aim, scale, body: { cores, arms, at, stations } } = this;
     for (const side of [0, 1]) {
       const open = smoothstep(lerp(this.openFrom[side], this.open[side], t), 0, 1);
       if (!open) continue;
-      const { sign, node, from, to } = this.flaps[side], { cx, cz } = aim;
+      const { sign, node, from, to, lift } = this.flaps[side], { cx, cz } = aim;
+      const half = (cores.length - arms) / 2, first = arms + side * half, shoulder = cores[first][0], o = 3 * shoulder;
+      const reach = Math.hypot(at[o] - cx, at[o+2] - cz) + stations[shoulder].r + 0.02 * scale;
+      const shoulderAngle = this.angle(o, sign, at);
+      // Při nápřahu jde ruka až za rameno. Necháme jí místo po celé délce paže.
+      let behind = BEHIND;
+      for (let c = first; c < first + half; c++) behind = Math.max(behind, this.angle(3 * cores[c][1], sign, at) + 0.32);
+      const extra = (Math.min(behind, BACK - 0.1) - BEHIND) / (BACK - BEHIND);
       for (let q = 0; q < node.length; q++) {
-        const i = node[q], u = x[i]-cx, w = x[i+2]-cz, limit = lerp(from[q], to[q], open), a = this.angle(i, sign);
+        const i = node[q], u = x[i]-cx, w = x[i+2]-cz, a = this.angle(i, sign);
+        const limit = lerp(from[q], lerp(to[q], BACK, extra * lift[q]), open);
         if (a >= limit) continue;
-        const d = (limit - a) * sign, S = Math.sin(d), C = Math.cos(d), nx = u*C + w*S - u, nz = w*C - u*S - w;
+        // Cíp obchází rameno zvenku. Pouhé otočení kolem krku by ho protáhlo podpažím.
+        const d = (limit - a) * sign, S = Math.sin(d), C = Math.cos(d);
+        const arc = 1 - smoothstep(Math.abs(limit - shoulderAngle), 0.18, 0.85);
+        const radius = Math.max(0.001, Math.hypot(u, w));
+        const grow = Math.max(1, reach * arc * lift[q] / radius);
+        const nx = (u*C + w*S)*grow - u, nz = (w*C - u*S)*grow - w;
         x[i] += nx; x[i+2] += nz; old[i] += nx; old[i+2] += nz;
       }
     }

@@ -117,7 +117,8 @@ export class Rig {
     return clamp(angle, behind && dof.minBehind !== undefined ? dof.minBehind : dof.min, dof.max);
   }
 
-  apply(pose, dt = null, behind = 0) {
+  apply(pose, dt = null, behind = 0, raisingArms = null) {
+    this.raisingArms = raisingArms; // plán gesta [levá, pravá], při ručním pózování není
     this.setBones(pose, behind);
     const corrections = armContacts(this, behind);
     this.clearance ??= [0, 0];

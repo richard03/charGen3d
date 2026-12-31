@@ -46,18 +46,22 @@ for (const sex of ['male', 'female']) {
     assert.ok(clasp === 'center' ? Math.abs(pin.x) < 0.03 : pin.x * (clasp === 'left' ? 1 : -1) * Math.sign(shape.byName.get('upperarm_l').pos.x) > 0.05, `${label}: spona je na své straně`);
     if (clasp === 'center') for (const k of [N >> 1, N - 1]) assert.ok(at(k, 0)[0] > 0 && at(k, M - 1)[0] < 0 && at(k, 0)[2] > pin.z - 0.2 * scale, `${label}: rozevírá se vpředu`);
     assert.ok(at(N - 1, M >> 1)[2] < pin.z - 0.1 * scale, `${label}: vzadu visí za zády`);
-    for (const move of ['walkTo', 'runTo', 'squat', ...(all ? ['wave', 'stretch', 'armsUp', 'armsForward', 'jump'] : [])]) {
+    for (const move of ['walkTo', 'runTo', 'squat', ...(all ? ['wave', 'waveLeft', 'stretch', 'armsUp', 'armsForward', 'armsOut', 'jump'] : [])]) {
       state = 1;
       const brain = new Brain({ behavior: {} }), go = /To$/.test(move);
       brain.setRig(rig);
       const tick = () => { brain.update(1 / 60); scene.updateMatrixWorld(true); wardrobe.animate(1 / 60); };
       for (let i = 0; i < 40; i++) tick();
       if (move === 'walkTo') { let n = 0; crossings(skin, mesh, (i) => { if (!/thumb|index|middle|ring|pinky/.test(skin.skeleton.bones[skin.geometry.attributes.skinIndex.getX(i)].name)) n++; }); assert.ok(n <= 6, `${label}: v klidu kůže kromě prstů neprochází (${n})`); }
-      if (go) brain[move](0, move === 'runTo' ? 8 : 4); else brain.command([{ type: 'gesture', name: move, count: 1 }]);
+      if (go) brain[move](0, move === 'runTo' ? 8 : 4);
+      else brain.command([{ type: 'gesture', name: move === 'waveLeft' ? 'wave' : move, side: move === 'waveLeft' ? 1 : -1, count: 1 }]);
       const hem = 3 * ((N - 1) * M + (M >> 1)), neck = 3 * (M >> 1);
       let last = null, jump = 0, holes = 0, opened = 0, trail = 0, frames = 0, sides = 0;
       for (let f = 0; f < 600 && (brain.busy || brain.move); f++) {
         tick(); frames++;
+        if (!f && move.startsWith('wave')) {
+          assert.deepEqual(cloth.open.map(Boolean), [move === 'waveLeft', move === 'wave'], `${label} ${move}: od začátku se odhrne jen správný cíp`);
+        }
         assert.ok(position.array.every(Number.isFinite));
         // Největší průměrný posun celé kreslené látky vůči tělu během jednoho snímku.
         if (last) { let sum = 0; for (let i = 0; i < position.array.length; i += 3) sum += Math.hypot(position.array[i] - last[i], position.array[i+1] - last[i+1], position.array[i+2] - last[i+2]); jump = Math.max(jump, sum / position.count); }
@@ -77,9 +81,12 @@ for (const sex of ['male', 'female']) {
       assert.ok(frames > 20, `${label} ${move}: pohyb proběhl`);
       assert.ok(jump < 0.1, `${label} ${move}: plášť přeskočil`);
       assert.ok(!pierced(), `${label} ${move}: paže zůstala v látce`);
-      // Zvednutá ruka vyjde předním rozparkem; látky se smí dotknout jen na okamžik, než se cíp odhrne. Švih při chůzi a běhu plášť neodhrnuje.
+      // Paže vyjde rozparkem bez jediného průniku. Běžný švih plášť neodhrnuje.
       if (go || move === 'squat') assert.equal(opened, 0, `${label} ${move}: plášť se odhrnul zbytečně`);
-      else assert.ok(opened > 20 && holes <= 20, `${label} ${move}: ruka prochází látkou (${holes} snímků)`);
+      else {
+        assert.ok(opened > 20, `${label} ${move}: cíp se neodhrnul`);
+        assert.equal(holes, 0, `${label} ${move}: ruka prochází látkou (${holes} snímků)`);
+      }
       assert.deepEqual(cloth.open, [0, 0], `${label} ${move}: cíp se po spuštění paží vrátil`);
       if (go) assert.ok(holes < 0.05 * frames, `${label} ${move}: paže prochází látkou`);
       if (move === 'runTo') assert.ok(trail / sides > 0.12, `${label}: při běhu vlaje dozadu`);

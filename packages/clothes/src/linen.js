@@ -476,13 +476,14 @@ function trimSeat(parts, shape) {
     mesh.cutIndex = new THREE.BufferAttribute(Uint32Array.from(keep), 1);
     swapIndex(mesh.geometry, mesh.cutIndex);
   };
+  // Pas i šosy už odpovídají výšce postavy. restPosition živůtku a spodků patří původnímu tělu.
   for (const item of seated) {
-    const bodice = parts.get(item), { restPosition: p } = bodice.geometry.attributes, { part } = bodice.geometry.userData;
+    const bodice = parts.get(item), { position: p } = bodice.geometry.attributes, { part } = bodice.geometry.userData;
     trim(bodice, bodice.cutIndex, (i) => part[i] !== 'arm' && p.getY(i) < waist - 0.012 * size);
   }
   const braies = parts.get('braies'), closed = seated.some((item) => !parts.get(item + ':tube').cloth.open);
   if (braies) {
-    const p = braies.geometry.attributes.restPosition;
+    const p = braies.geometry.attributes.position;
     trim(braies, braies.fullIndex, (i) => closed && p.getY(i) > waist - 0.095 * size);
   }
 }

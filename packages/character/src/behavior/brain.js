@@ -1385,7 +1385,11 @@ export class Brain {
     const frames = keys.map(([t, values]) => [t, Object.fromEntries(
       Object.entries(values).flatMap(([ch, v]) => this.channels(ch).map((c) => [c, v])),
     )]);
-    return { frames, names: new Set(frames.flatMap(([, v]) => Object.keys(v))), duration: frames.at(-1)[0] };
+    // Paže potřebuje volnou cestu už při nápřahu před skokem. V dřepu a předklonu
+    // se rameno otáčí i s trupem, ruka zůstává nízko.
+    const raising = SIDES.map((s) => frames.some(([, v]) =>
+      (v[`upperarm_${s}.abduct`] ?? 0) >= 60 || (v[`upperarm_${s}.flex`] ?? 0) - (v['pelvis.flex'] ?? 0) >= 60));
+    return { frames, raising, names: new Set(frames.flatMap(([, v]) => Object.keys(v))), duration: frames.at(-1)[0] };
   }
 
   // Přepíše kanály, které gesto ovládá, a vrátí výšku letu.
@@ -1479,7 +1483,7 @@ export class Brain {
     const last = this.pelvis;
     this.place(dt, value('root.drop'), Math.max(0, value('root.heel')), air);
     this.pelvis.speed = last ? this.pelvis.pos.clone().sub(last.pos).divideScalar(dt) : new THREE.Vector3();
-    this.rig.apply(pose, dt, this.behavior.arms === 'behind' ? this.rig.armsResting : 0);
+    this.rig.apply(pose, dt, this.behavior.arms === 'behind' ? this.rig.armsResting : 0, this.gesture?.tracks.raising);
     this.measureBalance(dt);
   }
 
