@@ -2,7 +2,7 @@
 // od výchozích hodnot, obličej a často i pleť a účes dostane po kreslených předlohách, barva vlasů a očí je některá přirozená, žena je nalíčená a věk leží mezi
 // 24 a 42 lety. Odchylky těla jsou tak malé, aby je popis nemusel jmenovat. Rozhoduje seed: dokud se nezmění,
 // úprava textu změní jen to, co text nově řekne. Jednoznačný popis postavy je až JSON (saveConfig).
-import { FACE_KEYS, ageOf, applyOps, emptyGroom, groomFor, newCharacter, readOps } from '@chargen/character';
+import { FACE_KEYS, NO_BEARD, ageOf, applyOps, emptyGroom, groomFor, newCharacter, readOps } from '@chargen/character';
 import { eyesWord, hairColorWord, mildSkinWord } from './colors.js';
 import { randomDrawing } from './drawing.js';
 import { COMMON_CUTS } from './hair.js';
@@ -16,6 +16,8 @@ export const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 const STYLE = ['length', 'tie', 'crown', 'dreads', 'sides', 'fringe'];
 const restyles = (op) => op.groom && [emptyGroom(), applyOps(newCharacter(), readOps('dlouhé vlasy').ops).groom]
   .some((groom) => STYLE.some((key) => op.groom(groom).hair[key] !== groom.hair[key]));
+const shaves = (op) => op.groom && [NO_BEARD, { ...NO_BEARD, mustache: 0.3, chin: 0.3, jaw: 0.3 }]
+  .some((beard) => JSON.stringify(op.groom({ ...emptyGroom(), beard }).beard) !== JSON.stringify(beard));
 const recolors = (op) => op.groom && ['#010203', '#fefdfc'].some((color) => op.groom({ ...emptyGroom(), color }).color !== color);
 
 export function individualize(character, sex, ops, seed) {
@@ -49,6 +51,11 @@ export function individualize(character, sex, ops, seed) {
     const cut = applyOps({ ...character, groom: emptyGroom() }, readOps(choose(COMMON_CUTS[sex], random('cut')), sex).ops.filter((op) => op.groom));
     if (!ops.some((op) => op.groom) && random('portrait cut')() < 0.6) cut.groom = blendGroom(sex, undefined, random('portrait groom'));
     groom = applyOps(cut, ops.filter((op) => op.groom)).groom;
+  }
+  // Vousy nezávisle na účesu: mlčí-li o nich text, má je zhruba polovina mužů.
+  if (sex === 'male' && !ops.some(shaves)) {
+    const beard = random('beard')() < 0.8 ? blendGroom(sex, undefined, random('portrait beard')).beard : { ...NO_BEARD };
+    groom = { ...groom, beard };
   }
   // Barva vlasů jen jako barva: slovo „vlasy“ by holé hlavě vrátilo vlasy.
   if (!ops.some(recolors)) groom = { ...groom, color: applyOps(newCharacter(), readOps(hairColorWord(random('hair'))).ops).groom.color };

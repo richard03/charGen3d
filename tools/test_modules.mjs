@@ -63,7 +63,7 @@ for (const [part, { values }] of Object.entries(DRAWING)) for (const id of Objec
 
 // Generátory: každý jde použít sám, stejná náhoda dá stejný výsledek a vrátí jen svou část postavy.
 const g = await import('@chargen/generators');
-const { ageOf, BEHAVIOR, COLOR_PARAMS, FACE_KEYS, HAIR_PARAMS, PARAMS } = await import('@chargen/character');
+const { ageOf, BEHAVIOR, COLOR_PARAMS, FACE_KEYS, HAIR_PARAMS, PARAMS, hasBeard } = await import('@chargen/character');
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 // Skupiny oblečení: každý kus patří právě do jedné a náhoda nové skupiny nesahá na ostatní.
 const { CLOTHES_GROUPS, WEARABLE, dressGroup, groupOf } = await import('@chargen/clothes');
@@ -86,6 +86,17 @@ const names = (params) => params.map(([key]) => key);
     ['procházení', (b) => ['pace', 'wander'].includes(b.activity), 0.1], ['shrbení', (b) => b.posture === 'hunched', 0.09], ['ruce za zády', (b) => b.arms === 'behind', 0.07],
   ]) { const at = share(test); assert.ok(at > 0.01 && at < max, `${name}: ${at}`); }
   for (const [key, { values }] of Object.entries(BEHAVIOR)) assert.ok(people.every((b) => b[key] in values), key);
+}
+// Vousy: o čem text mlčí, doplní seed i tehdy, když text zmíní účes. Co text o vousech řekne, platí.
+{
+  const bearded = (text, sex = 'male') => {
+    const { character, ops } = person.readDescription(text, sex);
+    return Array.from({ length: 300 }, (_, i) => g.individualize(character, sex, ops, i * 7919 + 1)).filter((c) => hasBeard(c.groom.beard)).length / 300;
+  };
+  for (const text of ['Muž.', 'Muž. Sestřih.', 'Muž. Holá hlava. Rezavé vlasy.']) { const share = bearded(text); assert.ok(share > 0.4 && share < 0.65, `${text} ${share}`); }
+  assert.equal(bearded('Muž. Hladce oholený.'), 0);
+  assert.equal(bearded('Muž. Plnovous.'), 1);
+  assert.equal(bearded('Žena. Sestřih.', 'female'), 0);
 }
 for (const who of ['male', 'female']) {
   const made = { hair: new Set(), eyes: new Set(), painted: 0, body: new Set() };
