@@ -409,8 +409,8 @@ function setLight() {
   KEY_LIGHT.value.copy(key.position).normalize();
 }
 
-function resize() {
-  const { innerWidth: w, innerHeight: h } = window;
+const resize = () => fit(innerWidth, innerHeight);
+function fit(w, h) {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // Střed obrazu posuneme do plochy, kterou nezakrývají panely a příkazový řádek.
@@ -530,7 +530,6 @@ function syncPanels() {
 }
 
 for (const panel of [words, detail]) panel.addEventListener('change', (e) => {
-  if (e.target.closest('#critiqueBox')) return; // kritika postavu nemění
   if (e.target.name === 'sex') switchSex(e.target.value);
   else if (!e.target.closest('#detailSettings')) syncPanels();
   else if (e.target.dataset.tris) {
@@ -1126,7 +1125,7 @@ function keepText(text) {
 let remember = historyOf(snapshot(), restore);
 const commit = () => remember(snapshot());
 for (const panel of [words, detail]) {
-  panel.addEventListener('change', (e) => { if (!e.target.closest('#critiqueBox')) commit(); });
+  panel.addEventListener('change', () => commit());
   panel.addEventListener('click', (e) => {
     if (e.target.closest('button[id$="Reset"]')) commit();
   });
@@ -1300,6 +1299,7 @@ const newLook = () => ({ sex: 'male', character: newCharacter('male') });
 
 function editPerson(person) {
   edited = person;
+  lastCommand = null;
   configShown = null; // rozepsaný JSON patřil předchozí postavě
   const session = sessions.get(person);
   if (session?.look === person.look) {
@@ -1379,6 +1379,7 @@ async function openStage() {
 }
 
 const reply = $('#reply');
+let lastCommand = null; // { text, at } pro hlášení problémů
 function sendCommand(text) {
   const { orders, unknown } = parseCommand(text);
   let told = false;
@@ -1387,6 +1388,7 @@ function sendCommand(text) {
     // Oslovení „muž“ nebo „žena“ platí, jen když je postava toho pohlaví ve scéně.
     if (!brain || (who !== 'all' && who !== brainFor)) { missing.add(NAMES[who] ?? NAMES[sex]); continue; }
     brain.command(tasks);
+    lastCommand = { text, at: performance.now() };
     told = true;
   }
   if (told && manual) showTab(topic);
@@ -1414,38 +1416,44 @@ setView('front');
 setTris(tris);
 refresh();
 openStage();
-// Debug mód (?debug): kritika postavy se uloží i s popisem, konfigurací a snímkem do feedback/ (jen při npm run dev).
-if (new URLSearchParams(location.search).has('debug')) {
-  const box = $('#critiqueBox');
-  const critique = $('#critique');
-  const send = $('#sendCritique');
-  const said = $('#critiqueStatus');
-  const say = (text) => { said.textContent = text; said.hidden = !text; };
-  box.hidden = false;
-  send.addEventListener('click', async () => {
-    if (!critique.value.trim()) return say('Napište nejdřív, co na postavě nesedí.');
-    toon.render(scene, camera); // snímek musí vzniknout hned po vykreslení, jinak je plátno prázdné
-    const entry = {
-      critique: critique.value.trim(),
-      description: description.value,
-      generated: compose(),
-      notes: descriptionReply.hidden ? '' : descriptionReply.textContent,
-      sex,
-      config: JSON.parse(saveConfig(sex, character())),
-      shot: canvas.toDataURL('image/png'),
-    };
-    send.disabled = true;
-    try {
-      const res = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
-      const { id } = await res.json();
-      critique.value = '';
-      say(`Uloženo (${id}).`);
-    } catch (e) {
-      say(`Neuloženo: ${e.message} Kritiky se ukládají jen při npm run dev.`);
-    } finally {
-      send.disabled = false;
-    }
+// Nahlášení problému s postavou ukládá na disk vývojový server, v sestavené aplikaci proto není.
+if (import.meta.env.DEV) {
+  const { createReporter } = await import('./report.js');
+  const quiet = async () => { while (simplify.pending) await new Promise((done) => { setTimeout(done, 5); }); };
+  window.chargenReports = createReporter({
+    renderer, canvas, camera, controls, follow, bodyFrame, facePoint, fit,
+    now: () => ({ body, brain, tris, manual, command: lastCommand }),
+    render: () => toon.render(scene, camera),
+    say: (text) => { reply.textContent = text; },
+    describe: () => ({
+      name: edited?.name ?? '', description: description.value, generated: compose(),
+      notes: descriptionReply.hidden ? '' : descriptionReply.textContent, config: JSON.parse(saveConfig(sex, character())),
+    }),
+    // Rozepsaný popis nebo JSON se nejdřív promítne do postavy.
+    async settle() {
+      applyDescription();
+      if (!applyConfig()) throw new Error('JSON postavy je neplatný.');
+      await new Promise(requestAnimationFrame);
+      await quiet();
+      if (body?.sex !== sex) throw new Error('model se ještě načítá.');
+    },
+    async show(config, limits) {
+      const saved = loadConfig(JSON.stringify(config));
+      sex = saved.sex;
+      setTris(limits);
+      setCharacter(saved.character);
+      await refresh();
+      await quiet();
+      if (body?.sex !== sex) throw new Error(statusEl.textContent);
+    },
+    play(seconds, command) {
+      if (command && !sendCommand(command)) throw new Error(reply.textContent);
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        brain.update(1 / 60);
+        body.update(1 / 60, { mind: brain, face: brain.face });
+      }
+      moveFollow(brain.body.x, brain.body.z);
+    },
   });
 }
 

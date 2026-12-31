@@ -24,11 +24,6 @@
   </div>
   <textarea id="description" rows="7" spellcheck="false" aria-label="Popis postavy" placeholder="Napište, čím je postava zvláštní, třeba: vysoký hubený stařec s dlouhým bílým plnovousem, nebo: malá zrzavá dívka s culíky"></textarea>
   <p class="hint" id="descriptionReply" role="status" hidden></p>
-  <fieldset id="critiqueBox" hidden><legend>Kritika (debug)</legend>
-    <textarea id="critique" rows="3" spellcheck="false" aria-label="Kritika postavy" placeholder="Co neodpovídá popisu, třeba: chybí růžové rty, tmavé oči jsou moc světlé"></textarea>
-    <div class="seg"><button type="button" id="sendCritique">Uložit kritiku</button></div>
-    <p class="hint" id="critiqueStatus" role="status" hidden></p>
-  </fieldset>
   <div class="seg tabs top" role="tablist" aria-label="Vzhled, oblečení, nebo chování">
     <button type="button" role="tab" id="tabCharacter" aria-controls="paneCharacter" aria-selected="true">Vzhled</button>
     <button type="button" role="tab" id="tabOutfit" aria-controls="paneOutfit" aria-selected="false">Oblečení</button>
@@ -238,6 +233,23 @@
 <div class="seg" id="views" role="group" aria-label="Záběr kamery"><button type="button" data-view="face">Přiblížit obličej</button><button type="button" data-view="front">Celá postava</button></div>
 
 <p id="status" role="status"></p>
+
+<button type="button" id="report" class="stage-secondary" title="Vyfotí postavu a uloží ji s popisem problému do složky chyby/nahlášeno" hidden>Nahlásit problém</button>
+<dialog id="reportDialog" aria-labelledby="reportTitle">
+  <form>
+    <h2 id="reportTitle">Nahlásit problém</h2>
+    <div id="reportShots" aria-label="Pořízené snímky"></div>
+    <label class="field">Co je špatně?
+      <textarea name="text" rows="5" required placeholder="Třeba: při chůzi projde ruka pláštěm"></textarea>
+    </label>
+    <p class="hint">Uloží se i popis postavy, JSON, póza, pohled a styl obrazu.</p>
+    <p id="reportStatus" role="status"></p>
+    <div class="stage-dialog-actions">
+      <button type="button" id="cancelReport" class="stage-secondary">Zrušit</button>
+      <button type="submit" class="stage-primary">Uložit hlášení</button>
+    </div>
+  </form>
+</dialog>
 </main>
 
 <main id="stageView">

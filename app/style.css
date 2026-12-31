@@ -181,8 +181,8 @@ button:disabled { opacity: .55; cursor: default; }
 .stage-label.selected { background: var(--on); color: #221a14; border-color: var(--on); }
 .stage-panel { padding: 18px; border-left: 1px solid var(--line); overflow: auto; }
 .stage-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-.stage-heading h1, #characterDialog h2 { margin: 0; font-size: 18px; font-weight: 600; }
-#stageStatus:empty, #importStatus:empty, #stageReply:empty { display: none; }
+.stage-heading h1, #characterDialog h2, #reportDialog h2 { margin: 0; font-size: 18px; font-weight: 600; }
+#stageStatus:empty, #importStatus:empty, #reportStatus:empty, #stageReply:empty { display: none; }
 #stageStatus { margin-bottom: 8px; }
 #stageCharacters { display: grid; gap: 4px; max-height: 32dvh; overflow: auto; margin: 0; padding: 0; list-style: none; }
 #stageCharacters button {
@@ -206,7 +206,7 @@ button:disabled { opacity: .55; cursor: default; }
 #stageRecipient { overflow-wrap: anywhere; }
 #stageCommand .line button { padding: 0 10px; }
 #stageCommand .chips { justify-content: flex-start; }
-#characterDialog {
+#characterDialog, #reportDialog {
   width: min(420px, calc(100vw - 24px));
   padding: 20px;
   border: 1px solid var(--line);
@@ -214,8 +214,10 @@ button:disabled { opacity: .55; cursor: default; }
   background: #22262a;
   color: var(--ink);
 }
-#characterDialog::backdrop { background: #101316b8; }
-#characterImport { display: grid; gap: 14px; }
+#reportDialog { width: min(640px, calc(100vw - 24px)); }
+#reportDialog form { grid-template-columns: minmax(0, 1fr); }
+#characterDialog::backdrop, #reportDialog::backdrop { background: #101316b8; }
+#characterImport, #reportDialog form { display: grid; gap: 14px; }
 #characterImport input { min-width: 0; width: 100%; color: var(--ink); font: inherit; }
 #characterImport input[type=text] {
   padding: 8px 10px;
@@ -236,3 +238,8 @@ button:disabled { opacity: .55; cursor: default; }
   #stageCharacters { max-height: 15dvh; }
   #stageCommand { margin-top: 12px; }
 }
+
+#report { position: fixed; top: 16px; right: 16px; border-color: var(--line); background: #22262aee; }
+#reportShots { display: flex; gap: 6px; }
+#reportShots img { flex: 1 1 0; min-width: 0; height: 170px; object-fit: cover; border-radius: 5px; background: #3a3f44; }
+#reportStatus { margin: 0; color: #e0705f; }

@@ -18,6 +18,12 @@ Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běž�
 
 Pole **Scéna (JSON)** popisuje celou scénu a jde upravovat. V seznamu `characters` má každá postava jedinečné jméno `name`, místo `position` (`x` a `z` v metrech od středu), natočení `rotation` ve stupních a úplný vzhled `config` ve stejném tvaru jako JSON postavy. Smazáním položky postava ze scény zmizí. Scéna se mezi spuštěními neukládá, zkopírujte si ji z tohoto pole.
 
+## Hlášení problémů
+
+Při `npm run dev` je na záložce Postava vpravo nahoře tlačítko **Nahlásit problém**. Vyfotí postavu z aktuálního pohledu, obličej a celou postavu zepředu a z boku, zeptá se, co je špatně, a uloží hlášení jako složku do `chyby/nahlášeno`. Je v ní popis, JSON postavy, snímky a přesný stav (póza, kamera, styl, verze kódu).
+
+Claude Code pak na „oprav nahlášené chyby“ hlášení vyřídí podle `.claude/skills/oprav-chyby`. Opravená přesune do `chyby/opraveno` se snímky před a po (`porovnání.png`), nejasná do `chyby/k rozhodnutí` s otázkou v `popis.md`. Když oprava nesedí nebo na otázku odpovíte, dopište poznámku do `popis.md` a složku vraťte do `chyby/nahlášeno`. Složka `chyby` není v gitu.
+
 ## Vzhled postavy
 
 Zadejte celý popis a potvrďte ho klávesou Enter. Shift+Enter vloží nový řádek. Vynechané vlastnosti se vracejí na výchozí hodnoty. Pro přenos mezi postavami uveďte i pohlaví.
