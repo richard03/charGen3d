@@ -1,9 +1,11 @@
-// Náhodné oblečení, spodní prádlo a zbroj, nové barvy oblečení.
-import { GARMENTS, WEARABLE, groupOf, linen, ordered, piece, underwear } from '@chargen/clothes';
+// Náhodné oblečení, spodní prádlo, zbroj a doplňky. Barvy vybírá clothes-colors.js.
+import { GARMENTS, WEARABLE, groupOf, ordered, piece, underwear } from '@chargen/clothes';
+import { clothColor, leatherColor, paddingColor, underwearColor } from './clothes-colors.js';
 import { choose, weighted } from './random.js';
 
-// Ucelený oděv: spodní prádlo, kalhoty (žena i sukně), košile nebo tunika a boty. Zbroj a klobouk se samy nelosují.
-// Látky mají střídmé odstíny, kůže hnědé nebo černé.
+/** @typedef {import('./random.js').Random} Random */
+/** @typedef {import('./random.js').Sex} Sex */
+
 // Váhy podle pohlaví [muž, žena]: 0 = tomuto pohlaví nepadne nikdy (crop top muži).
 // Chybějící hodnota má váhu 1.
 const LEANINGS = {
@@ -16,17 +18,23 @@ const LEANINGS = {
 };
 // Stav a nýty u všech kusů: většina oblečení je v pořádku.
 const USUAL = { wear: { new: [6, 6], worn: [2, 2], patched: [1, 1] }, studs: { no: [4, 4], yes: [1, 1] } };
-const hideColor = (random) => choose(['#3b2a20', '#3b2a20', '#78533e', '#292728'], random);
 const weigh = (entries, sex, random) => weighted(entries.filter(([item]) => !GARMENTS[item]?.off), sex, random);
 const anyOptions = (item, sex, random) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
   [key, weigh(Object.keys(o.values).map((value) => [value, (LEANINGS[item]?.[key] ?? USUAL[key])?.[value] ?? [1, 1]]), sex, random)]));
 const LEGS = [['trousers', [1, 1]], ['skirt', [0, 1]]];
 const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
+
+/**
+ * Ucelený oděv: spodní prádlo, kalhoty (žena i sukně), košile nebo tunika a boty, občas svrchní kus a doplněk.
+ * Zbroj a klobouk se samy nelosují.
+ * @param {Sex} sex
+ * @param {Random} [random]
+ * @returns {object[]} kusy oblečení
+ */
 export function randomOutfit(sex, random = Math.random) {
-  const pick = (list) => choose(list, random);
   const chance = (p) => random() < p;
-  const cloth = () => pick(linen)[0];
-  const hide = () => hideColor(random);
+  const cloth = () => clothColor(random);
+  const hide = () => leatherColor(random);
   const outfit = underwear(sex);
   const add = (item, options = {}, color = cloth()) => outfit.push(piece(item, color, { ...anyOptions(item, sex, random), ...options }));
 
@@ -50,18 +58,27 @@ export function randomOutfit(sex, random = Math.random) {
   return ordered(new Map(outfit.map((g) => [g.item, g])));
 }
 
+/**
+ * Spodní prádlo: spodky náhodné barvy a délky, žena k nim prsní ovin stejné barvy.
+ * @param {Sex} sex
+ * @param {Random} [random]
+ * @returns {object[]}
+ */
 export function randomUnderwear(sex, random = Math.random) {
-  const pick = (list) => choose(list, random);
-  const color = pick(['#e8e0cf', '#e8e0cf', '#faf9f3', '#faf9f3', '#292728', '#8d3932', '#47688a']);
-  const length = pick(Object.keys(GARMENTS.braies.options.length.values));
+  const color = underwearColor(random);
+  const length = choose(Object.keys(GARMENTS.braies.options.length.values), random);
   const bottom = piece('braies', color, { length });
   return sex === 'female' ? [bottom, piece('bandeau', color)] : [bottom];
 }
 
-// Zbroj: prošívanice samotná, pod kroužkovou košilí nebo pod plátovou zbrojí; často přilba.
+/**
+ * Zbroj: prošívanice samotná, pod kroužkovou košilí nebo pod plátovou zbrojí; často přilba.
+ * @param {Random} [random]
+ * @returns {object[]}
+ */
 export function randomArmor(random = Math.random) {
   const pick = (list) => choose(list, random);
-  const color = pick(['#e8e0cf', '#e8e0cf', '#78533e', '#8d3932', '#47688a', '#292728']);
+  const color = paddingColor(random);
   const roll = random();
   // Pod pláty je prošívanice krátká, jinak by dlouhé šosy zakryly nohy. Kroužková košile ji nepřesáhne.
   const armor = [piece('gambeson', color, { length: roll < 0.45 ? 'waist' : pick(['hip', 'thigh', 'knee']) })];
@@ -73,10 +90,16 @@ export function randomArmor(random = Math.random) {
   return armor.filter((g) => WEARABLE.includes(g.item));
 }
 
-// Doplňky: boty skoro vždy, ostatní občas. Klobouk nepřidá, když už na hlavě něco je.
+/**
+ * Doplňky: boty skoro vždy, ostatní občas. Klobouk nepřidá, když už na hlavě něco je.
+ * @param {Sex} sex
+ * @param {Random} [random]
+ * @param {object[]} [outfit] co už má postava na sobě
+ * @returns {object[]}
+ */
 export function randomExtras(sex, random = Math.random, outfit = []) {
   const chance = (p) => random() < p;
-  const cloth = () => choose(linen, random)[0], hide = () => hideColor(random);
+  const cloth = () => clothColor(random), hide = () => leatherColor(random);
   const covered = outfit.some((g) => GARMENTS[g.item].head && groupOf(g.item) !== 'extra');
   const items = [];
   if (chance(0.9)) items.push(['shoes', hide()]);
@@ -88,22 +111,18 @@ export function randomExtras(sex, random = Math.random, outfit = []) {
   return items.filter(([item]) => WEARABLE.includes(item)).map(([item, color]) => piece(item, color, anyOptions(item, sex, random)));
 }
 
-// Kusy oblečení jedné skupiny z náhodného oděvu. Přes zbroj, kterou postava má (outfit), nejde vesta ani kabát.
+/**
+ * Kusy oblečení jedné skupiny. Přes zbroj, kterou postava má, nejde vesta ani kabát.
+ * @param {Sex} sex
+ * @param {'under' | 'over' | 'armor' | 'extra'} group
+ * @param {Random} [random]
+ * @param {object[]} [outfit] co už má postava na sobě
+ * @returns {object[]}
+ */
 export function randomGroup(sex, group, random = Math.random, outfit = []) {
   if (group === 'under') return randomUnderwear(sex, random);
   if (group === 'armor') return randomArmor(random);
   if (group === 'extra') return randomExtras(sex, random, outfit);
   const armored = outfit.some((g) => groupOf(g.item) === 'armor' && g.item !== 'helmet');
   return randomOutfit(sex, random).filter((g) => groupOf(g.item) === 'over' && !(armored && ['vest', 'coat'].includes(g.item)));
-}
-
-// Nové barvy celého oděvu. Kov zůstane kovový, kůže hnědá nebo černá, prsní ovin ladí se spodky.
-export function recolorOutfit(outfit, random = Math.random) {
-  const cloth = () => choose(linen, random)[0];
-  const result = outfit.map((g) => GARMENTS[g.item].material === 'steel' ? { ...g }
-    : { ...g, color: GARMENTS[g.item].material === 'leather' ? hideColor(random) : cloth() });
-  const bottom = result.find((g) => g.item === 'braies');
-  const band = result.find((g) => g.item === 'bandeau');
-  if (bottom && band) band.color = bottom.color;
-  return result;
 }

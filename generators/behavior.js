@@ -19,4 +19,9 @@ const weighted = (weights, random) => {
   return Object.keys(weights).find((key) => (left -= weights[key]) < 0);
 };
 
+/**
+ * Náhodné chování: ke každému rysu z nabídky BEHAVIOR jedna hodnota.
+ * @param {import('./random.js').Random} [random]
+ * @returns {Record<string, string>}
+ */
 export const randomBehavior = (random = Math.random) => Object.fromEntries(Object.keys(BEHAVIOR).map((key) => [key, weighted(WEIGHTS[key], random)]));

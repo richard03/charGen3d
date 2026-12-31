@@ -1,15 +1,25 @@
 // Náhodný obličej.
-import { FACE, FACE_KEYS, readDescription, yearsOf } from '@chargen/character';
-import { choose, shuffled } from './random.js';
-import { blendFace } from './recipe.js';
-import { VARIED, varyShape } from './shape.js';
-import { ORDINARY, degreed, lean, meaning } from './words.js';
+import { AUTOMATIC, FACE, FACE_KEYS, SHAPE_RANGES, readDescription, yearsOf } from '@chargen/character';
+import { blendFace } from './blend.js';
+import { choose, newSeed, seeded, shuffled, slightVariation } from './random.js';
+import { ORDINARY, lean, meaning } from './words.js';
+
+/** @typedef {import('./random.js').Random} Random */
+/** @typedef {import('./random.js').Sex} Sex */
 
 export const FACE_FEATURES = FACE.map(({ words }) => words.filter((word) => !ORDINARY.test(word)));
-const VARIATION = VARIED.filter((key) => FACE_KEYS.includes(key));
+// Co se u každého trochu liší. U nosu a čela má už malá hodnota vlastní slovo („rovný nos“).
+const VARIED = FACE_KEYS.filter((key) => SHAPE_RANGES.get(key).min === -1 && !AUTOMATIC.includes(key));
+const NARROW = { noseHump: 0.08, foreheadSlope: 0.1 };
 
-// Častěji tvář smíchaná z kreslených předloh podobného věku, jinak jeden hlavní rys obličeje a nanejvýš dva slabší z jiných oblastí. Z current zůstane všechno mimo obličej.
-// Uši mohou doplnit tvář, samy o sobě by ji příliš nezměnily.
+/**
+ * Náhodný obličej. Častěji tvář smíchaná z kreslených předloh podobného věku, jinak jeden hlavní rys a nanejvýš
+ * dva slabší z jiných oblastí. Uši mohou tvář jen doplnit, samy o sobě by ji příliš nezměnily.
+ * @param {Sex} sex
+ * @param {object} [current] dosavadní tvar postavy; všechno mimo obličej z něj zůstane
+ * @param {Random} [random]
+ * @returns {object} celý tvar postavy s novým obličejem
+ */
 export function randomFace(sex, current = {}, random = Math.random) {
   const shape = Object.fromEntries(Object.entries(current).filter(([key]) => !FACE_KEYS.includes(key)));
   if (random() < 0.65) return { ...shape, ...blendFace(sex, current.age === undefined ? 30 : yearsOf(current.age), random) };
@@ -38,21 +48,19 @@ export function randomFace(sex, current = {}, random = Math.random) {
     keys.forEach((key) => taken.add(key));
     if (++chosen === count) break;
   }
-  varyShape(shape, VARIATION, taken, Math.floor(random() * 2 ** 31));
-  return shape;
+  return { ...slightVariation(VARIED.filter((key) => !taken.has(key)), newSeed(random)), ...shape };
 }
 
-// Výraznější obličej pro úplně náhodnou postavu: z každé skupiny klidně několik slov. Přidá je do sbírky a vrátí
-// celkový ráz tváře. fuller: tělesný tuk už rozšiřuje tváře i čelist při tvarování sítě.
-export function takeFace(sex, random, { take }, fuller) {
-  for (const group of FACE_FEATURES) {
-    for (const text of shuffled(group, random)) {
-      if (fuller && (meaning(text).set.cheeks ?? 0) > 0) continue;
-      if (random() < 0.3 * lean(text, sex)) take(degreed(text, random));
-    }
-  }
-  return [
-    choose(['', '', '', sex === 'male' ? 'výrazně maskulinní obličej' : 'výrazně femininní obličej'], random),
-    choose(['', '', 'levá tvář výš', 'pravá tvář výš'], random),
-  ];
+/**
+ * Doplní, co o obličeji neříká popis: tvář smíchanou z předloh a drobné odchylky.
+ * Na věku předloha nezávisí, jinak by jeho změna v textu vyměnila celou tvář.
+ * @param {Sex} sex
+ * @param {object} shape parametry tvaru z popisu
+ * @param {import('./character.js').Described} described
+ * @param {number} seed
+ * @returns {object} shape
+ */
+export function completeFace(sex, shape, { keys }, seed) {
+  const face = { ...slightVariation(VARIED, seed, NARROW), ...blendFace(sex, undefined, seeded(seed, 'portrait'), 0.8) };
+  return { ...Object.fromEntries(Object.entries(face).filter(([key]) => !keys.has(key))), ...shape };
 }

@@ -1,10 +1,13 @@
-// Náhodný účes, vousy a obočí. Barvu vlasů losuje colors.js.
-import { DEFAULT_HAIR, HAIR_PARAMS, readDescription } from '@chargen/character';
-import { choose, weighted } from './random.js';
-import { blendGroom } from './recipe.js';
+// Náhodný účes, vousy a obočí. Barvu vlasů losuje hair-colors.js.
+import { DEFAULT_HAIR, HAIR_PARAMS, NO_BEARD, applyOps, emptyGroom, newCharacter, readDescription, readOps } from '@chargen/character';
+import { blendGroom } from './blend.js';
+import { choose, seeded, weighted } from './random.js';
+
+/** @typedef {import('./random.js').Random} Random */
+/** @typedef {import('./random.js').Sex} Sex */
 
 // Váhy [muž, žena]. Účesy jen pro jedno pohlaví (dva culíky, kouty) mají u druhého nulu, protože by je čtení stejně odebralo.
-export const CUTS = {
+const CUTS = {
   'sestřih': [8, 1], 'sestřih do ztracena': [5, 0.3], 'krátce dopředu': [3, 0.3], 'sčesané na stranu': [4, 0.5], 'ulízané dozadu': [2, 0.3], 'ježek': [6, 0.3], 'podhol': [5, 0.7], 'patka': [4, 1], 'kouty': [4, 0], 'holá hlava': [4, 0],
   'dlouhé vlasy': [2, 6], 'rozpuštěné vlasy': [1, 6], 'vlasy s ofinou': [1, 4], 'mikádo': [0.3, 4], 'pixie': [0.2, 2],
   'shag': [1, 2], 'mulet': [2, 0.3], 'dredy': [1, 1], 'afro': [1.5, 1.5], 'číro': [0.4, 0.1],
@@ -19,7 +22,7 @@ const BROWS = { 'přirozené obočí': [3, 3], 'rovné obočí': [3, 1], 'oblouk
 const BROW_TRAITS = { 'husté': [3, 1], 'řídké': [1, 1], 'tlusté': [2, 0.5], 'tenké': [0.5, 3], 'klenuté': [1, 3] };
 const TEXTURES = ['vlnité', 'kudrnaté', 'rovné', 'rozcuchané', 'husté', 'řídké'];
 // Běžné účesy, když text střih nejmenuje (holá hlava, číro nebo dredy by si pod „muž“ nikdo nepředstavil).
-export const COMMON_CUTS = {
+const COMMON_CUTS = {
   male: ['sestřih', 'sestřih', 'sestřih', 'sestřih do ztracena', 'sčesané na stranu', 'ježek', 'podhol', 'patka'],
   female: ['dlouhé vlasy', 'dlouhé vlasy', 'rozpuštěné vlasy', 'vlasy s ofinou', 'mikádo', 'culík', 'cop', 'drdol', 'napůl stažené vlasy', 'pixie'],
 };
@@ -42,9 +45,48 @@ export function hairWords(sex, random) {
   return words;
 }
 
-// { groom: účes, vousy a obočí ve výchozí barvě, shape: řídnutí vlasů }
+/**
+ * Náhodný účes, vousy a obočí: častěji podle kreslených předloh, jinak ze slov.
+ * @param {Sex} sex
+ * @param {Random} [random]
+ * @returns {{ groom: object, shape: object }} groom: účes, vousy a obočí ve výchozí barvě; shape: řídnutí vlasů
+ */
 export function randomHair(sex, random = Math.random) {
   if (random() < 0.6) return { groom: { ...blendGroom(sex, undefined, random), color: DEFAULT_HAIR }, shape: {} };
   const { groom, shape } = readDescription(hairWords(sex, random).join('. '), sex).character;
   return { groom, shape: Object.fromEntries(Object.entries(shape).filter(([key]) => KEYS.includes(key))) };
+}
+
+// Mění úprava z popisu střih? Zkouší se na dvou různých účesech, aby neunikla ta, která se s jedním shoduje.
+const STYLE = ['length', 'tie', 'crown', 'dreads', 'sides', 'fringe'];
+const restyles = (op) => [emptyGroom(), applyOps(newCharacter(), readOps('dlouhé vlasy').ops).groom]
+  .some((groom) => STYLE.some((key) => op.groom(groom).hair[key] !== groom.hair[key]));
+// Mění vousy? Stejná zkouška na hladké a zarostlé tváři.
+const shaves = (op) => [NO_BEARD, { ...NO_BEARD, mustache: 0.3, chin: 0.3, jaw: 0.3 }]
+  .some((beard) => JSON.stringify(op.groom({ ...emptyGroom(), beard }).beard) !== JSON.stringify(beard));
+
+/**
+ * Doplní, co o účesu a vousech neříká popis. Barvu vlasů nechá.
+ * @param {Sex} sex
+ * @param {object} character postava přečtená z popisu
+ * @param {import('./character.js').Described} described
+ * @param {number} seed
+ * @returns {object} groom
+ */
+export function completeHair(sex, character, { groomOps }, seed) {
+  const random = (key) => seeded(seed, key);
+  let { groom } = character;
+  // Bez určeného střihu nejdřív náhodný běžný a na něj, co popis o vlasech říká (barva, vlny…).
+  if (!groomOps.some(restyles)) {
+    const common = readOps(choose(COMMON_CUTS[sex], random('cut')), sex).ops.filter((op) => op.groom);
+    const cut = applyOps({ ...character, groom: emptyGroom() }, common);
+    if (!groomOps.length && random('portrait cut')() < 0.6) cut.groom = blendGroom(sex, undefined, random('portrait groom'));
+    groom = applyOps(cut, groomOps).groom;
+  }
+  // Vousy nezávisle na účesu: mlčí-li o nich popis, má je zhruba polovina mužů.
+  if (sex === 'male' && !groomOps.some(shaves)) {
+    const beard = random('beard')() < 0.8 ? blendGroom(sex, undefined, random('portrait beard')).beard : { ...NO_BEARD };
+    groom = { ...groom, beard };
+  }
+  return groom;
 }

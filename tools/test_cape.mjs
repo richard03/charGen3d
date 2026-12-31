@@ -22,9 +22,17 @@ const outfits = [
   { name: 'dlouhý přes tuniku', outfit: [cape({ length: 'ankle' }), piece('tunic', undefined, { length: 'knee' })] },
   { name: 'přes zbroj', outfit: [cape(), piece('gambeson', undefined, { length: 'waist' }), piece('armor')] },
 ];
+// node tools/test_cape.mjs [male|female] [pořadí oděvu od 0] omezí kontrolu na jednu kostru a jeden oděv.
+const [,, onlySex, onlyOutfit] = process.argv;
+// Části pro souběžné spuštění, viz tools/test.mjs.
+if (onlySex === '--parts') {
+  console.log(JSON.stringify(['male', 'female'].flatMap((sex) => outfits.map((_, i) => [sex, String(i)]))));
+  process.exit();
+}
+assert.ok((!onlySex || ['male', 'female'].includes(onlySex)) && (!onlyOutfit || outfits[onlyOutfit]), 'Neznámá kostra nebo oděv');
 for (const sex of ['male', 'female']) {
-  if (process.argv[2] && sex !== process.argv[2]) continue;
-  for (const { name, outfit, all } of outfits) {
+  if (onlySex && sex !== onlySex) continue;
+  for (const { name, outfit, all } of onlyOutfit ? [outfits[onlyOutfit]] : outfits) {
     const bytes = fs.readFileSync(new URL(`../packages/character/src/body/models/body_${sex}_lod0.glb`, import.meta.url));
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
     const meshes = [];

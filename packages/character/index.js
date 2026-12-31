@@ -5,7 +5,7 @@ export { Body, createBodyLoader } from './src/body/body.js';
 export { Rig } from './src/skeleton/rig.js';
 export { EYE_MARK, KEY_LIGHT } from './src/face/eyes.js';
 export { inked } from './src/face/skin.js';
-export { HAIR_MARK } from './src/hair/hair.js';
+export { HAIR_MARK } from './src/hair/material.js';
 
 // Vlastnosti postavy
 export { COLOR_PARAMS, HAIR_PARAMS, PARAMS, SCAR_PARAMS, SHAPE_RANGES } from './src/body/shape.js';

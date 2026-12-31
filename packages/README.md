@@ -51,12 +51,12 @@ Moduly jsou zdrojové soubory ES a počítají se sestavením přes Vite. Kvůli
 
 ```js
 import { createBodyLoader, readDescription } from '@chargen/character';
-import { individualize, newSeed } from '@chargen/generators';
+import { completeCharacter, newSeed } from '@chargen/generators';
 
 const bodies = createBodyLoader();
 const { sex, character, ops } = readDescription('Vysoká žena. Zelené oči.', 'female');
 const body = await bodies.load(sex);
-body.setLook(individualize(character, sex, ops, newSeed())); // doplní, co text neříká
+body.setLook(completeCharacter(character, sex, ops, newSeed())); // doplní, co text neříká
 scene.add(body.root);
 // v každém snímku
 body.update(dt);
@@ -67,29 +67,34 @@ body.update(dt);
 ### Náhodné generátory
 
 ```js
-import { randomBody, randomColors, randomFace, randomHair } from '@chargen/generators';
+import { randomBody, randomBodyColors, randomCharacter, randomFace, randomHair, randomHairColor } from '@chargen/generators';
 
+randomCharacter('female');   // { text, seed, character }: celá postava i s oblečením a chováním a její krátký popis
 randomBody('female');        // parametry těla
 randomFace('female', shape); // shape s novým obličejem
 randomHair('female');        // { groom, shape }: účes, vousy a obočí
-randomColors('female');      // { colors, hair, shape }: kůže, oči, líčení, barva vlasů, pihy
+randomBodyColors('female');  // { colors, shape }: kůže, oči, líčení a pihy
+randomHairColor('female', '#e0b090'); // barva vlasů, která jde k pleti
 ```
 
-Každý generátor je v souboru pojmenovaném podle toho, co losuje. Jako poslední parametr bere funkci `random` (výchozí je `Math.random`); s vlastní funkcí jde výsledek zopakovat.
+Jako poslední parametr bere každý generátor funkci `random` (výchozí je `Math.random`); s vlastní funkcí jde výsledek zopakovat.
 
-| Soubor | Generátory |
-|---|---|
-| `character.js` | `randomCharacter` (celá postava), `randomDescription` (její krátký popis) |
-| `individualize.js` | `individualize` doplní, co popis neříká; `newSeed` |
-| `body.js` | `randomBody` |
-| `face.js` | `randomFace` |
-| `hair.js` | `randomHair` |
-| `colors.js` | `randomColors` |
-| `makeup.js` | `randomMakeup` |
-| `clothes.js` | `randomOutfit`, `randomUnderwear`, `randomArmor`, `randomGroup`, `recolorOutfit` |
-| `behavior.js` | `randomBehavior` |
+Postavu skládá `character.js`, který volá generátory částí. Každá část umí dvě věci: `randomX` ji vylosuje celou znovu, `completeX` jen doplní, co o ní neříká popis. Náhodná postava vzniká z krátkého náhodného popisu a doplní se stejně jako postava z napsaného textu.
 
-Pomůcky: `random.js` (výběry ze seznamů), `words.js` (význam slov), `shape.js` (mírné odchylky tvaru).
+| Soubor | Co losuje | Generátory |
+|---|---|---|
+| `character.js` | celá postava | `randomCharacter`, `completeCharacter`, `randomDescription` (krátký popis) |
+| `body.js` | tělo a věk | `randomBody` |
+| `face.js` | obličej | `randomFace` |
+| `drawing.js` | kresba obličeje pro styl 2D | `randomDrawing`, `keepDrawing` |
+| `hair.js` | účes, vousy, obočí | `randomHair` |
+| `clothes.js` | oblečení | `randomOutfit`, `randomUnderwear`, `randomArmor`, `randomExtras`, `randomGroup` |
+| `behavior.js` | chování | `randomBehavior` |
+| `body-colors.js` | barvy těla: kůže, oči, líčení, pihy | `randomBodyColors`, `randomMakeup` |
+| `hair-colors.js` | barva vlasů | `randomHairColor` |
+| `clothes-colors.js` | barvy oblečení | `recolorOutfit` |
+
+Pomůcky: `random.js` (výběry, váhy a seed), `words.js` (význam slov), `blend.js` (míchání kreslených předloh z `portraits.js`).
 
 ### S oblečením a chováním
 

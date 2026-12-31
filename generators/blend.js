@@ -1,4 +1,4 @@
-// Postavy podle kreslených portrétů: přesná předloha, nebo nová postava složená z několika podobných.
+// Předlohy z portraits.js (postavy podle kreslených portrétů): přesná předloha, nebo části smíchané z několika podobných.
 import { BROWS, DRAWING, FACE, FACE_KEYS, NO_BEARD, NO_HAIR, groomFor, yearsOf } from '@chargen/character';
 import { PORTRAIT_PEOPLE } from './portraits.js';
 import { choose } from './random.js';
@@ -64,20 +64,15 @@ export function blendGroom(sex, years, random) {
   return groomFor(sex, groom);
 }
 
-// Barvy jedné předlohy: pleť a oči k sobě patří.
-export const blendColors = (sex, random) => {
-  const { colors } = choose(people.filter((p) => p.sex === sex), random);
-  return { colors: paint(colors), hair: colors.hair };
-};
+const ofSex = (sex) => people.filter((p) => p.sex === sex);
 
-// Celá nová postava. Stavbu, věk a pleť drží hlavní předloha, zbytek se míchá.
-export function blendCharacter(sex, random) {
-  const base = choose(people.filter((p) => p.sex === sex), random);
-  const face = blendFace(sex, base.years, random);
-  const body = Object.fromEntries(Object.entries(base.shape).filter(([key]) => !FACE_KEYS.includes(key)));
-  for (const key of ['fat', 'muscle']) body[key] = round(clamp((body[key] ?? 0) + (random() - random()) * 0.2, -1, 1));
-  // Podbradek patří ke stavbě těla, ne k obličeji.
-  delete face.doubleChin;
-  if (base.shape.doubleChin) face.doubleChin = base.shape.doubleChin;
-  return { shape: { ...body, ...face }, groom: blendGroom(sex, base.years, random), colors: paint(base.colors) };
+/** Barvy těla jedné předlohy: pleť a oči k sobě patří. Předlohy nejsou nalíčené. */
+export const portraitBodyColors = (sex, random) => paint(choose(ofSex(sex), random).colors);
+
+/** Barva vlasů jedné z osmi předloh, které mají pleť nejpodobnější barvě skin (#rrggbb). */
+export function portraitHairColor(sex, skin, random) {
+  const rgb = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const wanted = rgb(skin);
+  const far = ({ colors }) => Math.hypot(...rgb(colors.skin).map((v, i) => v - wanted[i]));
+  return choose(ofSex(sex).toSorted((a, b) => far(a) - far(b)).slice(0, 8), random).colors.hair;
 }

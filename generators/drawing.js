@@ -15,8 +15,13 @@ export function fittingPortraits(part, sex, years) {
   return near(80);
 }
 
-// Oči s obočím a líce s ústy drží často pohromadě, aby tvář měla jednotný ráz.
-// age je hodnota z shape.age, bez ní se počítá se třicetiletým.
+/**
+ * Náhodná kresba. Oči s obočím a líce s ústy drží často pohromadě, aby tvář měla jednotný ráz.
+ * @param {import('./random.js').Sex} sex
+ * @param {number} [age] hodnota shape.age; bez ní se počítá se třicetiletým
+ * @param {import('./random.js').Random} [random]
+ * @returns {Record<string, string>} díl → předloha (p01–p92)
+ */
 export function randomDrawing(sex, age, random = Math.random) {
   const years = age === undefined ? 30 : yearsOf(age);
   const pick = (part) => {
@@ -29,8 +34,15 @@ export function randomDrawing(sex, age, random = Math.random) {
   return { brows: from('brows', main, 0.6), eyes: main, nose: from('nose', main, 0.3), cheeks: lower, forehead: from('forehead', main, 0.4), mouth: from('mouth', lower, 0.6) };
 }
 
-// Kresba po úpravě textu: vybraná zůstane, dokud se nezmění věk. Pak se vymění jen díly z předloh jiného věku,
-// jinak by dvacetiletému zůstaly vrásky šedesátníka. before a age jsou hodnoty shape.age, fresh je nově vylosovaná kresba.
+/**
+ * Kresba po úpravě textu: vybraná zůstane, dokud se nezmění věk. Pak se vymění jen díly z předloh jiného věku,
+ * jinak by dvacetiletému zůstaly vrásky šedesátníka.
+ * @param {Record<string, string>} kept dosavadní kresba
+ * @param {Record<string, string>} fresh nově vylosovaná kresba
+ * @param {number} before dosavadní shape.age
+ * @param {number} age nová hodnota shape.age
+ * @returns {Record<string, string>}
+ */
 export function keepDrawing(kept, fresh, before, age) {
   const years = yearsOf(age);
   if (yearsOf(before) === years) return kept;

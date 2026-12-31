@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { sceneFormat, WALK_LIMIT } from '../packages/scene/src/format.js';
-import { generate, openingPeople, person } from '../app/person.js';
+import { completeCharacter, randomCharacter } from '@chargen/generators';
+import { openingPeople, person } from '../app/person.js';
 import { underwear } from '../packages/clothes/src/outfit.js';
 import { Brain } from '../packages/character/src/behavior/brain.js';
 
 const { compareScenes, loadScene, saveScene } = sceneFormat(person);
-const look = (sex) => ({ sex, character: { ...generate(sex), outfit: underwear(sex) } });
+const look = (sex) => ({ sex, character: { ...randomCharacter(sex).character, outfit: underwear(sex) } });
 const people = [
   { name: 'Jan', x: 1.234, z: -2, yaw: Math.PI / 2, look: look('male') },
   { name: 'Eva', x: -0.001, z: 3, yaw: -Math.PI * 3.5, look: look('female') },
@@ -41,6 +42,13 @@ assert.equal(free[0].x, null);
 // Úvodní scéna.
 const opening = openingPeople();
 assert.deepEqual(opening.map(({ name, look: { sex } }) => `${name} ${sex}`), ['Adam male', 'Barbora female', 'Cyril male', 'David male', 'Eva female']);
+// Editor u nich ukáže krátký popis, ze kterého vznikly, a ze stejného popisu a seedu vyjde stejná postava.
+for (const { name, look: { sex, character, text: told, seed } } of opening) {
+  assert.ok(told.split('. ').length <= 10, `${name}: ${told}`);
+  const read = person.readDescription(told, sex);
+  const again = completeCharacter(read.character, sex, read.ops, seed);
+  for (const key of ['shape', 'groom', 'colors', 'drawing']) assert.deepEqual(again[key], character[key], `${name}: ${key}`);
+}
 assert.equal(loadScene(saveScene(opening.map((p, x) => ({ ...p, x, z: 0, yaw: 0 })))).length, 5);
 
 const brain = new Brain({ x: 1, z: 2, yaw: 1.5 });

@@ -1,11 +1,17 @@
-// Generátory losují stejná česká slova, jaká nabízí editor. Tady je, co slova znamenají a komu sedí.
+// Generátory losují stejná česká slova, jaká nabízí editor. Tady je, co slova znamenají, jak silná mohou být a komu sedí.
 import { ladder, readOps } from '@chargen/character';
 import { column } from './random.js';
 
+/** Slova pro obyčejnou hodnotu („průměrný nos“): jako náhodný rys nic nepřinesou. */
 export const ORDINARY = /^průměrn/;
 
 const meanings = new Map();
-// Parametry, které slovo nastaví, a nejsilnější z nich.
+/**
+ * Co slovo na postavě nastaví.
+ * @param {string} text třeba „orlí nos“
+ * @returns {{ set: Record<string, number>, keys: string[], peak: number }} set: hodnoty parametrů, keys: všechny
+ *   parametry, kterých se slovo týká, peak: velikost nejsilnější hodnoty
+ */
 export function meaning(text) {
   if (!meanings.has(text)) {
     const { ops } = readOps(text);
@@ -17,8 +23,13 @@ export function meaning(text) {
   return meanings.get(text);
 }
 
-// Tvar slova (viz ladder), jehož hodnota leží nejblíž náhodné hodnotě: hodnoty tak pokryjí rozsah
-// slova rovnoměrně. Extrémní tvary jen ručně.
+/**
+ * Slovo v náhodné síle („lehce orlí nos“, „výrazně orlí nos“). Síly pokryjí rozsah slova rovnoměrně, extrémní
+ * tvary jdou nastavit jen ručně.
+ * @param {string} text
+ * @param {import('./random.js').Random} random
+ * @returns {string}
+ */
 export function degreed(text, random) {
   const steps = ladder(text).filter((s) => Number.isFinite(s.factor));
   const levels = steps.map((s) => meaning(s.text).peak);
@@ -31,9 +42,13 @@ export function degreed(text, random) {
 // Rysy, které u jednoho pohlaví bývají častější: ten druhý je dostane jen zřídka.
 const MANLY = /^(široká ramena|mohutný hrudník|hranatý obličej|drsný obličej|výrazné nadočnicové|široká čelist|hranatá brada|výrazná brada|silný krk|býčí krk|orlí nos|velký nos|široký nos|úzké rty|krátký krk|velká hlava|propadlé tváře)/;
 const WOMANLY = /^(úzká ramena|široké boky|úzký hrudník|srdčitý obličej|oválný obličej|jemný obličej|dětský obličej|jemné nadočnicové|plné rty|malý nos|zdvižený nos|velké oči|mandlové oči|výrazné lícní kosti|vysoké lícní kosti|úzká čelist|špičatá brada|malá brada|labutí krk|dlouhý krk|tenký krk|malá ústa|malá hlava|koutky nahoru)/;
+/** Jak často se rys losuje u daného pohlaví: 1 = běžně, víc = častěji, míň = zřídka. */
 export const lean = (text, sex) => (MANLY.test(text) ? [1.6, 0.25] : WOMANLY.test(text) ? [0.25, 1.6] : [1, 1])[column(sex)];
 
-// Sbírá slova tak, aby žádná dvě nenastavila stejný parametr.
+/**
+ * Sbírka slov, ve které si žádná dvě neodporují: slovo, jehož parametr už je zabraný, se nepřidá.
+ * @returns {{ words: string[], take: (text: string) => ?string }} take vrátí přidané slovo, nebo null
+ */
 export function collector() {
   const taken = new Set();
   const words = [];

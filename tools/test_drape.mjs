@@ -49,6 +49,12 @@ const cases = {
     { name: 'tunika přes košili', outfit: [tunic('thigh'), piece('shirt', undefined, { length: 'above' })], other: 'shirt:tube' },
   ],
 };
+// Části pro souběžné spuštění, viz tools/test.mjs.
+if (only === '--parts') {
+  console.log(JSON.stringify(['male', 'female'].flatMap((sex) => Object.keys(cases).map((key) => [sex, key]))));
+  process.exit();
+}
+assert.ok((!only || ['male', 'female'].includes(only)) && (!group || group in cases), 'Neznámá kostra nebo skupina');
 for (const sex of ['male', 'female']) for (const { name, outfit, other, most = 60, touch = 4, gaits = ['walkTo', 'runTo', 'squat'] } of Object.entries(cases).flatMap(([key, list]) => (!group || key === group ? list : []))) for (const gait of gaits) {
   if (only && sex !== only) continue;
   state = +seed;

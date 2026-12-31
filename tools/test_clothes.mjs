@@ -14,7 +14,8 @@ import { bodyPart, cuttingMap, fieldOf, hullOf, landmarks, seamRadii, waistRadii
 import { tuckAt } from '../packages/clothes/src/tuck.js';
 import { GARMENTS, WEARABLE, garmentWords, groupOf, underwear, piece } from '../packages/clothes/src/outfit.js';
 import { hasFaulds } from '../packages/clothes/src/armor.js';
-import { randomOutfit, recolorOutfit } from '../generators/clothes.js';
+import { recolorOutfit } from '../generators/clothes-colors.js';
+import { randomOutfit } from '../generators/clothes.js';
 import { toggleTag } from '../packages/character/src/text/describe.js';
 import { loadText, loadConfig, readDescription, saveConfig, saveText } from '../app/person.js';
 
@@ -22,6 +23,11 @@ const { Rig } = await import('../packages/character/src/skeleton/rig.js');
 
 // node tools/test_clothes.mjs [male|female] [0|1] omezí kontrolu střihů na jednu kostru a jednu síť.
 const [,, onlySex, onlyLod] = process.argv;
+// Části pro souběžné spuštění, viz tools/test.mjs.
+if (onlySex === '--parts') {
+  console.log(JSON.stringify(['male', 'female'].flatMap((sex) => ['0', '1'].map((lod) => [sex, lod]))));
+  process.exit();
+}
 for (const sex of ['male','female']) for (const lod of [0,1]) {
   if ((onlySex && sex !== onlySex) || (onlyLod && lod !== +onlyLod)) continue;
   const bytes = fs.readFileSync(new URL(`../packages/character/src/body/models/body_${sex}_lod${lod}.glb`, import.meta.url));

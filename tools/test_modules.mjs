@@ -91,7 +91,7 @@ const names = (params) => params.map(([key]) => key);
 {
   const bearded = (text, sex = 'male') => {
     const { character, ops } = person.readDescription(text, sex);
-    return Array.from({ length: 300 }, (_, i) => g.individualize(character, sex, ops, i * 7919 + 1)).filter((c) => hasBeard(c.groom.beard)).length / 300;
+    return Array.from({ length: 300 }, (_, i) => g.completeCharacter(character, sex, ops, i * 7919 + 1)).filter((c) => hasBeard(c.groom.beard)).length / 300;
   };
   for (const text of ['Muž.', 'Muž. Sestřih.', 'Muž. Holá hlava. Rezavé vlasy.']) { const share = bearded(text); assert.ok(share > 0.4 && share < 0.65, `${text} ${share}`); }
   assert.equal(bearded('Muž. Hladce oholený.'), 0);
@@ -112,7 +112,9 @@ for (const who of ['male', 'female']) {
     only(shape, names(PARAMS));
     const hair = twice((random) => g.randomHair(who, random));
     only(hair.shape, names(HAIR_PARAMS));
-    const colors = twice((random) => g.randomColors(who, random));
+    const colors = twice((random) => g.randomBodyColors(who, random));
+    const hairColor = twice((random) => g.randomHairColor(who, colors.colors.skin, random));
+    assert.match(hairColor, /^#[0-9a-f]{6}$/i);
     only(colors.shape, names(COLOR_PARAMS));
     only(twice((random) => g.randomFace(who, {}, random)), FACE_KEYS);
     for (const years of [18, 30, 47, 60, 90]) {
@@ -127,10 +129,18 @@ for (const who of ['male', 'female']) {
     const makeup = twice((random) => g.randomMakeup(who, colors.colors.skin, random));
     if (who === 'male') assert.ok(!makeup.lips && !makeup.shadow && !colors.colors.lips && !colors.colors.shadow);
     // Složená z jednotlivých částí je to platná postava.
-    const whole = { ...person.newCharacter(who), shape: { ...shape, ...hair.shape, ...colors.shape }, groom: { ...hair.groom, color: colors.hair }, colors: colors.colors };
+    const whole = { ...person.newCharacter(who), shape: { ...shape, ...hair.shape, ...colors.shape }, groom: { ...hair.groom, color: hairColor }, colors: colors.colors };
     assert.deepEqual(person.loadConfig(person.saveConfig(who, whole)).character.groom, whole.groom);
     made.hair.add(JSON.stringify(hair.groom)); made.eyes.add(colors.colors.eyes); made.body.add(JSON.stringify(shape));
     made.painted += makeup.shadow ? 1 : 0;
+  }
+  // Celá postava má všechny části a stejná náhoda dá stejnou.
+  for (let i = 1; i <= 20; i++) {
+    const make = () => g.randomCharacter(who, rng(i * 7919));
+    const { text, seed, character: whole } = make();
+    assert.deepEqual(make(), { text, seed, character: whole });
+    assert.deepEqual(Object.keys(whole).sort(), ['behavior', 'colors', 'drawing', 'groom', 'outfit', 'shape']);
+    assert.deepEqual(person.loadConfig(person.saveConfig(who, whole)).character.outfit, whole.outfit);
   }
   assert.ok(made.hair.size > 20 && made.eyes.size > 5 && made.body.size > 50, JSON.stringify([made.hair.size, made.eyes.size, made.body.size]));
   if (who === 'female') assert.ok(made.painted > 35);

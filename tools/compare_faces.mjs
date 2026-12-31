@@ -352,7 +352,7 @@ window.compareRandom = async (who) => {
   const w = 220, h = 258, cols = 6;
   const sheet = document.createElement('canvas');
   sheet.width = cols*w;
-  sheet.height = 3*(h+32);
+  sheet.height = 2*(h+32);
   const ctx = sheet.getContext('2d');
   ctx.fillStyle = '#242529';
   ctx.fillRect(0,0,sheet.width,sheet.height);
@@ -361,21 +361,14 @@ window.compareRandom = async (who) => {
   renderer.setSize(w,h,false);
   camera.aspect = w/h;
   camera.updateProjectionMatrix();
-  const { randomCharacter } = await import('@chargen/generators');
-  const labels = ['Původní generátor obličeje', 'Náhodná postava', 'Nový generátor obličeje'];
+  const labels = ['Náhodná postava', 'Náhodný obličej'];
   for (const [row,label] of labels.entries()) {
     let seed = 12345;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const y = row * (h+32);
     ctx.fillText(label,12,y+22);
     for (let col = 0; col < cols; col++) {
-      let shape;
-      if (row === 0) shape = randomCharacter(who,random).shape;
-      if (row === 1) {
-        const {character,ops} = readDescription(randomDescription(who,random),who);
-        shape = individualize(character,who,ops,col).shape;
-      }
-      if (row === 2) shape = randomFace(who,base.shape,random);
+      const shape = row ? randomFace(who,base.shape,random) : randomCharacter(who,random).character.shape;
       shapes[who] = { ...base.shape, ...Object.fromEntries(Object.entries(shape).filter(([k]) => FACE_KEYS.includes(k))) };
       reshape();
       dress();
@@ -581,7 +574,7 @@ window.compareFaces = async (who, mode) => {
   for (const [i,label] of labels.entries()) {
     const cut = mode === 'hair' || toon.enabled ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
     const read = readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + label + (custom ? '.' : '. ' + cut), who);
-    setCharacter(custom ? individualize(read.character, who, read.ops, i + 1) : read.character);
+    setCharacter(custom ? completeCharacter(read.character, who, read.ops, i + 1) : read.character);
     await refresh();
     if (body?.sex !== who) throw Error(statusEl.textContent);
     body.life.motion.value.set(0,0,0,0);

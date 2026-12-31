@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  AUTOMATIC, BEHAVIOR, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, DRAWING, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
+  AUTOMATIC, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, DRAWING, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
   GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT, NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, SCAR_PARAMS, Brain, inked, ageOf, appearance, behaviorIn,
-  carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard, lame,
+  carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard,
   naturalLips, paintedColors, parseCommand, pick, pickLabel, picked, tagColor,
   tagSex, yearsOf,
 } from '@chargen/character';
@@ -13,11 +13,14 @@ import {
   tuckShader, underwear,
 } from '@chargen/clothes';
 import {
-  PORTRAITS_MENU, individualize, keepDrawing, newSeed, portraitCharacter, randomBehavior, randomBody, randomColors, randomDescription, randomDrawing, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
+  PORTRAITS_MENU, completeCharacter, keepDrawing, newSeed, portraitCharacter, randomBehavior, randomBody, randomBodyColors, randomCharacter, randomDrawing, randomFace, randomHair,
+  randomHairColor, randomOutfit, recolorOutfit,
 } from '@chargen/generators';
 import { countRegions, createSimplifier } from '@chargen/common';
 import { download, historyOf } from './files.js';
 import { loadConfig, loadText, newCharacter, openingPeople, person as format, readDescription, saveConfig, saveText } from './person.js';
+import { createBehaviorPanel } from './behaviorPanel.js';
+import { createClothesPanel } from './clothesPanel.js';
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
 import { Comic } from './comic.js';
@@ -859,74 +862,13 @@ const description = $('#description');
 const descriptionReply = $('#descriptionReply');
 let written = null; // popis, který do pole napsala aplikace
 let read = null; // text, který už je použitý
-// Popis postavu jednoznačně neurčuje: o tom, co neříká, rozhoduje seed (viz individualize). Dokud se nezmění,
+// Popis postavu jednoznačně neurčuje: o tom, co neříká, rozhoduje seed (viz completeCharacter). Dokud se nezmění,
 // úprava textu mění jen to, co text nově řekne. Jednoznačná je až konfigurace v JSON.
 let seed = newSeed();
 let textDressed = false; // naposledy použitý text mluvil o oblečení
 let textBehaved = false; // totéž o chování
 let readSeed = seed; // seed, se kterým se naposledy četl text
-// Slova nabízejí pojmenované odstíny, detailní panel libovolnou barvu.
-const clothesControls = [];
-const wearChange = (item, update, together = false) => {
-  const current = new Map(outfits[sex].map(g => [g.item, g]));
-  const before = current.get(item);
-  const next = update(before);
-  if (together && item === 'braies' && sex === 'female') {
-    if (!next) current.delete('bandeau');
-    else if (!current.has('bandeau') || !before || before.color !== next.color) {
-      current.set('bandeau', piece('bandeau', next.color));
-    }
-  }
-  if (next && GARMENTS[item].head) for (const k of current.keys()) if (GARMENTS[k].head) current.delete(k);
-  if (next) current.set(item, next);
-  else current.delete(item);
-  outfits[sex] = Object.keys(GARMENTS).filter(k => current.has(k)).map(k => current.get(k));
-  syncPanels();
-  queueShape();
-};
-for (const item of WEARABLE) {
-  const spec = GARMENTS[item];
-  // Druh oblečení: nadpis se zaškrtávátkem „nosí“, pod ním vlastnosti (barva, délka, šířka…).
-  const group = document.createElement('fieldset');
-  group.className = 'pickset garmentset';
-  const legend = document.createElement('legend');
-  legend.innerHTML = `<label><input type="checkbox"> ${item === 'braies' ? 'Spodní prádlo' : spec.label}</label>`;
-  const wear = legend.querySelector('input');
-  group.append(legend);
-  const selects = {};
-  const row = (key, label, options) => {
-    const line = document.createElement('label');
-    line.className = 'pick';
-    const select = document.createElement('select');
-    select.append(...options);
-    line.append(Object.assign(document.createElement('span'), { textContent: label }), select);
-    group.append(line);
-    selects[key] = select;
-    select.addEventListener('change', () => wearChange(item, (g) => g && select.value !== 'custom' ? { ...g, [key]: select.value } : g, true));
-  };
-  const custom = new Option('vlastní odstín', 'custom');
-  custom.disabled = true;
-  row('color', 'Barva', [...linen.map((entry) => {
-    const option = new Option(colorWord(item, entry), entry[0]);
-    option.style.setProperty('--c', entry[0]);
-    return option;
-  }), custom]);
-  for (const [key, option] of Object.entries(spec.options)) {
-    row(key, option.label, Object.entries(option.values).map(([value, [words, , , label]]) => new Option(label ?? words, value)));
-  }
-  wear.addEventListener('change', () => wearChange(item, (g) => wear.checked ? g ?? piece(item) : null, true));
-  const tab = { under: 'Under', over: 'Over', armor: 'Armor', extra: 'Extra' }[groupOf(item)];
-  if (item !== 'bandeau') $(`#pane${tab}`).append(group);
-
-  // Vpravo: zaškrtávátko „nosí“ a libovolná barva.
-  const detail = Object.assign(document.createElement('div'), { className: 'garment' });
-  detail.innerHTML = `<label><input type="checkbox"> ${spec.label}</label><input type="color" aria-label="Barva – ${spec.label}">`;
-  const [toggle, dye] = detail.querySelectorAll('input');
-  $(`#detail${tab}`).append(detail);
-  toggle.addEventListener('change', () => wearChange(item, (g) => toggle.checked ? { ...(g ?? piece(item)), color: dye.value } : null));
-  dye.addEventListener('input', () => wearChange(item, (g) => g && { ...g, color: dye.value }));
-  clothesControls.push({ item, group, wear, selects, toggle, dye });
-}
+// Celý oděv najednou (náhoda, svléknutí), samostatný krok historie.
 const wearOutfit = (outfit) => {
   arrived = null;
   outfits[sex] = outfit;
@@ -935,65 +877,22 @@ const wearOutfit = (outfit) => {
   commit();
   report('');
 };
-// Každá skupina oblečení jde vylosovat znovu (jen v levém panelu), nebo svléknout; ostatní skupiny zůstanou.
-for (const pane of document.querySelectorAll('[data-group]')) {
-  const left = !!pane.closest('#words');
-  const group = pane.dataset.group;
-  const actions = Object.assign(document.createElement('div'), { className: 'seg' });
-  const button = (label, title, onclick) => actions.append(Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick }));
-  if (left) button('Náhodně generovat', 'Nové kusy této skupiny; ostatní oblečení zůstane', () => wearOutfit(dressGroup(outfits[sex], group, randomGroup(sex, group, Math.random, outfits[sex]))));
-  button('Odstranit', 'Svléknout tuto skupinu', () => wearOutfit(dressGroup(outfits[sex], group, [])));
-  pane.prepend(actions);
-}
-for (const button of document.querySelectorAll('[data-dress]')) {
-  button.onclick = () => wearOutfit(button.dataset.dress === 'none' ? [] : underwear(sex));
-}
-function syncClothes() {
-  for (const { item, group, wear, selects, toggle, dye } of clothesControls) {
-    const garment = outfits[sex].find(g => g.item === item);
-    const band = item === 'braies' && outfits[sex].find(g => g.item === 'bandeau');
-    const shown = garment ?? piece(item);
-    toggle.checked = !!garment;
-    wear.checked = !!garment || !!band;
-    wear.indeterminate = item === 'braies' && sex === 'female' && !!band !== !!garment;
-    toggle.closest('.garment').hidden = item === 'bandeau' && sex !== 'female' && !garment;
-    group.classList.toggle('off', !garment);
-    for (const [key, select] of Object.entries(selects)) {
-      select.disabled = !garment;
-      select.value = key === 'color' ? shown.color.toLowerCase() : shown[key];
-      if (select.selectedIndex < 0) select.value = 'custom';
-    }
-    dye.disabled = !garment;
-    dye.value = shown.color;
-  }
-}
-
-// --- chování ---
-const behaviorRows = [];
-for (const group of new Set(Object.values(BEHAVIOR).map((row) => row.group))) {
-  const set = Object.assign(document.createElement('fieldset'), { className: 'pickset' });
-  set.append(Object.assign(document.createElement('legend'), { textContent: group }));
-  for (const [key, row] of Object.entries(BEHAVIOR)) {
-    if (row.group !== group) continue;
-    const line = Object.assign(document.createElement('label'), { className: 'pick' });
-    const select = document.createElement('select');
-    select.append(...Object.entries(row.values).map(([value, [text]]) => new Option(text, value)));
-    select.addEventListener('change', () => {
-      behaviors[sex] = { ...behaviors[sex], [key]: select.value };
-      queueShape();
-    });
-    line.append(Object.assign(document.createElement('span'), { textContent: row.label }), select);
-    set.append(line);
-    behaviorRows.push({ key, line, select });
-  }
-  $('#paneBehavior').append(set);
-}
-function syncBehavior() {
-  for (const { key, line, select } of behaviorRows) {
-    select.value = behaviors[sex][key];
-    if (key === 'leg') line.hidden = !lame(behaviors[sex]);
-  }
-}
+const { controls: clothesControls, sync: syncClothes } = createClothesPanel({
+  get: () => ({ sex, outfit: outfits[sex] }),
+  change(outfit) {
+    outfits[sex] = outfit;
+    syncPanels();
+    queueShape();
+  },
+  replace: wearOutfit,
+});
+const { sync: syncBehavior } = createBehaviorPanel({
+  get: () => behaviors[sex],
+  change(behavior) {
+    behaviors[sex] = behavior;
+    queueShape();
+  },
+});
 
 const compose = () => saveText(sex, character());
 
@@ -1057,7 +956,7 @@ function applyDescription() {
     if (seed === readSeed) for (const key of HIDDEN) if (person.shape[key] === undefined && shapes[found][key] !== undefined) {
       person.shape = { ...person.shape, [key]: shapes[found][key] };
     }
-    person = individualize(person, found, ops, seed);
+    person = completeCharacter(person, found, ops, seed);
     // Kresbu tváře text také nejmenuje. Vybraná zůstane, dokud se nelosuje nová podoba nebo nezmění věk.
     if (seed === readSeed && Object.keys(drawings[found]).length) person.drawing = keepDrawing(drawings[found], person.drawing, shapes[found].age, person.shape.age);
     readSeed = seed;
@@ -1161,18 +1060,8 @@ const report = (text) => {
   $('#fileStatus').hidden = !text;
   $('#fileStatus').textContent = text;
 };
-// Napíše do pole text a postavu z něj vygeneruje.
-function generateFrom(text) {
-  description.value = text;
-  read = null;
-  applyDescription();
-  commit();
-  report('');
-}
-// Nová postava z krátkého náhodného popisu (pohlaví, pár základních charakteristik a zvláštních rysů)
-// a s náhodným chováním, které popis nejmenuje.
-// Pohlaví se losuje také; dílčí náhody níž ho nechávají. Oblečení zůstane (má vlastní náhodu), popis ho také nejmenuje.
 const RANDOM = {};
+// Předloha nechává oblečení, jaké bylo, i když má jiné pohlaví.
 function handOverOutfit(who) {
   if (who === sex) return;
   // Prsní ovin patří jen ženě; spodky ho dostanou ve stejné barvě.
@@ -1181,13 +1070,15 @@ function handOverOutfit(who) {
   if (who === 'female' && bottom) outfit.splice(1, 0, piece('bandeau', bottom.color));
   outfits[who] = outfit;
 }
+// Celá nová postava, stejně jako na úvodní scéně. V poli zůstane krátký popis, ze kterého vznikla.
+// Pohlaví se losuje také; dílčí náhody níž ho nechávají.
 RANDOM.character = () => {
   const who = Math.random() < 0.5 ? 'male' : 'female';
-  seed = newSeed();
-  handOverOutfit(who);
-  behaviors[who] = randomBehavior();
+  const made = randomCharacter(who);
+  seed = readSeed = made.seed;
   textDressed = textBehaved = false;
-  generateFrom(randomDescription(who));
+  replacePerson(who, made.character, made.text);
+  report('');
 };
 // Předlohy: postavy vymodelované podle kreslených portrétů. Výběr platí, dokud se postava nezmění.
 const portraitSelect = $('#portrait');
@@ -1230,8 +1121,8 @@ RANDOM.Hair = () => {
   randomPart({ shape: replaceShapeKeys(shape, HAIR_KEYS), groom: { ...groom, color: grooms[sex].color } });
 };
 RANDOM.Color = () => {
-  const { colors: fresh, hair, shape } = randomColors(sex);
-  randomPart({ shape: replaceShapeKeys(shape, COLOR_KEYS), colors: fresh, groom: { ...grooms[sex], color: hair } });
+  const { colors: fresh, shape } = randomBodyColors(sex);
+  randomPart({ shape: replaceShapeKeys(shape, COLOR_KEYS), colors: fresh, groom: { ...grooms[sex], color: randomHairColor(sex, fresh.skin) } });
 };
 RANDOM.outfit = () => wearOutfit(randomOutfit(sex));
 RANDOM.behavior = () => {
@@ -1258,7 +1149,7 @@ $('#personFile').onchange = async (e) => {
     if (!json) {
       seed = newSeed();
       textDressed = textBehaved = true; // oblečení a chování určuje načtený text, i když jsou jen výchozí
-      saved.character = individualize(saved.character, saved.sex, saved.ops, seed);
+      saved.character = completeCharacter(saved.character, saved.sex, saved.ops, seed);
     }
     replacePerson(saved.sex, saved.character, json ? null : contents.trim()); // text zůstane, jak byl napsaný
     report('Postava načtena.');
@@ -1306,7 +1197,8 @@ function editPerson(person) {
     restore(structuredClone(session.state));
     remember = session.remember;
   } else {
-    const { sex: who, character: { shape, groom, colors: painted, drawing, outfit, behavior } } = structuredClone(person.look);
+    // text a seed má jen náhodná postava, kterou ještě nikdo nezměnil
+    const { sex: who, character: { shape, groom, colors: painted, drawing, outfit, behavior }, text = null, seed: made = newSeed() } = structuredClone(person.look);
     const both = (make) => ({ male: make('male'), female: make('female') });
     restore({
       sex: who,
@@ -1317,10 +1209,10 @@ function editPerson(person) {
       outfits: { ...both(underwear), [who]: outfit },
       behaviors: { ...both(() => ({ ...DEFAULT_BEHAVIOR })), [who]: behavior },
       arrived: null,
-      seed: newSeed(),
+      seed: made,
       textDressed: false,
       textBehaved: false,
-      text: null,
+      text,
     });
     remember = historyOf(snapshot(), restore);
   }

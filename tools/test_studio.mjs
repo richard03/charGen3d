@@ -1,7 +1,14 @@
 import { ageOf, yearsOf, appearance } from '../packages/character/src/body/age.js';
 import assert from 'node:assert/strict';
-import { individualize, randomFace, randomDescription } from '@chargen/generators';
-import { generate, loadConfig, loadText, readDescription, saveConfig, saveText } from '../app/person.js';
+import { completeCharacter, randomCharacter, randomDescription, randomFace } from '@chargen/generators';
+import { SCARS, randomBodyColors } from '../generators/body-colors.js';
+import { takeBody, yearsWord } from '../generators/body.js';
+import { FACE_FEATURES } from '../generators/face.js';
+import { hairColorWord } from '../generators/hair-colors.js';
+import { hairWords, isBald } from '../generators/hair.js';
+import { choose, shuffled } from '../generators/random.js';
+import { collector, degreed, lean, meaning } from '../generators/words.js';
+import { loadConfig, loadText, readDescription, saveConfig, saveText } from '../app/person.js';
 import { historyOf } from '../app/files.js';
 import { HIDDEN, describe, difference, hasTag, ladder, toggleTag } from '../packages/character/src/text/describe.js';
 import { PICK_MENU, pick, picked } from '../packages/character/src/text/menu.js';
@@ -117,12 +124,26 @@ assert.equal(told.match(/ oči/g).length, 1, told);
 assert.deepEqual(difference(readDescription(`Muž. ${told}`, 'male').character, sample).filter((k) => !HIDDEN.includes(k) && k !== 'clothes.outfit'), [], told);
 let seed = 59;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-// Postava poskládaná ze slov; první losování by jinak většinou vybralo míchání kreslených předloh.
-const worded = (sex) => { let first = true; return generate(sex, () => { const r = random(); return first ? (first = false, 0.99) : r; }); };
+// Postava s mnoha výraznými rysy poskládaná ze slov, aby popis musel zvládnout co nejvíc kombinací.
+function worded(sex) {
+  const found = collector();
+  takeBody(sex, random, found);
+  const fuller = found.words.some((text) => (meaning(text).set.fat ?? 0) >= 0.25); // tuk už rozšiřuje tváře sám
+  for (const group of FACE_FEATURES) for (const text of shuffled(group, random)) {
+    if (fuller && (meaning(text).set.cheeks ?? 0) > 0) continue;
+    if (random() < 0.3 * lean(text, sex)) found.take(degreed(text, random));
+  }
+  const face = [['', '', '', sex === 'male' ? 'výrazně maskulinní obličej' : 'výrazně femininní obličej'], ['', '', 'levá tvář výš', 'pravá tvář výš'], ['', '', '', '', ...SCARS]].map((list) => choose(list, random));
+  const hair = hairWords(sex, random);
+  const words = [sex === 'male' ? 'Muž' : 'Žena', ...found.words, ...face, yearsWord(random), ...hair, hairColorWord(random, isBald(hair[0]))];
+  const { character } = readDescription(words.filter(Boolean).join('. '), sex);
+  const { colors, shape } = randomBodyColors(sex, () => 0.5 + random() / 2); // horní polovina náhody = barvy ze slov
+  return { ...character, colors, shape: { ...character.shape, ...shape } };
+}
 for (const sex of ['male', 'female']) {
   // Postava z předloh má libovolné hodnoty: JSON ji uloží přesně, popis jen přibližně, ale vždy čitelně.
   for (let i = 0; i < 80; i++) {
-    const made = generate(sex, random);
+    const made = randomCharacter(sex, random).character;
     assert.deepEqual(difference(loadConfig(saveConfig(sex, made)).character, made), []);
     assert.equal(loadText(saveText(sex, made)).sex, sex);
   }
@@ -507,7 +528,7 @@ assert.equal(loadText('Statná žena s copem. Modré oči.').sex, 'female');
   assert.match(describe(read('Muž. Androgynní obličej.').character, 'male'), /Androgynní obličej/);
   assert.match(describe(read('Muž, protáhlý obličej, hranatý obličej.').character, 'male'), /Protáhlý a hranatý obličej/);
   assert.match(describe(read('Muž, baculatý obličej, hranatý obličej.').character, 'male'), /Hranatý obličej, plné tváře/);
-  for (const sex of ['male', 'female']) for (let i = 0; i < 100; i++) assert.doesNotMatch(describe(generate(sex), sex), /neutrální/i);
+  for (const sex of ['male', 'female']) for (let i = 0; i < 100; i++) assert.doesNotMatch(describe(randomCharacter(sex).character, sex), /neutrální/i);
 }
 console.log('Popis, historie a mimika v pořádku');
 
@@ -528,7 +549,7 @@ console.log('Popis, historie a mimika v pořádku');
 }
 // Co text neurčí, doplní seed: stále stejně se stejným seedem a nezávisle na dalších slovech.
 {
-  const make = (text, seed) => { const r = readDescription(text, 'female'); return individualize(r.character, r.sex, r.ops, seed); };
+  const make = (text, seed) => { const r = readDescription(text, 'female'); return completeCharacter(r.character, r.sex, r.ops, seed); };
   // Ženu bez zmínky o líčení nalíčí seed, výslovné přání platí a muž zůstane bez líčení.
   const made = make('Žena.', 5).colors;
   assert.ok(made.lips && made.shadow && made.shadowStrength >= 50);

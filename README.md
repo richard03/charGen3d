@@ -4,7 +4,7 @@ Lokální editor 3D postav v Three.js. Vzhled určuje český popis a posuvníky
 
 ## Spuštění
 
-V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte přes `npm test`. Produkční verzi vytvoří `npm run build` a místní náhled spustí `npm run preview`.
+V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte přes `npm test`, běží souběžně. Rychlou kontrolu asi za minutu udělá `npm run test:fast`, který vynechá simulace látky. Jen některé testy pustí třeba `node tools/test.mjs hair scene`. Produkční verzi vytvoří `npm run build` a místní náhled spustí `npm run preview`.
 
 ## Moduly
 
@@ -43,7 +43,7 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 **Stavba těla** určuje všechny rozměry postavy. Výška, nohy, paže, ramena, hrudník, břicho a boky jsou modifikátory: přičtou se k ní, takže dlouhé ruce jsou u každé stavby jinak dlouhé a po změně stavby zůstanou dlouhé. Stejně se čte i text („svalnatý muž, úzká ramena“). V JSON a na posuvnících vpravo jsou výsledné rozměry.
 
 - **Zpět a Znovu** procházejí až 80 stavů vzhledu. Mimo vstupní pole fungují také Ctrl/Cmd+Z a Ctrl/Cmd+Shift+Z.
-- **Náhodná postava** vytvoří postavu podle krátkého náhodného popisu a vylosuje jí i chování. Oblečení zůstane.
+- **Náhodná postava** vytvoří celou novou postavu i s oblečením a chováním. V poli zůstane krátký popis, ze kterého vznikla. Stejně vznikají i postavy na úvodní scéně.
 - **Náhodně generovat** na kartě **Obličej** vybere jeden hlavní rys a nejvýše dva doplňkové. Věk, tělo, účes, barvy a oblečení zůstanou stejné.
 - **Špičatost uší** má rozsah od −100 (zaoblené) do +100 (mírně špičaté). Nula zachovává původní tvar. Při načtení staršího JSON se hodnota +40 převede na +100 a vyšší hodnoty se omezí na stejné maximum.
 - **Uložit TXT** uloží český popis. Po načtení se mohou odstíny a jemné proporce mírně lišit.
@@ -83,7 +83,7 @@ Tvář má ve stylu 2D navíc kresbu: tahy a stíny z 92 kreslených portrétů,
 
 ## Postavy podle předloh
 
-Výběr **Vzhled → Předloha** nabízí 92 postav vymodelovaných podle kreslených portrétů (`generators/portraits.js`). Nastaví tvář, vlasy, vousy, barvy i kresbu, oblečení a chování nechá. Náhodné generátory z těchto postav vycházejí: vezmou jednu, přimíchají podobnou a pozmění ji (`generators/recipe.js`). Část postav vzniká dál jen ze slov. Postup výpočtu z portrétů popisuje `tools/portraits/README.md`.
+Výběr **Vzhled → Předloha** nabízí 92 postav vymodelovaných podle kreslených portrétů (`generators/portraits.js`). Nastaví tvář, vlasy, vousy, barvy i kresbu, oblečení a chování nechá. Náhodné generátory z těchto postav vycházejí: vezmou jednu, přimíchají podobnou a pozmění ji (`generators/blend.js`). Část postav vzniká dál jen ze slov. Postup výpočtu z portrétů popisuje `tools/portraits/README.md`.
 
 Kvůli předlohám přibyl **Sklon profilu** („ustupující profil“, „předsunutý profil“) a **Podbradek** („dvojitá brada“). U vlasů přibyl cop přes rameno, vlasy za ušima a volné pramínky. Culík, cop a drdol může mít i muž, dva culíky a cop kolem hlavy jen žena. Šediny začínají na spáncích.
 
