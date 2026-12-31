@@ -267,6 +267,8 @@ function tokenize(text, sex, report) {
   // Vrásky určuje jen věk. Slovo o nich nic nezmění, ale starší soubor jím nesmí přestat jít načíst.
   const wrinkles = () => { report.remarks.push('Vrásky se řídí věkem postavy.'); return exact([]); };
   const trait = (key, value) => exact([{ rank: 1, set: { [key]: value } }]);
+  // „Baculatý androgynní obličej“ je „androgynní obličej, baculatý obličej“: přídavná jména před charakterem patří k obličeji dál.
+  plain = plain.replace(/\b((?:[a-z]+(?:y|i|ym|im)(?:,| a)? )*[a-z]+(?:y|i|ym|im) )((?:femininn|maskulinn|neutraln|androgynn)\w* )(oblicej\w*)/g, '$2$3, $1$3');
   plain = plain
     .replace(/\b(vyrazne |velmi )?(femininn\w*|maskulinn\w*|neutraln\w*|androgynn\w*) (?:oblicej\w*|rys\w*|tvar\w*)\b/g, (_, strong, kind, at, whole) => {
       if (strong) drop(strong.trim(), whole.slice(0, at));

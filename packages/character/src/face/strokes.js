@@ -33,7 +33,7 @@ export const inkWrinkles = `
     float ink = 0.0;
     // Zamračení: svislé tahy od vnitřních konců obočí, příčka u kořene nosu a oblouček nad obočím.
     float browAt = browLine[0] - 3.0 * skinDetail.w;
-    float knit = drawnCells[0] >= 0.0 ? 0.0 : max(frown, 0.55 * smoothstep(0.3, 0.95, years)); // předloha už tahy má
+    float knit = max(frown, drawnCells[0] >= 0.0 ? 0.0 : 0.55 * smoothstep(0.3, 0.95, years)); // věk už nese předloha, náladu ne
     ink = max(ink, inkStroke(p, vec2(7.6, browAt - 5.0), vec2(9.0, browAt + 17.0), 2.4, 1.0, knit, pixel));
     ink = max(ink, inkStroke(p, vec2(3.0, browAt + 1.0), vec2(3.4, browAt + 11.0), 0.5, 0.65, (skinUV.x > 0.0 ? 1.0 : 0.6) * smoothstep(0.35, 1.0, knit), pixel));
     ink = max(ink, inkStroke(skinUV + p - faceXY, vec2(-6.0, browAt - 12.0), vec2(6.5, browAt - 11.5), -0.8, 0.45, smoothstep(0.4, 1.0, min(frown, 2.0 * knit)), pixel));

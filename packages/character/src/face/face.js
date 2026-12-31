@@ -25,7 +25,7 @@ export const FACE = [
     ['brow', 'Nadočnicové oblouky', 'Jemné – výrazné'],
   ] },
   { title: 'Oči', words: ['velké oči', 'malé oči', 'mandlové oči', 'šikmé oči', 'smutné oči', 'kulaté oči', 'přivřené oči', 'zapadlé oči', 'vypouklé oči', 'oči blízko u sebe', 'oči daleko od sebe'],
-    more: ['vykulené oči', 'veselé oči'], params: [
+    more: ['vykulené oči'], params: [
     ['eyeSize', 'Velikost očí', 'Malé – velké'],
     ['eyeShape', 'Tvar očí', 'Mandlové – kulaté'],
     ['eyeOpen', 'Otevření', 'Přivřené – vykulené'],
@@ -219,7 +219,7 @@ export class FaceShape {
     let front = dz;
     if (p.eyeOpen || p.eyeShape) {
       // Víčko klouže po kouli: co ubere na výšce, přidá dopředu.
-      const opening = p.eyeOpen * (p.eyeOpen > 0 ? 0.22 : 0.5) * fade(d, 0.0145, p.eyeOpen > 0 ? 0.034 : 0.025);
+      const opening = p.eyeOpen * (p.eyeOpen > 0 ? 0.34 : 0.5) * fade(d, 0.0145, p.eyeOpen > 0 ? 0.034 : 0.025);
       // Natočení kolem osy X zachová poloměr i u koutků, kde je víčko téměř kolmé.
       const flank = step(Math.abs(dx), 0.001, 0.011) * fade(Math.abs(dx), 0.011, 0.016);
       const curve = 0.26 * (p.eyeShape ?? 0) * flank * fade(d, 0.0145, 0.023);

@@ -10,13 +10,14 @@ const Y = new THREE.Vector3(0, 1, 0);
 // Kam patří zápěstí, kam míří prsty a dlaň (souřadnice postavy: x doleva, y nahoru, z dopředu; pro levou ruku,
 // pravá je zrcadlově) a výchozí odhad úhlů, od kterého se hledá. k.skin(výška nad pánví): obrys trupu v té výšce.
 // first: ruka, která leží u těla, druhá se jí pak vyhne. shoulder: ramena se s pažemi pohnou také.
+// curl: kolik se prsty nejvýš ohnou, když jim nic nestojí v cestě.
 // ease: jak moc má zápěstí zůstat rovné. tuck: jak moc se loket drží u těla.
 const PLACES = {
   hips: {
     wrist: (k) => { const s = k.skin(0.075); return [s.half + 0.028 * k.size, s.y, s.z + 0.03 * k.size]; },
     fingers: [-0.45, -0.5, 0.75], palm: [-0.85, -0.3, -0.3], aim: 0.6,
     guess: { flex: -8, abduct: 46, rotate: -30, elbow: 95, twist: -10, wrist: -20, deviate: 0 },
-    curl: 20,
+    curl: 45,
   },
   crossed: {
     first: 'r',
@@ -30,26 +31,63 @@ const PLACES = {
     fingers: (left) => (left ? [-0.8, 0.25, -0.6] : [-0.85, 0.12, -0.5]), palm: (left) => (left ? [-0.3, -0.1, -0.95] : [-0.45, 0, -0.9]), aim: 1,
     shoulder: { protract: 8 },
     guess: { flex: 34, abduct: 6, rotate: -40, elbow: 105, twist: -30, wrist: 0, deviate: 0 },
-    curl: 16,
+    curl: 45,
   },
   behind: {
     first: 'r',
-    // Hřbety leží na těle. Pravá dlaň se stáčí dolů kolem levého předloktí.
+    // Pravá ruka leží hřbetem na těle a levé předloktí má v dlani, levá ruka z ní volně visí.
     wrist: (k, left) => {
-      const x = left ? 0 : -0.022 * k.size;
-      const { y, z } = k.behind(left ? x : -x, k.gripHeight + (left ? -0.03 : 0.03), 0.66 * k.arm);
-      return [x, y, z];
+      if (left) return k.held;
+      const x = 0.022 * k.size;
+      const { y, z } = k.behind(x, k.gripHeight + 0.03, 0.66 * k.arm);
+      return [-x, y, z];
     },
     fingers: (left) => (left ? [-0.55, -0.83, 0] : [-0.85, -0.52, 0]),
     palm: (left) => (left ? [0, 0, -1] : [0, -0.65, -0.76]),
     aim: 2, ease: 12, tuck: 2.4,
     shoulder: { protract: -5, elevate: 0 },
     guess: { flex: 0, abduct: 4, rotate: -105, elbow: 68, twist: -10, wrist: 0, deviate: 0 },
-    curl: (left) => (left ? 20 : 65),
+    curl: (left) => (left ? 22 : 90),
   },
 };
+const KNUCKLE = 0.012; // tloušťka ruky u kloubů a prstu
+const FINGER = 0.008;
 const VARS = [['upperarm', 'flex', 'flex'], ['upperarm', 'abduct', 'abduct'], ['upperarm', 'rotate', 'rotate'], ['lowerarm', 'flex', 'elbow'],
   ['hand', 'rotate', 'twist'], ['hand', 'flex', 'wrist'], ['hand', 'deviate', 'deviate']];
+
+const FINGERS = ['index', 'middle', 'ring', 'pinky'];
+const TRUNK = /^(pelvis|spine_0[1-3]|clavicle_[lr]|thigh_[lr]|thigh_twist.*)$/;
+
+// Povrch trupu a stehen v dané póze: body sítě a normály v souřadnicích postavy. Kostra bez sítě (testy) vrátí null.
+function trunkSurface(rig, inverse) {
+  const { skeleton, bindMatrix, geometry } = rig.skin;
+  const { position, normal, skinIndex, skinWeight } = geometry.attributes;
+  if (!normal || !skinIndex) return null;
+  const { bones, boneInverses } = skeleton;
+  const trunk = bones.map((bone) => TRUNK.test(bone.name));
+  const matrices = bones.map((bone, i) => inverse.clone().multiply(bone.matrixWorld).multiply(boneInverses[i]).multiply(bindMatrix));
+  const out = [];
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    let share = 0;
+    for (let k = 0; k < 4; k++) if (trunk[skinIndex.getComponent(i, k)]) share += skinWeight.getComponent(i, k);
+    if (share < 0.6) continue;
+    const at = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    p.fromBufferAttribute(position, i);
+    n.fromBufferAttribute(normal, i);
+    for (let k = 0; k < 4; k++) {
+      const w = skinWeight.getComponent(i, k);
+      if (!w) continue;
+      const matrix = matrices[skinIndex.getComponent(i, k)];
+      at.addScaledVector(v.copy(p).applyMatrix4(matrix), w);
+      up.addScaledVector(v.copy(n).transformDirection(matrix), w);
+    }
+    out.push([at, up.normalize()]);
+  }
+  return out;
+}
 
 // Najde úhly obou paží pro danou polohu rukou. Kostra musí stát v klidovém postoji: hledá se v jejích rozměrech
 // a ve vzdálenosti od těla, se kterou počítají i dotyky paží (contacts.js), takže je pak nic neodtlačuje.
@@ -67,6 +105,27 @@ export function solveArms(rig, place) {
   const arm = (radii.arm ?? 0.038) * size;
   const obstacles = new Obstacles(rig, inverse, 1);
   const { rings } = obstacles;
+  const surface = trunkSurface(rig, inverse);
+  const padding = ((rig.outerPadding ?? 0) + 0.003) * size;
+  // O kolik je kulička pod povrchem těla nebo oblečení. Mezi body sítě se povrch prokládá rovinami nejbližších tří.
+  const sunk = (point, r) => {
+    if (!surface) return obstacles.overlap(point, r);
+    const near = [[Infinity], [Infinity], [Infinity]];
+    for (const entry of surface) {
+      const d = entry[0].distanceToSquared(point);
+      if (d >= near[2][0]) continue;
+      near[2] = [d, entry];
+      near.sort((a, b) => a[0] - b[0]);
+    }
+    let sum = 0;
+    let weight = 0;
+    for (const [d, [at, up]] of near) {
+      const w = 1 / (d + 1e-6);
+      sum += w * up.dot(v.subVectors(point, at));
+      weight += w;
+    }
+    return r + padding - sum / weight;
+  };
   const k = {
     size, arm,
     skin(height) {
@@ -102,10 +161,18 @@ export function solveArms(rig, place) {
     k.wristLimit = k.skin(0.15).half - PALM.along * size;
   }
   const pick = (value, left) => (typeof value === 'function' ? value(left) : value);
-  const laid = []; // paže, která už leží na místě
+  let laid = []; // paže, která už leží na místě
+  const found = {}; // úhly obou paží
   const out = { ...shoulders };
-  for (const side of spec.first === 'r' ? ['r', 'l'] : ['l', 'r']) {
+  const hands = {}; // strana → matice ruky a kapsle paže, prsty se pokládají až nakonec
+  // U založených rukou se první paže nakonec dorovná podle druhé, o které při prvním hledání nevěděla.
+  for (const side of place === 'crossed' ? ['r', 'l', 'r'] : spec.first === 'r' ? ['r', 'l'] : ['l', 'r']) {
     const left = side === 'l';
+    if (found[side]) {
+      // Dorovnat, jen když druhá paže prochází prsty, jinak by ruku zbytečně vytlačila do těla.
+      const [from, to] = [0.09, 0.17].map((length) => new THREE.Vector3(0, length * size, 0).applyMatrix4(hands[side].world));
+      if (hands[left ? 'r' : 'l'].arm.every((c) => Math.max(capsuleOverlap(from, 0, c), capsuleOverlap(to, 0, c)) < 0.01 * size)) break;
+    }
     const mirror = ([x, y, z]) => new THREE.Vector3(left ? x : -x, y, z);
     const target = mirror(spec.wrist(k, left));
     const fingers = mirror(pick(spec.fingers, left)).normalize();
@@ -154,31 +221,30 @@ export function solveArms(rig, place) {
         if (bone.name === `lowerarm_${side}`) elbow.setFromMatrixPosition(world);
       }
       wrist.setFromMatrixPosition(world);
-      let sum = wrist.distanceToSquared(target) / (0.01 * size) ** 2;
+      // Držené předloktí může dlaní proklouznout výš, když je paže dlouhá.
+      let sum = (behind && left ? 0.03 : 1) * wrist.distanceToSquared(target) / (0.01 * size) ** 2;
       if (behind) {
         if (left) {
-          // Levé předloktí se v dolní polovině opře do pravé dlaně.
-          const depth = capsuleOverlap(k.rightPalm, PALM.radius * arm, [wrist, elbow, 0.7 * arm]);
-          sum += (depth / (0.004 * size)) ** 2;
+          // Levé předloktí prochází kousek nad zápěstím pravou dlaní.
           const gap = capsuleOverlap(k.hold, 0, [wrist, v.lerpVectors(wrist, elbow, 0.5), 0]);
-          sum += (gap / (0.008 * size)) ** 2;
+          sum += (gap / (0.004 * size)) ** 2;
         } else {
           sum += (Math.max(0, wrist.x - k.wristLimit) / (0.004 * size)) ** 2;
         }
         // Loket zůstává pod ramenem, mírně do strany podle šířky trupu.
         const tilt = Math.hypot(elbow.x - shoulder.x, elbow.z - shoulder.z);
-        sum += (Math.max(0, tilt - 0.13 * shoulder.distanceTo(elbow)) / (0.004 * size)) ** 2;
+        sum += (Math.max(0, tilt - (left ? 0.3 : 0.13) * shoulder.distanceTo(elbow)) / (0.004 * size)) ** 2;
         const s = k.skin((elbow.y - rings[1].at.y) / size);
         const lateral = Math.max(s.half + 0.5 * arm, Math.abs(shoulder.x));
-        sum += ((Math.abs(elbow.x) - lateral) ** 2 + (elbow.z - shoulder.z + 0.028 * size) ** 2) / (0.01 * size) ** 2;
+        sum += ((Math.abs(elbow.x) - lateral) ** 2 + (elbow.z - shoulder.z + (left ? 0.075 : 0.028) * size) ** 2) / (0.01 * size) ** 2;
       }
       along.copy(Y).transformDirection(world);
       sum += 9 * spec.aim * (1 - along.dot(fingers));
       sum += 7 * spec.aim * (1 - dir.copy(palmAxis).transformDirection(world).dot(palm));
       for (const [t, r] of ARM_POINTS) { v.lerpVectors(elbow, wrist, t); sum += touch(r * arm, t === 0 ? spec.tuck : 0); }
       v.copy(wrist).addScaledVector(along, PALM.along * size);
-      sum += touch(PALM.radius * arm, Number(behind));
-      if (behind) sum += (along.z / 0.12) ** 2;
+      sum += touch(PALM.radius * arm, Number(behind && !left)); // levá leží v pravé dlani, ne na těle
+      if (behind) sum += (along.z / (left ? 0.25 : 0.12)) ** 2;
       for (let i = 0; i < x.length; i++) sum += 0.25 * (i > 4 ? spec.ease ?? 1 : 1) * ((x[i] - guess[i]) / 30) ** 2;
       return sum;
     };
@@ -200,16 +266,71 @@ export function solveArms(rig, place) {
       return { x, best };
     };
     const starts = [[0, 0, 0], [16, 0, 0], [-16, 0, 0], [0, 16, 0], [0, 0, 24], [0, 0, -24]];
-    const { x } = starts.map((shift) => search(guess.map((g, i) => g + (shift[i] ?? 0)))).reduce((a, b) => (b.best < a.best ? b : a));
+    let { x } = found[side] ? search(found[side]) : starts.map((shift) => search(guess.map((g, i) => g + (shift[i] ?? 0)))).reduce((a, b) => (b.best < a.best ? b : a));
     cost(x);
-    laid.push([shoulder.clone(), elbow.clone(), arm * 1.1], [elbow.clone(), wrist.clone(), arm * 0.75], [wrist.clone(), along.clone().multiplyScalar(0.08 * size).add(wrist), arm * 0.5]);
-    out[`error_${side}`] = wrist.distanceTo(target);
+    // Klouby prstů a dlaň nesmějí zůstat pod povrchem: ruka se kousek oddálí a hledá se znovu.
+    if (!behind) for (let round = 0; round < 3; round++) {
+      let deep = 0;
+      for (const f of FINGERS) {
+        const knuckle = rig.joints.get(`${f}_01_${side}`).bone.position.clone().applyMatrix4(world);
+        deep = Math.max(deep, sunk(knuckle, KNUCKLE * size));
+        const beyond = knuckle.clone().addScaledVector(along, 0.05 * size); // prsty
+        if (place === 'crossed') deep = Math.max(deep, sunk(beyond, 0));
+        for (const at of [knuckle, beyond]) for (const c of laid) deep = Math.max(deep, capsuleOverlap(at, KNUCKLE * size, c));
+      }
+      if (deep < 0.002 * size) break;
+      target.addScaledVector(palm, -Math.min(deep, 0.03 * size));
+      ({ x } = search(x));
+      cost(x);
+    }
+    hands[side] = { world: world.clone(), arm: [[shoulder.clone(), elbow.clone(), arm * 1.1 + padding], [elbow.clone(), wrist.clone(), arm * 0.8]] };
+    found[side] = x;
+    laid = [[shoulder.clone(), elbow.clone(), arm * 1.1], [elbow.clone(), wrist.clone(), arm * 0.75], [wrist.clone(), along.clone().multiplyScalar((behind ? 0.08 : 0.16) * size).add(wrist), arm * 0.5]]; // i s prsty, za zády jsou sevřené
+    // Držená ruka je na místě, když její předloktí prochází dlaní té druhé.
+    out[`error_${side}`] = behind && left ? Math.abs(capsuleOverlap(k.hold, 0, [wrist, v.lerpVectors(wrist, elbow, 0.5), 0])) : wrist.distanceTo(target);
     if (behind && !left) {
-      k.rightPalm = wrist.clone().addScaledVector(along, PALM.along * size);
-      k.hold = wrist.clone().addScaledVector(along, 0.05 * size).addScaledVector(dir, 1.15 * arm);
+      k.hold = wrist.clone().addScaledVector(along, PALM.along * size).addScaledVector(dir, (PALM.radius + 0.8) * arm);
+      const hang = new THREE.Vector3(...spec.fingers(true)).normalize();
+      k.held = k.hold.clone().addScaledVector(hang, 0.05 * size).toArray();
     }
     VARS.forEach(([joint, key], i) => { out[`${joint}_${side}.${key}`] = x[i]; });
-    for (const f of ['index', 'middle', 'ring', 'pinky']) for (const n of [1, 2, 3]) out[`${f}_0${n}_${side}.flex`] = pick(spec.curl, left) * (n === 3 ? 0.6 : 1);
+  }
+  // Prsty se ohýbají od kořene ke špičce, dokud se nedotknou těla nebo druhé paže.
+  const tip = new THREE.Vector3();
+  const root = new THREE.Vector3();
+  for (const side of ['l', 'r']) {
+    const others = hands[side === 'l' ? 'r' : 'l'].arm;
+    const most = pick(spec.curl, side === 'l');
+    for (const f of FINGERS) {
+      const joints = [1, 2, 3].map((n) => rig.joints.get(`${f}_0${n}_${side}`));
+      const limits = joints.map(({ dofs }) => dofs.find((d) => d.key === 'flex'));
+      const deep = (angles) => {
+        const at = hands[side].world.clone();
+        let worst = -Infinity;
+        joints.forEach(({ bone, rest, dofs, length }, n) => {
+          const turn = rest.clone();
+          for (const d of dofs) turn.multiply(q.setFromAxisAngle(d.axis, degToRad((d.key === 'flex' ? angles[n] : rig.value(rig.appliedPose ?? new Map(), bone.name, d)) - d.rest)));
+          at.multiply(m.compose(bone.position, turn, bone.scale));
+          root.setFromMatrixPosition(at);
+          tip.set(0, length, 0).applyMatrix4(at);
+          for (const t of [0.5, 1]) {
+            const point = new THREE.Vector3().lerpVectors(root, tip, t);
+            worst = Math.max(worst, sunk(point, FINGER * size));
+            for (const c of others) worst = Math.max(worst, capsuleOverlap(point, FINGER * size, c));
+          }
+        });
+        return worst;
+      };
+      const straight = -12;
+      const angles = limits.map((d, n) => Math.max(d.min, n ? 0 : straight));
+      const limit = Math.max(0.001 * size, deep(angles));
+      for (let first = 0; first < 3; first++) for (;;) {
+        const next = angles.map((angle, n) => (n < first ? angle : Math.min(angle + 4, most * (n === 2 ? 0.6 : 1), limits[n].max)));
+        if (next.every((angle, n) => angle <= angles[n]) || deep(next) > limit) break;
+        next.forEach((angle, n) => { angles[n] = angle; });
+      }
+      angles.forEach((angle, n) => { out[`${f}_0${n + 1}_${side}.flex`] = angle; });
+    }
   }
   const { error_l, error_r, ...pose } = out;
   return { pose, error: Math.max(error_l, error_r) };

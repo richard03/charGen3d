@@ -1,7 +1,7 @@
 // Styl 2D: komiksová kresba tuší. Scéna se vykreslí dvakrát: jednou jen barvy bez světla a jednou jen světlo.
 // Z barev vzniknou ploché kolorované plochy, ze světla stíny ve dvou stupních, a plná čerň.
 import * as THREE from 'three';
-import { EYE_MARK, HAIR_MARK } from '@chargen/character';
+import { EYE_MARK, HAIR_MARK, SOFT_MARK } from '@chargen/character';
 import { Toon, common, maskShader } from './toon.js';
 
 const samples = /* glsl */`
@@ -184,6 +184,9 @@ void main() {
     for (int i = 0; i < 21; i++) corner = max(corner, eyeAt(vUv + vec2(float(i % 7 - 3) * 6.0, float(i / 7 - 1) * 6.0) * mm * texel));
     vec2 hair = hairAt(vUv);
     line *= (1.0 - 0.45 * small) * (1.0 - 0.8 * hair.x);
+    // Jemné vrásky na tváři mají zůstat jemné, plná čerň by z nich udělala přerušované čárky.
+    float soft = texture2D(tFlat, vUv).a;
+    line *= 1.0 - smoothstep(1.0, ${SOFT_MARK}, soft) * smoothstep(${(SOFT_MARK - 0.03).toFixed(2)}, ${SOFT_MARK}, soft);
     fold *= 1.0 - hair.x * hair.y;
     line = max(line, locks(z, hair.x) * (1.0 - small));
     line = max(line, smoothstep(0.33, 0.55, fold) * (1.0 - small)) * (1.0 - corner * (1.0 - smoothstep(1.2, 3.0, mm)));

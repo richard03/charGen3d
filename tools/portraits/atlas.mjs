@@ -1,6 +1,7 @@
 // dr/*.raw → packages/character/src/face/drawn.png: tři předlohy na políčko, jedna na barevný kanál
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { PORTRAITS } from '../../packages/character/src/face/portraits.js';
 
 const w = 336, h = 492, C = 8, R = 4, SKIN = 232, S = 0.6;
 const SEAM = 540; // tady v shaderu (face/drawn.js) končí nos a začínají ústa
@@ -46,10 +47,60 @@ function dropNoseShadow(cell, n) {
   }
 }
 
+// Tečky, zbytky strniště a šedé stíny od vlasů předlohy vypadají na jiné tváři jako špína. Zůstanou jen tahy, které něco kreslí.
+// Souřadnice jsou v bodech mapy jako v shaderu: X od osy obličeje, Y od horní hrany políčka.
+// tattooed: tetování na čele zůstane. Jizva ne, tu má postava vlastní (face/skin.js) a popis o ní ví.
+// fringe: přes obočí předlohy padá ofina.
+function clean(cell, tattooed, fringe) {
+  const src = Float32Array.from(cell);
+  const smooth = spread(spread(src, 5, 1), 5, -1); // plocha bez tenkých tahů
+  const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Jak dlouhý musí být samostatný tah, aby v dané části tváře zůstal. 0 = nemaže se (obočí, řasy, nos a linka rtů).
+  const shortest = (X, Y) => {
+    if (Y < 212) return 13;
+    if (X < 225 && Y < 312) return X < 175 ? 0 : 9;
+    if (X < 215 && Y < 385) return 0;
+    if (Y < 540 && X < 94 && Y > 400) return 7;
+    if (X < 112 && Y > 565 && Y < 640) return 0;
+    if (X < 160 && Y > 480) return 13;
+    return 20;
+  };
+  const seen = new Uint8Array(w * h), gone = new Float32Array(w * h);
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || src[start] > SKIN * 0.9) continue;
+    const part = [start];
+    seen[start] = 1;
+    let [x0, x1, y0, y1, limit] = [w, 0, h, 0, Infinity];
+    for (let i = 0; i < part.length; i++) {
+      const x = part[i] % w, y = Math.floor(part[i] / w);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      limit = Math.min(limit, shortest(Math.abs(x + 0.5 - w / 2) / S, y / S));
+      for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) {
+        const k = b * w + a;
+        if (!seen[k] && src[k] <= SKIN * 0.9) { seen[k] = 1; part.push(k); }
+      }
+    }
+    // Na čele kreslí vrásky jen ležaté tahy a svislé nad kořenem nosu, zbytek jsou vlasy a šrafy.
+    const high = (y0 + y1) / 2 / S, aside = Math.abs((x0 + x1) / 2 - w / 2) / S;
+    const hair = !tattooed && high < (aside > 175 ? 205 : fringe ? 264 : 240) && y1 - y0 > 0.5 * (x1 - x0) && !(high > 150 && aside < 60);
+    if (hair || Math.hypot(x1 - x0 + 1, y1 - y0 + 1) < limit) for (const k of part) gone[k] = 1;
+  }
+  const wide = spread(gone, 2, 1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = y * w + x, X = Math.abs(x + 0.5 - w / 2) / S, Y = y / S;
+    let value = wide[k] ? Math.max(src[k], smooth[k]) : src[k];
+    // Na čele a po stranách tváře zůstanou jen tenké tahy, plochy tam jsou stíny od vlasů a okraj hlavy předlohy.
+    const flat = Math.max(1 - step(205, 235, Y), step(130, 190, X) * step(385, 430, Y), step(215, 245, X));
+    value += (Math.min(SKIN, value * SKIN / Math.max(1, smooth[k])) - value) * flat;
+    cell[k] = value;
+  }
+}
+
 const atlas = Buffer.alloc(w * C * h * R * 3, SKIN);
 for (let n = 0; n < 92; n++) {
   const cell = fs.readFileSync(`dr/${n}.raw`), c = Math.floor(n / 3);
   if (!DENSE.has(n)) dropNoseShadow(cell, n);
+  clean(cell, PORTRAITS[n][2].includes('t'), PORTRAITS[n][2].includes('f'));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     atlas[((Math.floor(c / C) * h + y) * w * C + (c % C) * w + x) * 3 + n % 3] = Math.min(248, Math.round(cell[y * w + x] / 8) * 8);
   }

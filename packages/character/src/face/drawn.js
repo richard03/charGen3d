@@ -12,11 +12,13 @@ export const DRAWN = {
   SKIN: 232, // hodnota, která znamená barvu pleti
 };
 
-const values = (part, blocked) => Object.fromEntries(PORTRAITS.map((portrait, i) => [`p${String(i + 1).padStart(2, '0')}`, { label: LOOKS[part][i], cell: i, sex: portrait[0], years: portrait[1], notes: portrait[2], blocked: [...blocked].some((note) => portrait[2].includes(note)) }]));
+// Obočí nakreslené zamračeně: s veselou ani klidnou náladou nejde dohromady. Zamračení umí nálada sama (strokes.js).
+const STERN = /zamrač|svrašt|chmu|rozzloben|přísn|stažen|drav|rozjež|nízké (střap|tmav)/i;
+const values = (part, blocked) => Object.fromEntries(PORTRAITS.map((portrait, i) => [`p${String(i + 1).padStart(2, '0')}`, { label: LOOKS[part][i], cell: i, sex: portrait[0], years: portrait[1], notes: portrait[2], stern: part === 'brows' && STERN.test(LOOKS[part][i]), blocked: [...blocked].some((note) => portrait[2].includes(note)) }]));
 
 // Nabídka dílů: klíč do JSON → { popisek, skupina obličeje, ke které patří (viz FACE), předlohy }. blocked = na předloze ten díl není vidět, náhoda ho nevybere.
 export const DRAWING = {
-  brows: { label: 'Textura obočí', group: 'Čelo', values: values('brows', '') },
+  brows: { label: 'Textura obočí', group: 'Čelo', values: values('brows', 'f') },
   eyes: { label: 'Textura kolem očí', group: 'Oči', values: values('eyes', '') },
   nose: { label: 'Textura nosu', group: 'Nos', values: values('nose', '') },
   cheeks: { label: 'Textura tváří', group: 'Líce', values: values('cheeks', 'c') },
@@ -68,8 +70,11 @@ export function loadDrawn() {
 
 const { WIDTH, HEIGHT, COLUMNS, ROWS, TOP, SCALE, SKIN } = DRAWN;
 const f = (x) => x.toFixed(4);
-export const drawnUniforms = 'uniform sampler2D drawnMap; uniform float drawnCells[6];\n';
+export const drawnUniforms = 'uniform sampler2D drawnMap; uniform float drawnCells[6];\nfloat drawnSoft = 0.0;\n';
 // Poměr k pleti se násobí do barvy, trochu tepleji než šedě. Díly na sebe měkce navazují, takže tvář z jedné předlohy je vcelku.
+// Jemné vrásky si nechají svou barvu: styl 2D by z nich udělal černé čárky a tečky. Značku nese alfa pokožky (SOFT = jen barva).
+export const SOFT_MARK = 0.95;
+export const drawnMark = `gl_FragColor.a = mix(gl_FragColor.a, ${f(SOFT_MARK)}, inked * clamp(drawnSoft, 0.0, 1.0));`;
 export const drawnFace = `
   if (inked > 0.0 && vHead.z > 0.0) {
     vec2 at = vec2(atan(vHead.x, vHead.z) * ${f(2048 / (2 * Math.PI))}, (0.14 - vHead.y) * ${f(1344 / 0.34)} - ${f(TOP)});
@@ -83,7 +88,7 @@ export const drawnFace = `
       float area[6];
       area[4] = 1.0 - smoothstep(212.0, 236.0, Y);
       float left = 1.0 - area[4];
-      area[0] = left * (1.0 - smoothstep(296.0, 316.0, Y)) * (1.0 - smoothstep(225.0, 250.0, X));
+      area[0] = left * (1.0 - smoothstep(296.0, 316.0, Y)) * (1.0 - smoothstep(200.0, 228.0, X));
       left -= area[0];
       float wing = mix(44.0, 94.0, smoothstep(400.0, 480.0, Y));
       area[2] = left * (1.0 - smoothstep(wing - 5.0, wing + 5.0, X)) * (1.0 - smoothstep(540.0, 560.0, Y));
@@ -92,6 +97,25 @@ export const drawnFace = `
       left -= area[1];
       area[5] = left * smoothstep(452.0, 480.0, Y) * (1.0 - smoothstep(-12.0, 12.0, X - mix(150.0, 185.0, smoothstep(520.0, 640.0, Y))));
       area[3] = left - area[5];
+      // Kolik z kresby zůstane: vrásky na čele, pod očima a na lících zesilují s věkem a směrem k uším se vytrácejí.
+      // Obočí, řasy, nos a linka rtů nesou výraz, ty jsou vždy plné.
+      float grown = smoothstep(0.0, 0.9, skinDetail.y);
+      float lips = (1.0 - smoothstep(100.0, 125.0, X)) * smoothstep(555.0, 570.0, Y) * (1.0 - smoothstep(655.0, 680.0, Y));
+      float strength[6];
+      strength[0] = mix(mix(0.45, 0.8, grown), 1.0, smoothstep(28.0, 60.0, X));
+      strength[1] = mix(1.0, mix(0.4, 0.68, grown), smoothstep(382.0, 402.0, Y));
+      strength[2] = 0.9;
+      strength[3] = mix(0.25, 0.62, grown) * (1.0 - smoothstep(120.0, 235.0, X));
+      strength[4] = mix(0.3, 0.7, grown) * (1.0 - smoothstep(110.0, 225.0, X));
+      strength[5] = mix(mix(0.35, 0.7, grown), 1.0, lips);
+      // Kde má kresba zůstat jemná (viz SOFT_MARK): všude kromě obočí, řas, chřípí a rtů.
+      float soft[6];
+      soft[0] = 1.0 - smoothstep(28.0, 60.0, X);
+      soft[1] = max(smoothstep(360.0, 376.0, Y), 1.0 - smoothstep(62.0, 80.0, X));
+      soft[2] = 1.0 - smoothstep(462.0, 484.0, Y);
+      soft[3] = 1.0;
+      soft[4] = 1.0;
+      soft[5] = 1.0 - lips;
       float tone = 0.0;
       for (int i = 0; i < 6; i++) {
         if (area[i] < 0.004) continue;
@@ -104,7 +128,8 @@ export const drawnFace = `
           // Horní řasy a záhyb jsou nakreslené na otevřeném víčku, při mrknutí by zůstaly uprostřed něj.
           if (i == 1) ratio = mix(ratio, 1.0, smoothstep(0.25, 0.8, motion.x) * (1.0 - smoothstep(358.0, 374.0, Y)));
         }
-        tone += area[i] * ratio;
+        tone += area[i] * (ratio < 1.0 ? pow(max(ratio, 0.02), strength[i]) : ratio);
+        if (drawnCells[i] >= 0.0) drawnSoft += area[i] * soft[i];
       }
       diffuseColor.rgb *= pow(vec3(tone), vec3(2.0, 2.3, 2.25));
     }

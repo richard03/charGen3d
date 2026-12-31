@@ -62,7 +62,7 @@ export const SHAPE_RANGES = new Map([...PARAMS, ...FACE_PARAMS, ...COLOR_PARAMS,
 const upper = {
   cheeks: 0.85, cheekbones: 0.64, jawWidth: 0.68, chinWidth: 0.72, chinLength: 0.8,
   mouthWidth: 0.54, lips: 0.74, mouthCorners: 0.7,
-  eyeSize: 0.75, eyeOpen: 0.7, eyeDepth: 0.7, brow: 0.82,
+  eyeSize: 0.75, eyeOpen: 0.95, eyeDepth: 0.7, brow: 0.82,
   noseSize: 0.78, noseBulb: 0.8, noseWidth: 0.85, noseTip: 0.85,
   earOut: 0.72, earSize: 0.8, neckWidth: 0.78,
 };

@@ -36,6 +36,7 @@ function toPhrase(text, extra) {
     keys: Object.keys(Object.assign({}, ...ops.map(opValues))),
     peaks: Object.keys(set).filter((k) => peak && Math.abs(set[k]) === peak),
     claims: Object.keys(set),
+    sets: set,
   };
   return { text, ops, rank: Math.max(...ops.map((op) => op.rank)), add: ops.some((op) => op.add), ...shape, ...(is && { is }), ...extra };
 }
@@ -134,7 +135,7 @@ const detailWords = [
   'bez řídnutí vlasů', 'mírné řídnutí vlasů', 'řídnoucí vlasy', 'silné řídnutí vlasů',
   'pihy', 'jemné pihy', 'výrazné pihy',
   ...SCARS,
-  'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: text.endsWith(' obličej') ? -1 : 0, ...(text.endsWith(' obličej') && { adjective: text.slice(0, -8), noun: 'obličej' }) }));
+  'levá tvář výš', 'pravá tvář výš'].map((text) => toPhrase(text, { order: 0, character: text.endsWith(' obličej'), ...(text.endsWith(' obličej') && { adjective: text.slice(0, -8), noun: 'obličej' }) }));
 SECTIONS.face.words.push(...detailWords);
 // Věk se popisuje v letech; vrásky a stárnutí obličeje z něj plynou.
 // Panel nabízí jen několik věků, popis zvládne každý rok od 18 do 90.
@@ -178,6 +179,8 @@ function solve({ view, words, numbers }, character, verbal) {
       if (view === SECTIONS.hair.view && hasHair(goal) && !hasHair(next.groom.hair)) return;
       // Slova se nesmějí vyvracet: co z nich čtení sestaví, musí ležet v oblasti každého z nich.
       if (list.some((p) => p.is && !inside(next.shape, p.is))) return;
+      // Ani to hlavní, co slovo říká, nesmí jiné slovo popřít: „vykulené veselé oči“ vykulené nejsou.
+      if (verbal && list.some((p) => !p.add && p.peaks?.some((k) => next.shape[k] * p.sets[k] <= 0 || Math.abs(next.shape[k] ?? 0) < 0.6 * Math.abs(p.sets[k])))) return;
       const rest = wrong(next);
       const gain = total(left) - total(rest);
       const score = gain * 10 - [...rest.keys()].filter((k) => !left.has(k)).length - handicap;
@@ -200,7 +203,9 @@ function solve({ view, words, numbers }, character, verbal) {
   }
   // Rysy obličeje seřadíme shora dolů, pokud tím pozdější slovo nepřepíše dřívější.
   // Výraz za podstatným jménem („oči dál od sebe“) jde za přídavnými jmény, aby šly spojit.
-  const sorted = out.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0) || Boolean(a.tail) - Boolean(b.tail));
+  // Slova o celém obličeji jdou k sobě a charakter rysů až těsně k podstatnému jménu: „oválný androgynní obličej“.
+  const place = (p) => (p.noun !== 'obličej' ? 2 : p.character ? 1 : 0);
+  const sorted = out.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0) || place(a) - place(b) || Boolean(a.tail) - Boolean(b.tail));
   return works(sorted) ? sorted : out;
 }
 
@@ -274,8 +279,8 @@ const joins = (a, b) => a.noun && a.noun === b.noun && !a.tail && (b.adjective |
 const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} a ${words.at(-1)}`);
 // Výrazy o stejné části se spojí: „trochu přivřené a zapadlé oči dál od sebe“.
 const joined = (run, and = true) => {
-  const adjectives = run.filter((p) => !p.tail).map((p) => p.adjective);
-  return [and ? listed(adjectives) : adjectives.join(' '), run[0].noun, ...run.filter((p) => p.tail).map((p) => p.tail)].filter(Boolean).join(' ');
+  const adjectives = run.filter((p) => !p.tail && !p.character).map((p) => p.adjective);
+  return [and ? listed(adjectives) : adjectives.join(' '), ...run.filter((p) => p.character).map((p) => p.adjective), run[0].noun, ...run.filter((p) => p.tail).map((p) => p.tail)].filter(Boolean).join(' ');
 };
 // Spojená slova čtení použije v jiném pořadí, a kde dvě nastavují totéž, by vyšlo něco jiného: spojí se jen to, co sedí.
 const fits = (run, text) => !difference(applyOps(newCharacter(), readOps(text).ops), build(run)).length;

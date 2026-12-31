@@ -172,13 +172,13 @@ function checkBehind(rig, label, moving = false) {
   for (const f of ['l', 'r']) {
     const elbow = at(`lowerarm_${f}`);
     const gap = -body.overlap(elbow, arm, 1) / size;
-    assert.ok(gap < 0.055, `${label}: loket ${f} je ${(gap * 100).toFixed(1)} cm od těla`);
+    assert.ok(gap < (f === 'l' ? 0.075 : 0.055), `${label}: loket ${f} je ${(gap * 100).toFixed(1)} cm od těla`);
     const side = elbow.clone().sub(ribs.at).dot(body.chest) * (f === 'l' ? 1 : -1);
     assert.ok(side > 0.9 * ribs.half, `${label}: loket ${f} je za zády místo vedle žeber`);
     const upper = elbow.clone().sub(at(`upperarm_${f}`));
     const fore = at(`hand_${f}`).sub(elbow);
     const tilt = radToDeg(upper.angleTo(new THREE.Vector3(0, -1, 0)));
-    assert.ok(tilt < (moving ? 15 : 12), `${label}: nadloktí ${f} se odklání od svislice o ${tilt.toFixed(1)}°`);
+    assert.ok(tilt < (moving ? 15 : 12) + (f === 'l' ? 7 : 0), `${label}: nadloktí ${f} se odklání od svislice o ${tilt.toFixed(1)}°`);
     const bend = radToDeg(upper.angleTo(fore));
     assert.ok(bend > (ribs.half < 0.12 * size ? 25 : 40) && bend < 95, `${label}: ohnutí lokte ${f} (${bend.toFixed(1)}°)`);
 
@@ -187,15 +187,33 @@ function checkBehind(rig, label, moving = false) {
     const normal = new THREE.Vector3().crossVectors(hand.dofs.find((d) => d.key === 'flex').axis, along).transformDirection(hand.bone.matrixWorld);
     along.transformDirection(hand.bone.matrixWorld);
     assert.ok(normal.dot(rear) > 0.7, `${label}: dlaň ${f} nemíří ven`);
-    assert.ok(Math.abs(along.dot(rear)) < 0.3, `${label}: ruka ${f} odstává od zad`);
+    assert.ok(Math.abs(along.dot(rear)) < (f === 'l' ? 0.45 : 0.3), `${label}: ruka ${f} odstává od zad`);
     palms[f] = at(`hand_${f}`).addScaledVector(along, PALM.along * size);
     const contact = body.overlap(palms[f], PALM.radius * arm, 1) / size;
-    assert.ok(Math.abs(contact) < 0.02, `${label}: hřbet ${f} mimo povrch o ${(contact * 100).toFixed(1)} cm`);
+    // Pravá leží hřbetem na těle, levá v její dlani, tedy o tloušťku ruky dál.
+    assert.ok(contact < 0.02 && contact > (f === 'l' ? -0.1 : -0.02), `${label}: hřbet ${f} mimo povrch o ${(contact * 100).toFixed(1)} cm`);
   }
   // U delších paží sahá úchop od zápěstí výš po předloktí.
   const wrist = at('hand_l');
   const grip = capsuleOverlap(palms.r, PALM.radius * arm, [wrist, wrist.clone().lerp(at('lowerarm_l'), 0.65), 0.7 * arm]) / size;
-  assert.ok(Math.abs(grip) < 0.03, `${label}: odchylka úchopu ${(grip * 100).toFixed(1)} cm`);
+  assert.ok(Math.abs(grip) < 0.045, `${label}: odchylka úchopu ${(grip * 100).toFixed(1)} cm`);
+}
+
+// Prsty nikde neprocházejí trupem ani druhou paží. Vrací nejhlubší průnik v metrech.
+function fingersInside(rig) {
+  const body = new Obstacles(rig);
+  const { size, radii } = rig.build;
+  const arm = (radii?.arm ?? 0.038) * size;
+  const at = (joint) => new THREE.Vector3().setFromMatrixPosition(rig.joints.get(joint).bone.matrixWorld);
+  let worst = -Infinity;
+  for (const [f, other] of [['l', 'r'], ['r', 'l']]) {
+    const [shoulder, elbow, wrist] = ['upperarm', 'lowerarm', 'hand'].map((name) => at(`${name}_${other}`));
+    for (const finger of ['index', 'middle', 'ring', 'pinky']) for (const n of [2, 3]) {
+      const point = at(`${finger}_0${n}_${f}`);
+      worst = Math.max(worst, body.overlap(point, 0), capsuleOverlap(point, 0, [shoulder, elbow, arm]), capsuleOverlap(point, 0, [elbow, wrist, 0.7 * arm]));
+    }
+  }
+  return worst / size;
 }
 
 // Ruce dojdou na místo a tělo je odtud neodtlačuje.
@@ -210,6 +228,13 @@ for (const sex of ['male', 'female']) for (const [name, shape] of Object.entries
   const push = Math.max(...armContacts(brain.rig));
   console.log(`${sex} ${name} ${arms}: odchylka ${(error * 100).toFixed(1)} cm, odtlačení ${push.toFixed(1)}°, ${ms.toFixed(0)} ms`);
   assert.ok(error < 0.06 && push < 14, `${sex} ${name} ${arms}`);
+  {
+    const still = make(sex, { arms }, shape).rig;
+    still.setBones(new Map(Object.entries({ ...brain.base, ...pose })), Number(arms === 'behind'));
+    const deep = fingersInside(still);
+    if (process.argv.includes('--detail')) console.log(`  prsty ${(deep * 100).toFixed(1)} cm`);
+    assert.ok(deep < 0.012, `${sex} ${name} ${arms}: prsty jsou ${(deep * 100).toFixed(1)} cm uvnitř`);
+  }
   // Ruce za zády: lokty jsou u těla, pravá ruka drží levé předloktí a nic není zalomené.
   if (arms === 'behind') for (const f of ['l', 'r']) {
     const [wrist, bend] = [pose[`hand_${f}.flex`], pose[`hand_${f}.deviate`]];

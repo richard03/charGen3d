@@ -5,9 +5,9 @@ import { choose } from './random.js';
 // Zvláštní znamení jsou vzácnější, jinak by měla jizvu každá druhá postava.
 const RARE = { s: 0.35, t: 0.12 };
 
-// Předlohy dílu vhodné pro postavu: stejné pohlaví a podobný věk.
+// Předlohy dílu vhodné pro postavu: stejné pohlaví, podobný věk a obočí, které se samo nemračí.
 export function fittingPortraits(part, sex, years) {
-  const near = (spread) => Object.entries(DRAWING[part].values).filter(([, p]) => !p.blocked && p.sex === sex && Math.abs(p.years - years) <= spread).map(([id]) => id);
+  const near = (spread) => Object.entries(DRAWING[part].values).filter(([, p]) => !p.blocked && !p.stern && p.sex === sex && Math.abs(p.years - years) <= spread).map(([id]) => id);
   for (const spread of [9, 16, 26, 80]) {
     const list = near(spread);
     if (list.length >= 4) return list;
@@ -25,6 +25,6 @@ export function randomDrawing(sex, age, random = Math.random) {
     return choose(calm.length ? calm : list, random);
   };
   const main = pick('eyes'), lower = pick('cheeks');
-  const from = (part, id, chance) => (random() < chance && !DRAWING[part].values[id].blocked ? id : pick(part));
+  const from = (part, id, chance) => (random() < chance && !DRAWING[part].values[id].blocked && !DRAWING[part].values[id].stern ? id : pick(part));
   return { brows: from('brows', main, 0.6), eyes: main, nose: from('nose', main, 0.3), cheeks: lower, forehead: from('forehead', main, 0.4), mouth: from('mouth', lower, 0.6) };
 }

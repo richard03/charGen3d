@@ -9,6 +9,14 @@ import { BodyShape } from '../packages/character/src/body/shape.js';
 import { describe, readDescription } from '../packages/character/src/text/describe.js';
 
 assert.equal(describe(readDescription('Diamantový obličej.', 'female').character), 'Diamantový obličej.');
+// Charakter rysů stojí až u podstatného jména, slova se nepopírají a přídavné jméno před ním dál patří k obličeji.
+assert.equal(describe(readDescription('Oválný obličej, androgynní obličej.', 'male').character), 'Oválný androgynní obličej.');
+assert.equal(readDescription('Baculatý androgynní obličej.', 'male').character.shape.cheeks, 0.9);
+{
+  const { character } = readDescription('Obličej.', 'male');
+  const text = describe({ ...character, shape: { ...character.shape, eyeOpen: -0.44, eyeDepth: 0.37, eyeSize: 0.35 } });
+  assert.ok(!/vykulen|vesel/.test(text), text);
+}
 
 for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   const data = await fs.readFile(new URL(`../packages/character/src/body/models/body_${sex}_lod${lod}.glb`, import.meta.url));

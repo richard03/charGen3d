@@ -77,6 +77,16 @@ for (const who of ['male', 'female']) for (const group of Object.keys(CLOTHES_GR
 }
 const only = (shape, keys) => assert.ok(Object.keys(shape).every((key) => keys.includes(key)), Object.keys(shape).join());
 const names = (params) => params.map(([key]) => key);
+// Většina náhodných lidí stojí uvolněně. Procházení, shrbená záda a ruce za zády jsou výjimky.
+{
+  const random = rng(5);
+  const people = Array.from({ length: 4000 }, () => g.randomBehavior(random));
+  const share = (test) => people.filter(test).length / people.length;
+  for (const [name, test, max] of [
+    ['procházení', (b) => ['pace', 'wander'].includes(b.activity), 0.1], ['shrbení', (b) => b.posture === 'hunched', 0.09], ['ruce za zády', (b) => b.arms === 'behind', 0.07],
+  ]) { const at = share(test); assert.ok(at > 0.01 && at < max, `${name}: ${at}`); }
+  for (const [key, { values }] of Object.entries(BEHAVIOR)) assert.ok(people.every((b) => b[key] in values), key);
+}
 for (const who of ['male', 'female']) {
   const made = { hair: new Set(), eyes: new Set(), painted: 0, body: new Set() };
   for (let i = 1; i <= 60; i++) {
@@ -93,7 +103,7 @@ for (const who of ['male', 'female']) {
       assert.deepEqual(Object.keys(drawing), Object.keys(DRAWING));
       for (const [part, id] of Object.entries(drawing)) {
         const from = DRAWING[part].values[id];
-        assert.ok(from.sex === who && !from.blocked && Math.abs(from.years - years) <= 45, `${who} ${years}: ${part} ${id}`);
+        assert.ok(from.sex === who && !from.blocked && !from.stern && Math.abs(from.years - years) <= 45, `${who} ${years}: ${part} ${id}`);
       }
     }
     assert.deepEqual(Object.keys(twice((random) => g.randomBehavior(random))), Object.keys(BEHAVIOR));

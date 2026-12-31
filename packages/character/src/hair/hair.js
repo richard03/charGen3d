@@ -1,6 +1,6 @@
 import { latest, reduceCover, patchSurface, swapIndex } from '@chargen/common';
 import { skinFunctions, skinTone, skinWrinkles, skinMarks, inked, farFace, lidShade, bloodTint } from '../face/skin.js';
-import { drawingCells, drawnFace, drawnMap, drawnUniforms } from '../face/drawn.js';
+import { drawingCells, drawnFace, drawnMap, drawnMark, drawnUniforms } from '../face/drawn.js';
 import { inkStubble, inkWrinkles, strokeFunctions, strokeUniforms } from '../face/strokes.js';
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
@@ -640,6 +640,7 @@ export class Hair {
           }
         }
         ${farFace}`)
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${drawnMark}`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor - sheen, 0.44, lipMask) + grain * 0.11 + texelDetail.b * 0.16, 0.32, 0.86);');
       patchSurface(shader, 'vHead * 12.0');
       shader.fragmentShader = skinLighting(shader.fragmentShader)

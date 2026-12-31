@@ -106,7 +106,7 @@ export function armContacts(rig, backward = 0) {
     const palm = new Vector3().setFromMatrixColumn(matrixWorld, 1).setLength(PALM.along * size).add(wrist);
     return { elbow, wrist, points: [...ARM_POINTS.map(([t, r]) => [elbow.clone().lerp(wrist, t), r * radius, t]), [palm, PALM.radius * radius, 1.28]] };
   });
-  return arms.map(({ points }, side) => {
+  const angles = arms.map(({ points }, side) => {
     const other = arms[1 - side];
     let angle = 0;
     for (const [point, r, t] of points) {
@@ -121,4 +121,7 @@ export function armContacts(rig, backward = 0) {
     const contact = Math.atan2(obstacles.overlap(palm, r, 1), 0.38 * size) * 180 / Math.PI;
     return clear + (Math.max(-5, Math.min(12, contact)) - clear) * backward;
   });
+  // Levá ruka leží v pravé dlani, ne na těle: jde s pravou, vlastní dotyk by ji protáhl skrz ni.
+  if (backward) angles[0] += (angles[1] - angles[0]) * backward;
+  return angles;
 }
