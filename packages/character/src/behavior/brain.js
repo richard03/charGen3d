@@ -1363,7 +1363,10 @@ export class Brain {
       if (!this.arms || k < 0.001) continue;
       for (const [ch, v] of Object.entries(this.arms)) {
         if (!ch.includes(`_${f}.`)) continue;
-        const wiggle = /^(upperarm|lowerarm|hand)/.test(ch) ? 0.06 : 0.35; // z klidových pohybů zůstanou hlavně prsty
+        // Při úchopu za zády by i malý protisměrný švih ramen oddělil ruce.
+        const arm = /^(upperarm|lowerarm|hand)/.test(ch);
+        const grip = arms === 'behind' && (arm || ch.startsWith('clavicle'));
+        const wiggle = grip ? 0.01 : arm ? 0.06 : 0.35;
         out[ch] = lerp(out[ch] ?? 0, v + ((out[ch] ?? 0) - (this.base[ch] ?? 0)) * wiggle, k);
       }
       out[`upperarm_${f}.abduct`] += 60 * k * (1 - k); // cestou ruka obejde bok
@@ -1476,7 +1479,7 @@ export class Brain {
     const last = this.pelvis;
     this.place(dt, value('root.drop'), Math.max(0, value('root.heel')), air);
     this.pelvis.speed = last ? this.pelvis.pos.clone().sub(last.pos).divideScalar(dt) : new THREE.Vector3();
-    this.rig.apply(pose, dt);
+    this.rig.apply(pose, dt, this.behavior.arms === 'behind' ? this.rig.armsResting : 0);
     this.measureBalance(dt);
   }
 

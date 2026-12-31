@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { Rig } from '../packages/character/src/skeleton/rig.js';
-import { armContacts } from '../packages/character/src/skeleton/contacts.js';
+import { armContacts, capsuleOverlap, Obstacles, PALM } from '../packages/character/src/skeleton/contacts.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { Brain } from '../packages/character/src/behavior/brain.js';
 import { parseCommand } from '../packages/character/src/behavior/commands.js';
@@ -159,6 +159,45 @@ for (const trouble of ['stagger', 'hobble', 'limp']) for (const pace of ['slow',
   assert.ok(Math.hypot(brain.body.x - 1.4, brain.body.z - 2.1) < 0.03, `${trouble} ${pace}: ${brain.body.x}, ${brain.body.z}`);
 }
 
+// Nadloktí visí podél žeber. O záda nebo boky se opírají hřbety rukou.
+function checkBehind(rig, label, moving = false) {
+  const { size, radii } = rig.build;
+  const body = new Obstacles(rig);
+  const at = (joint) => new THREE.Vector3().setFromMatrixPosition(rig.joints.get(joint).bone.matrixWorld);
+  const ribs = body.rings[3]; // spine_02
+  const arm = (radii?.arm ?? 0.038) * size;
+  const up = body.rings[4].at.clone().sub(body.rings[1].at);
+  const rear = up.cross(body.chest).normalize();
+  const palms = {};
+  for (const f of ['l', 'r']) {
+    const elbow = at(`lowerarm_${f}`);
+    const gap = -body.overlap(elbow, arm, 1) / size;
+    assert.ok(gap < 0.055, `${label}: loket ${f} je ${(gap * 100).toFixed(1)} cm od těla`);
+    const side = elbow.clone().sub(ribs.at).dot(body.chest) * (f === 'l' ? 1 : -1);
+    assert.ok(side > 0.9 * ribs.half, `${label}: loket ${f} je za zády místo vedle žeber`);
+    const upper = elbow.clone().sub(at(`upperarm_${f}`));
+    const fore = at(`hand_${f}`).sub(elbow);
+    const tilt = radToDeg(upper.angleTo(new THREE.Vector3(0, -1, 0)));
+    assert.ok(tilt < (moving ? 15 : 12), `${label}: nadloktí ${f} se odklání od svislice o ${tilt.toFixed(1)}°`);
+    const bend = radToDeg(upper.angleTo(fore));
+    assert.ok(bend > (ribs.half < 0.12 * size ? 25 : 40) && bend < 95, `${label}: ohnutí lokte ${f} (${bend.toFixed(1)}°)`);
+
+    const hand = rig.joints.get(`hand_${f}`);
+    const along = new THREE.Vector3(0, 1, 0);
+    const normal = new THREE.Vector3().crossVectors(hand.dofs.find((d) => d.key === 'flex').axis, along).transformDirection(hand.bone.matrixWorld);
+    along.transformDirection(hand.bone.matrixWorld);
+    assert.ok(normal.dot(rear) > 0.7, `${label}: dlaň ${f} nemíří ven`);
+    assert.ok(Math.abs(along.dot(rear)) < 0.3, `${label}: ruka ${f} odstává od zad`);
+    palms[f] = at(`hand_${f}`).addScaledVector(along, PALM.along * size);
+    const contact = body.overlap(palms[f], PALM.radius * arm, 1) / size;
+    assert.ok(Math.abs(contact) < 0.02, `${label}: hřbet ${f} mimo povrch o ${(contact * 100).toFixed(1)} cm`);
+  }
+  // U delších paží sahá úchop od zápěstí výš po předloktí.
+  const wrist = at('hand_l');
+  const grip = capsuleOverlap(palms.r, PALM.radius * arm, [wrist, wrist.clone().lerp(at('lowerarm_l'), 0.65), 0.7 * arm]) / size;
+  assert.ok(Math.abs(grip) < 0.03, `${label}: odchylka úchopu ${(grip * 100).toFixed(1)} cm`);
+}
+
 // Ruce dojdou na místo a tělo je odtud neodtlačuje.
 for (const sex of ['male', 'female']) for (const [name, shape] of Object.entries(SHAPES)) for (const arms of ['hips', 'crossed', 'behind']) {
   const brain = make(sex, { arms }, shape);
@@ -167,28 +206,47 @@ for (const sex of ['male', 'female']) for (const [name, shape] of Object.entries
   const { pose, error } = solveArms(brain.rig, arms);
   const ms = performance.now() - t0;
   run(brain, 3);
-  brain.rig.setBones(brain.pose);
+  brain.rig.setBones(brain.pose, arms === 'behind');
   const push = Math.max(...armContacts(brain.rig));
   console.log(`${sex} ${name} ${arms}: odchylka ${(error * 100).toFixed(1)} cm, odtlačení ${push.toFixed(1)}°, ${ms.toFixed(0)} ms`);
   assert.ok(error < 0.06 && push < 14, `${sex} ${name} ${arms}`);
-  // Ruce za zády: lokty jsou u těla, pravá ruka drží levou za zápěstí a nic není zalomené.
+  // Ruce za zády: lokty jsou u těla, pravá ruka drží levé předloktí a nic není zalomené.
   if (arms === 'behind') for (const f of ['l', 'r']) {
-    const [wrist, bend, elbow, back] = [`hand_${f}.flex`, `hand_${f}.deviate`, `lowerarm_${f}.flex`, `upperarm_${f}.flex`].map((ch) => pose[ch]);
-    assert.ok(Math.abs(wrist) < (f === 'l' ? 20 : 40) && Math.abs(bend) <= (f === 'l' ? 15 : 20) && elbow < 80 && back > -40, `${sex} ${name}: zalomené ruce za zády (${[wrist, bend, elbow, back].map(Math.round)})`);
+    const [wrist, bend] = [pose[`hand_${f}.flex`], pose[`hand_${f}.deviate`]];
+    assert.ok(Math.abs(wrist) <= 18 && Math.abs(bend) <= 12, `${sex} ${name}: zalomené zápěstí ${f} (${wrist}, ${bend})`);
   }
   if (arms === 'behind') {
     // Měří se vypočtená póza v klidu, živá postava náhodně dýchá a přešlapuje.
-    brain.rig.setBones(new Map(Object.entries({ ...brain.base, ...pose })));
+    const rotate = brain.rig.joints.get('upperarm_r').dofs.find((d) => d.key === 'rotate');
+    const extreme = new Map([['upperarm_r.rotate', -140]]);
+    brain.rig.setBones(extreme, 1);
+    assert.equal(brain.rig.value(extreme, 'upperarm_r', rotate), -110);
+    brain.rig.setBones(extreme);
+    assert.equal(brain.rig.value(extreme, 'upperarm_r', rotate), rotate.min);
+    brain.rig.setBones(new Map(Object.entries({ ...brain.base, ...pose })), 1);
     const { size } = brain.rig.build, at = (joint) => new THREE.Vector3().setFromMatrixPosition(brain.rig.joints.get(joint).bone.matrixWorld);
     for (const f of ['l', 'r']) {
       const out = (Math.abs(at(`lowerarm_${f}`).x) - Math.abs(at(`upperarm_${f}`).x)) / size;
       assert.ok(out < 0.05, `${sex} ${name}: loket trčí do strany o ${(out * 100).toFixed(1)} cm`);
     }
-    const palm = new THREE.Vector3().setFromMatrixColumn(brain.rig.joints.get('hand_r').bone.matrixWorld, 1).setLength(0.065 * size).add(at('hand_r'));
-    const grip = palm.distanceTo(at('hand_l')) / size;
-    assert.ok(grip < 0.08, `${sex} ${name}: ruka nedrží zápěstí (${(grip * 100).toFixed(1)} cm)`);
-    console.log(`  úchop ${(grip * 100).toFixed(1)} cm`);
+    checkBehind(brain.rig, `${sex} ${name}`);
   }
+}
+
+// Za chůze se pánev natáčí pod spojenýma rukama. Sukně nesmí odtlačit každou jinam.
+{
+  const brain = make('female', { arms: 'behind', pace: 'slow', style: 'energetic', restlessness: 'calm' }, {
+    age: 0.5, height: 0.03, fat: 0.75, muscle: 0.07, belly: 0.4, chest: 0.08, shoulders: -0.08, hips: 0.1, legs: -0.09, arms: -0.04,
+  });
+  brain.rig.clothRadius = 0.256; // úzká sukně až na zem
+  run(brain, 2);
+  checkBehind(brain.rig, 'sukně ve stoji');
+  brain.walkTo(0, 4);
+  for (let t = 0; t < 3; t += DT) {
+    brain.update(DT);
+    checkBehind(brain.rig, `sukně v chůzi ${t.toFixed(2)} s`, true);
+  }
+  assert.ok(brain.body.z > 1);
 }
 
 // Plynulost: každá hodnota chování projde chůzí, gestem i klidem bez trhnutí a s chodidly na zemi.

@@ -75,6 +75,9 @@ export class Rig {
     const elbow = find('lowerarm', 'flex').axis;
     const forearm = find('hand', 'rotate');
     const wrist = find('hand', 'flex').axis;
+    // Při lokti u žeber míří předloktí po otočení o 90° napříč tělem.
+    // Pro úchop za zády se musí stočit ještě dál. Běžný rozsah pro ovládání zůstává stejný.
+    arm.dof.minBehind = -110;
     arm.dof.rest = angleAbout(arm.axis, new THREE.Vector3(-1, 0, 0), elbow);
     forearm.dof.rest = angleAbout(forearm.axis, elbow, wrist) + 90;
   }
@@ -110,28 +113,35 @@ export class Rig {
       const travel = dof.key === 'flex' ? 6 : 8;
       return clamp(angle, Math.max(dof.min,dof.rest-travel), Math.min(dof.max,dof.rest+travel));
     }
-    return clamp(angle, dof.min, dof.max);
+    const behind = this.appliedBehind && pose === this.appliedPose;
+    return clamp(angle, behind && dof.minBehind !== undefined ? dof.minBehind : dof.min, dof.max);
   }
 
-  apply(pose, dt = null) {
-    this.setBones(pose);
-    const corrections = armContacts(this);
+  apply(pose, dt = null, behind = 0) {
+    this.setBones(pose, behind);
+    const corrections = armContacts(this, behind);
     this.clearance ??= [0, 0];
     let adjusted;
+    const rate = dt === null ? 1 : 1 - Math.exp(-22 * dt);
     for (const [i, side] of ['l', 'r'].entries()) {
-      const rate = dt === null ? 1 : 1 - Math.exp(-22 * dt);
       this.clearance[i] += (corrections[i] - this.clearance[i]) * rate;
-      if (this.clearance[i] < 0.05) continue;
+      // Volná paže uhýbá do strany, za zády sleduje povrch trupu dopředu i dozadu.
       const name = 'upperarm_' + side;
-      const dof = this.joints.get(name).dofs.find((d) => d.key === 'abduct');
-      adjusted ??= new Map(pose);
-      adjusted.set(name + '.abduct', this.value(pose, name, dof) + this.clearance[i]);
+      for (const dof of this.joints.get(name).dofs) {
+        let delta = 0;
+        if (dof.key === 'abduct') delta = (1 - behind) * Math.max(0, this.clearance[i]);
+        if (dof.key === 'flex') delta = -behind * this.clearance[i];
+        if (Math.abs(delta) < 0.05) continue;
+        adjusted ??= new Map(pose);
+        adjusted.set(name + '.' + dof.key, this.value(pose, name, dof) + delta);
+      }
     }
-    if (adjusted) this.setBones(adjusted);
+    if (adjusted) this.setBones(adjusted, behind);
   }
 
-  setBones(pose) {
+  setBones(pose, behind = 0) {
     this.appliedPose = pose;
+    this.appliedBehind = behind;
     for (const [name, { bone, rest, dofs }] of this.joints) {
       bone.quaternion.copy(rest);
       for (const d of dofs) {
@@ -168,14 +178,15 @@ export class Rig {
   // Matice kostí v jiné póze, v souřadnicích sítě. Zobrazená póza zůstane, jak byla.
   matricesIn(pose) {
     const { skeleton, bindMatrix, matrixWorld } = this.skin;
-    const shown = this.appliedPose;
+    const { appliedPose, appliedBehind } = this;
     const kept = skeleton.bones.map((bone) => bone.quaternion.clone());
     this.setBones(pose);
     const back = matrixWorld.clone().invert();
     const out = new Float32Array(skeleton.bones.length * 16);
     skeleton.bones.forEach((bone, i) => back.clone().multiply(bone.matrixWorld).multiply(skeleton.boneInverses[i]).multiply(bindMatrix).toArray(out, i * 16));
     skeleton.bones.forEach((bone, i) => bone.quaternion.copy(kept[i]));
-    this.appliedPose = shown;
+    this.appliedPose = appliedPose;
+    this.appliedBehind = appliedBehind;
     this.root.updateMatrixWorld(true);
     return out;
   }

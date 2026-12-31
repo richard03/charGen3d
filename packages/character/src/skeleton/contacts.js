@@ -55,7 +55,7 @@ export class Obstacles {
   }
 
   // Největší překryv kuličky s překážkami, záporný = volné místo.
-  overlap(point, r) {
+  overlap(point, r, backward = 0) {
     let most = -Infinity;
     for (const c of this.capsules) most = Math.max(most, capsuleOverlap(point, r, c));
     if (this.skirt) {
@@ -63,7 +63,9 @@ export class Obstacles {
       const z = offset.subVectors(point, capsule[0]).dot(this.ahead);
       const above = Math.max(0, offset.dot(this.up));
       behind.copy(point).addScaledVector(this.ahead, Math.min(0, z) * squash);
-      most = Math.max(most, capsuleOverlap(behind, r, capsule) - 0.9 * above * this.resting);
+      // Při ústupu dozadu převeď vzdálenost ze zploštěné sukně zpět do měřítka postavy.
+      const overlap = capsuleOverlap(behind, r, capsule) - 0.9 * above * this.resting;
+      most = Math.max(most, overlap / (1 + (z < 0 ? squash * backward : 0)));
     }
     const last = this.rings.length - 2;
     for (let i = 0; i <= last; i++) {
@@ -93,7 +95,7 @@ export class Obstacles {
   }
 }
 
-export function armContacts(rig) {
+export function armContacts(rig, backward = 0) {
   const { size, radii = {} } = rig.build;
   const obstacles = new Obstacles(rig);
   const radius = (radii.arm ?? ARM) * size;
@@ -108,9 +110,15 @@ export function armContacts(rig) {
     const other = arms[1 - side];
     let angle = 0;
     for (const [point, r, t] of points) {
-      const overlap = Math.max(obstacles.overlap(point, r), capsuleOverlap(point, r, [other.elbow, other.wrist, radius * 0.75]));
+      const overlap = Math.max(obstacles.overlap(point, r, backward), capsuleOverlap(point, r, [other.elbow, other.wrist, radius * 0.75]));
       if (overlap > 0) angle = Math.max(angle, Math.atan2(overlap, (0.27 + t * 0.25) * size));
     }
-    return Math.min(22, angle * 180 / Math.PI);
+    const clear = Math.min(22, angle * 180 / Math.PI);
+    if (!backward) return clear;
+    // Úchop už počítá s dotykem druhé paže. Při chůzi sleduj vzdálenost
+    // hřbetu od těla, jinak by se ruce při každém kroku odtlačily navzájem.
+    const [palm, r] = points.at(-1);
+    const contact = Math.atan2(obstacles.overlap(palm, r, 1), 0.38 * size) * 180 / Math.PI;
+    return clear + (Math.max(-5, Math.min(12, contact)) - clear) * backward;
   });
 }
