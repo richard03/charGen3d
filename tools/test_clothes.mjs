@@ -711,17 +711,17 @@ for (const sex of ['male','female']) {
 }
 console.log('Střihy, oděv a ukládání v pořádku');
 
-// Přepnutí pohlaví: vousy zůstanou muži, culík ženě; ostatní se přenese.
+// Přepnutí pohlaví: vousy zůstanou muži, dva culíky ženě; ostatní se přenese.
 {
   const { carryGroom, emptyGroom } = await import('../packages/character/src/hair/styles.js');
   const man = { ...emptyGroom(), beard: { ...emptyGroom().beard, chin: 0.6 }, color: '#111111' };
-  const woman = { ...emptyGroom(), hair: { ...emptyGroom().hair, tie: 'ponytail' } };
+  const woman = { ...emptyGroom(), hair: { ...emptyGroom().hair, tie: 'twintails' } };
   const toWoman = carryGroom('female', man, woman);
   assert.equal(toWoman.beard.chin, 0, 'žena nemá vousy');
   assert.equal(toWoman.color, '#111111', 'barva vlasů se přenese');
   const back = carryGroom('male', toWoman, man);
   assert.equal(back.beard.chin, 0.6, 'muži se vousy vrátí');
-  assert.notEqual(carryGroom('male', woman, man).hair.tie, 'ponytail', 'muž nemá culík');
+  assert.notEqual(carryGroom('male', woman, man).hair.tie, 'twintails', 'muž nemá dva culíky');
 }
 assert.deepEqual(loadText('Žena. Bílá košile crop top.').character.outfit,[...underwear('female'),piece('shirt',undefined,{length:'crop'})]);
 console.log('Přepnutí pohlaví v pořádku');

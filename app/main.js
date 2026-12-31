@@ -13,7 +13,7 @@ import {
   tuckShader, underwear,
 } from '@chargen/clothes';
 import {
-  individualize, newSeed, randomBehavior, randomBody, randomColors, randomDescription, randomDrawing, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
+  PORTRAITS_MENU, individualize, newSeed, portraitCharacter, randomBehavior, randomBody, randomColors, randomDescription, randomDrawing, randomFace, randomGroup, randomHair, randomOutfit, recolorOutfit,
 } from '@chargen/generators';
 import { countRegions, createSimplifier } from '@chargen/common';
 import { download, historyOf } from './files.js';
@@ -461,6 +461,7 @@ function syncRows() {
   syncHair();
   syncColor();
   syncDrawing();
+  syncPortrait();
   syncClothes();
   syncBehavior();
   syncConfig();
@@ -766,7 +767,7 @@ drawingSet.append(Object.assign(document.createElement('legend'), { textContent:
 const drawingRows = Object.entries(DRAWING).map(([part, { label, values }]) => {
   const line = Object.assign(document.createElement('label'), { className: 'pick' });
   const select = document.createElement('select');
-  select.append(new Option('bez kresby', ''), ...Object.entries(values).map(([id, [text]]) => new Option(text, id)));
+  select.append(new Option('bez kresby', ''), ...Object.entries(values).map(([id, { label: text }]) => new Option(text, id)));
   select.addEventListener('change', () => {
     const { [part]: _, ...rest } = drawings[sex];
     drawings[sex] = select.value ? { ...rest, [part]: select.value } : rest;
@@ -1185,20 +1186,43 @@ function generateFrom(text) {
 // a s náhodným chováním, které popis nejmenuje.
 // Pohlaví se losuje také; dílčí náhody níž ho nechávají. Oblečení zůstane (má vlastní náhodu), popis ho také nejmenuje.
 const RANDOM = {};
+function handOverOutfit(who) {
+  if (who === sex) return;
+  // Prsní ovin patří jen ženě; spodky ho dostanou ve stejné barvě.
+  const outfit = outfits[sex].filter((g) => g.item !== 'bandeau').map((g) => ({ ...g }));
+  const bottom = outfit.find((g) => g.item === 'braies');
+  if (who === 'female' && bottom) outfit.splice(1, 0, piece('bandeau', bottom.color));
+  outfits[who] = outfit;
+}
 RANDOM.character = () => {
   const who = Math.random() < 0.5 ? 'male' : 'female';
   seed = newSeed();
-  if (who !== sex) {
-    // Prsní ovin patří jen ženě; spodky ho dostanou ve stejné barvě.
-    const outfit = outfits[sex].filter((g) => g.item !== 'bandeau').map((g) => ({ ...g }));
-    const bottom = outfit.find((g) => g.item === 'braies');
-    if (who === 'female' && bottom) outfit.splice(1, 0, piece('bandeau', bottom.color));
-    outfits[who] = outfit;
-  }
+  handOverOutfit(who);
   behaviors[who] = randomBehavior();
   textDressed = textBehaved = false;
   generateFrom(randomDescription(who));
 };
+// Předlohy: postavy vymodelované podle kreslených portrétů. Výběr platí, dokud se postava nezmění.
+const portraitSelect = $('#portrait');
+let portraitShape = null;
+portraitSelect.append(new Option('vybrat…', ''), ...[['female', 'Ženy'], ['male', 'Muži']].map(([who, label]) => {
+  const group = Object.assign(document.createElement('optgroup'), { label });
+  group.append(...PORTRAITS_MENU.filter((p) => p.sex === who).map(({ id, years }) => new Option(`${id.slice(1)} – ${years} let`, id)));
+  return group;
+}));
+portraitSelect.addEventListener('change', () => {
+  const { id, sex: who } = PORTRAITS_MENU.find((p) => p.id === portraitSelect.value) ?? {};
+  if (!id) return;
+  handOverOutfit(who);
+  const person = portraitCharacter(id);
+  portraitShape = person.shape;
+  textDressed = textBehaved = false;
+  replacePerson(who, { ...person, outfit: outfits[who], behavior: behaviors[sex] });
+  report('');
+});
+function syncPortrait() {
+  if (shapes[sex] !== portraitShape) portraitSelect.value = '';
+}
 // Náhodná jen jedna část postavy, ostatní zůstane: tělo, obličej, účes (bez barvy vlasů), nebo barvy.
 function randomPart(change) {
   replacePerson(sex, { ...character(), ...change });

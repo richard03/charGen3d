@@ -1,55 +1,40 @@
 import * as THREE from 'three';
+import { PORTRAITS } from './portraits.js';
 
-// Kresba obličeje pro styl 2D: tahy a stíny kolem očí, nosu a na tvářích z kreslených portrétů. Díly z různých předloh
-// jdou libovolně míchat, leží v klidových souřadnicích hlavy, takže se hýbou s mimikou a přizpůsobí se tvaru tváře i pleti.
-// Atlas drawn.png skládá tools/build_drawn.mjs podle těchto rozměrů (v bodech). Obočí, rty a vousy zůstávají modelu.
+// Kresba obličeje pro styl 2D: obočí, tahy a stíny z kreslených portrétů. Díly z různých předloh jdou libovolně míchat,
+// leží v klidových souřadnicích hlavy, takže se hýbou s mimikou a přizpůsobí se tvaru tváře i pleti.
+// Atlas drawn.png skládá tools/build_drawn.mjs podle těchto rozměrů (v bodech). Vousy a barva rtů zůstávají modelu.
 export const DRAWN = {
-  SIZE: 400, MARGIN: 16, COLUMNS: 4, ROWS: 3, // políčka; okraj je zrcadlo, aby na ose tváře nevznikla linka
-  TOP: 560, // horní hrana políčka v mapě hlavy 2048 × 1344 (360° dokola, výška −0,20 až 0,14 m)
-  PEAK: 1.1, // nejsvětlejší místo vůči pleti
-  SOURCES: ['adam', 'bela', 'boris', 'erik', 'eva', 'hana', 'jitka', 'marta', 'nora', 'radek', 'samuel', 'viktor'],
+  WIDTH: 336, HEIGHT: 492, COLUMNS: 8, ROWS: 4, // políčko je celá tvář; do každého se vejdou tři předlohy, jedna na barevný kanál
+  TOP: 320, // horní hrana políčka v mapě hlavy 2048 × 1344 (360° dokola, výška −0,20 až 0,14 m)
+  SCALE: 0.6, // bodů políčka na bod mapy
+  SKIN: 232, // hodnota, která znamená barvu pleti
 };
 
-// Nabídka dílů: klíč do JSON → [popisek, předloha, [váha u muže, u ženy], [věk od, do]]. Váhy a věk používá jen náhoda.
+const OF = { male: 'muž', female: 'žena' };
+const name = ([sex, years], i) => `${String(i + 1).padStart(2, '0')} – ${OF[sex]}, ${years} let`;
+const values = (blocked) => Object.fromEntries(PORTRAITS.map((portrait, i) => [`p${String(i + 1).padStart(2, '0')}`, { label: name(portrait, i), cell: i, sex: portrait[0], years: portrait[1], notes: portrait[2], blocked: [...blocked].some((note) => portrait[2].includes(note)) }]));
+
+// Nabídka dílů: klíč do JSON → { popisek, předlohy }. blocked = na předloze ten díl není vidět, náhoda ho nevybere.
 export const DRAWING = {
-  eyes: { label: 'Kresba očí', values: {
-    lashes: ['dlouhé řasy', 'eva', [0, 3], [18, 45]],
-    gentle: ['jemné oči', 'hana', [0, 3], [18, 60]],
-    smoky: ['výrazné linky', 'jitka', [0, 2], [18, 50]],
-    firm: ['přísné oči', 'bela', [0.5, 2], [25, 70]],
-    calm: ['klidné oči', 'samuel', [3, 0.5], [18, 60]],
-    tired: ['kruhy pod očima', 'adam', [3, 0.5], [25, 70]],
-    deep: ['zapadlé oči', 'erik', [2, 0.5], [18, 60]],
-    narrow: ['mhouřené oči', 'radek', [2, 0], [25, 65]],
-    creased: ['vějířky vrásek', 'marta', [0, 3], [48, 90]],
-    weathered: ['ošlehané oči', 'boris', [3, 0], [45, 90]],
-  } },
-  nose: { label: 'Kresba nosu', values: {
-    fine: ['jemný nos', 'eva', [0.5, 3], [18, 90]],
-    neat: ['drobné linky', 'nora', [1, 3], [18, 90]],
-    round: ['oblé chřípí', 'hana', [1, 2], [18, 90]],
-    shaded: ['stín pod nosem', 'bela', [1, 2], [18, 90]],
-    plain: ['prostý obrys', 'marta', [1, 1], [35, 90]],
-    solid: ['pevný nos', 'adam', [2, 0.5], [18, 90]],
-    broad: ['široké chřípí', 'viktor', [2, 0.5], [18, 90]],
-    dark: ['tmavé nozdry', 'samuel', [2, 0.5], [18, 90]],
-    bony: ['kostnatý nos', 'erik', [2, 0], [25, 90]],
-    rough: ['drsný nos', 'boris', [1.5, 0], [45, 90]],
-  } },
-  cheeks: { label: 'Kresba tváří', values: {
-    soft: ['měkký stín', 'eva', [0.5, 4], [18, 60]],
-    hollow: ['stín pod lícní kostí', 'hana', [0, 2], [25, 70]],
-    lined: ['tenké tahy', 'marta', [0.5, 2], [48, 90]],
-    contoured: ['výrazné lícní kosti', 'bela', [1, 1.5], [25, 90]],
-    hatched: ['šrafovaná líce', 'samuel', [3, 0], [18, 90]],
-    streaked: ['dlouhé tahy', 'radek', [2, 0], [18, 90]],
-    gaunt: ['propadlé tváře', 'erik', [1.5, 0], [25, 90]],
-    craggy: ['hrubé rýhy', 'boris', [1.5, 0], [45, 90]],
-  } },
+  brows: { label: 'Kresba obočí', values: values('') },
+  eyes: { label: 'Kresba očí', values: values('') },
+  nose: { label: 'Kresba nosu', values: values('') },
+  cheeks: { label: 'Kresba tváří', values: values('c') },
+  forehead: { label: 'Kresba čela', values: values('f') },
+  mouth: { label: 'Kresba kolem úst', values: values('m') },
+};
+export const drawingOf = (id) => Object.fromEntries(Object.entries(DRAWING).filter(([, part]) => !part.values[id].blocked).map(([part]) => [part, id]));
+
+// Díly ze starších souborů → nejpodobnější předloha.
+const RENAMED = {
+  eyes: { lashes: 'p02', gentle: 'p75', smoky: 'p34', firm: 'p22', calm: 'p91', tired: 'p32', deep: 'p20', narrow: 'p35', creased: 'p26', weathered: 'p03' },
+  nose: { fine: 'p02', neat: 'p36', round: 'p75', shaded: 'p45', plain: 'p59', solid: 'p13', broad: 'p63', dark: 'p25', bony: 'p24', rough: 'p72' },
+  cheeks: { soft: 'p75', hollow: 'p14', lined: 'p26', contoured: 'p45', hatched: 'p80', streaked: 'p61', gaunt: 'p52', craggy: 'p06' },
 };
 
-// Doplněk postavy (viz text/person.js): { eyes, nose, cheeks }, chybějící díl = bez kresby. Popis kresbu nejmenuje,
-// vybere ji náhoda (generators/drawing.js) nebo uživatel; přesně ji určuje JSON.
+// Doplněk postavy (viz text/person.js): { brows, eyes, nose, cheeks, forehead, mouth }, chybějící díl = bez kresby.
+// Popis kresbu nejmenuje, vybere ji náhoda (generators/drawing.js) nebo uživatel; přesně ji určuje JSON.
 export const drawingPart = {
   key: 'drawing',
   empty: () => ({}),
@@ -58,15 +43,17 @@ export const drawingPart = {
   load(value, sex, invalid) {
     if (value === undefined) return {}; // starší soubory
     if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('drawing');
-    for (const [part, id] of Object.entries(value)) {
-      if (!Object.hasOwn(DRAWING, part) || typeof id !== 'string' || !Object.hasOwn(DRAWING[part].values, id)) invalid(`drawing.${part}`);
-    }
-    return { ...value };
+    return Object.fromEntries(Object.entries(value).map(([part, given]) => {
+      if (!Object.hasOwn(DRAWING, part) || typeof given !== 'string') invalid(`drawing.${part}`);
+      const id = Object.hasOwn(RENAMED[part] ?? {}, given) ? RENAMED[part][given] : given;
+      if (!Object.hasOwn(DRAWING[part].values, id)) invalid(`drawing.${part}`);
+      return [part, id];
+    }));
   },
 };
 
-// Čísla políček pro shader, −1 = bez kresby.
-export const drawingCells = (drawing = {}) => Object.entries(DRAWING).map(([part, { values }]) => DRAWN.SOURCES.indexOf(values[drawing[part]]?.[1]));
+// Čísla předloh pro shader v pořadí DRAWING, −1 = bez kresby.
+export const drawingCells = (drawing = {}) => Object.entries(DRAWING).map(([part, { values }]) => values[drawing[part]]?.cell ?? -1);
 
 // Atlas je společný pro všechny postavy. Dokud ho loadDrawn nenačte, kreslí se bez něj.
 export const drawnMap = { value: null };
@@ -80,30 +67,47 @@ export function loadDrawn() {
   return loading;
 }
 
-const { SIZE, MARGIN, COLUMNS, ROWS, TOP, PEAK } = DRAWN;
-export const drawnUniforms = 'uniform sampler2D drawnMap; uniform vec3 drawnCells;\n';
-// Poměr k pleti se násobí do barvy, trochu tepleji než šedě.
+const { WIDTH, HEIGHT, COLUMNS, ROWS, TOP, SCALE, SKIN } = DRAWN;
+const f = (x) => x.toFixed(4);
+export const drawnUniforms = 'uniform sampler2D drawnMap; uniform float drawnCells[6];\n';
+// Poměr k pleti se násobí do barvy, trochu tepleji než šedě. Díly na sebe měkce navazují, takže tvář z jedné předlohy je vcelku.
 export const drawnFace = `
-  if (inked > 0.0 && max(drawnCells.x, max(drawnCells.y, drawnCells.z)) >= 0.0) {
-    vec2 at = vec2(abs(atan(vHead.x, vHead.z)) * ${(2048 / (2 * Math.PI)).toFixed(4)}, (0.14 - vHead.y) * ${(1344 / 0.34).toFixed(4)} - ${TOP.toFixed(1)});
+  if (inked > 0.0 && vHead.z > 0.0) {
+    vec2 at = vec2(atan(vHead.x, vHead.z) * ${f(2048 / (2 * Math.PI))}, (0.14 - vHead.y) * ${f(1344 / 0.34)} - ${f(TOP)});
     // Sklon se počítá z polohy, protože úhel se za hlavou láme.
-    vec2 turn = vec2(vHead.z, -vHead.x) * ${(2048 / (2 * Math.PI)).toFixed(4)} / max(dot(vHead.xz, vHead.xz), 1e-4);
-    vec2 scale = 1.0 / vec2(${((SIZE + MARGIN) * COLUMNS).toFixed(1)}, ${(SIZE * ROWS).toFixed(1)});
-    vec2 dx = vec2(dot(turn, dFdx(vHead.xz)), ${(-1344 / 0.34).toFixed(4)} * dFdx(vHead.y)) * scale;
-    vec2 dy = vec2(dot(turn, dFdy(vHead.xz)), ${(-1344 / 0.34).toFixed(4)} * dFdy(vHead.y)) * scale;
-    if (at.x < ${SIZE.toFixed(1)} && at.y > 0.0 && at.y < ${SIZE.toFixed(1)}) {
-      float tone = 1.0;
-      for (int i = 0; i < 3; i++) {
-        float cell = i == 0 ? drawnCells.x : i == 1 ? drawnCells.y : drawnCells.z;
-        if (cell < 0.0) continue;
-        vec2 corner = vec2(mod(cell, ${COLUMNS.toFixed(1)}) * ${(SIZE + MARGIN).toFixed(1)} + ${MARGIN.toFixed(1)}, floor(cell / ${COLUMNS.toFixed(1)} + 0.01) * ${SIZE.toFixed(1)});
-        vec3 parts = textureGrad(drawnMap, (corner + at) * scale, dx, dy).rgb;
-        float ratio = ${PEAK.toFixed(3)} * (i == 0 ? parts.r : i == 1 ? parts.g : parts.b);
-        // Horní řasy a záhyb jsou nakreslené na otevřeném víčku, při mrknutí by zůstaly uprostřed něj.
-        if (i == 0) ratio = mix(ratio, 1.0, smoothstep(0.25, 0.8, motion.x) * (1.0 - smoothstep(118.0, 134.0, at.y)));
-        tone *= ratio;
+    vec2 turn = vec2(vHead.z, -vHead.x) * ${f(2048 / (2 * Math.PI))} / max(dot(vHead.xz, vHead.xz), 1e-4);
+    vec2 scale = ${f(SCALE)} / vec2(${f(WIDTH * COLUMNS)}, ${f(HEIGHT * ROWS)});
+    vec2 dx = vec2(dot(turn, dFdx(vHead.xz)), ${f(-1344 / 0.34)} * dFdx(vHead.y)) * scale;
+    vec2 dy = vec2(dot(turn, dFdy(vHead.xz)), ${f(-1344 / 0.34)} * dFdy(vHead.y)) * scale;
+    float X = abs(at.x), Y = at.y;
+    if (X < ${f(WIDTH / 2 / SCALE - 3)} && Y > 4.0 && Y < ${f(HEIGHT / SCALE - 4)}) {
+      float area[6];
+      area[4] = 1.0 - smoothstep(212.0, 236.0, Y);
+      float left = 1.0 - area[4];
+      area[0] = left * (1.0 - smoothstep(296.0, 316.0, Y)) * (1.0 - smoothstep(225.0, 250.0, X));
+      left -= area[0];
+      float wing = mix(44.0, 94.0, smoothstep(400.0, 480.0, Y));
+      area[2] = left * (1.0 - smoothstep(wing - 5.0, wing + 5.0, X)) * (1.0 - smoothstep(540.0, 560.0, Y));
+      left -= area[2];
+      area[1] = left * (1.0 - smoothstep(425.0, 450.0, Y)) * (1.0 - smoothstep(225.0, 250.0, X));
+      left -= area[1];
+      area[5] = left * smoothstep(452.0, 480.0, Y) * (1.0 - smoothstep(-12.0, 12.0, X - mix(150.0, 185.0, smoothstep(520.0, 640.0, Y))));
+      area[3] = left - area[5];
+      float tone = 0.0;
+      for (int i = 0; i < 6; i++) {
+        if (area[i] < 0.004) continue;
+        float ratio = 1.0;
+        if (drawnCells[i] >= 0.0) {
+          float cell = floor(drawnCells[i] / 3.0 + 0.01), channel = drawnCells[i] - 3.0 * cell;
+          vec2 corner = vec2(mod(cell, ${f(COLUMNS)}) + 0.5, floor(cell / ${f(COLUMNS)} + 0.01)) / vec2(${f(COLUMNS)}, ${f(ROWS)});
+          vec3 three = textureGrad(drawnMap, corner + at * scale, dx, dy).rgb;
+          ratio = ${f(255 / SKIN)} * (channel < 0.5 ? three.r : channel < 1.5 ? three.g : three.b);
+          // Horní řasy a záhyb jsou nakreslené na otevřeném víčku, při mrknutí by zůstaly uprostřed něj.
+          if (i == 1) ratio = mix(ratio, 1.0, smoothstep(0.25, 0.8, motion.x) * (1.0 - smoothstep(358.0, 374.0, Y)));
+        }
+        tone += area[i] * ratio;
       }
-      diffuseColor.rgb *= pow(vec3(tone), mix(vec3(1.0), vec3(2.0, 2.3, 2.25), inked));
+      diffuseColor.rgb *= pow(vec3(tone), vec3(2.0, 2.3, 2.25));
     }
   }
 `;

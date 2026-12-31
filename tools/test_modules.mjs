@@ -45,11 +45,13 @@ assert.ok(dressed.outfit.some((g) => g.item === 'trousers') && !('behavior' in d
 const { DRAWING, drawingPart } = await import('@chargen/character');
 const inkedOnly = personWith([drawingPart]);
 const config = (drawing) => JSON.stringify({ ...JSON.parse(inkedOnly.saveConfig(sex, inkedOnly.newCharacter(sex))), drawing });
-assert.deepEqual(inkedOnly.loadConfig(config({ eyes: 'gentle', nose: 'fine' })).character.drawing, { eyes: 'gentle', nose: 'fine' });
+assert.deepEqual(inkedOnly.loadConfig(config({ eyes: 'p01', mouth: 'p02' })).character.drawing, { eyes: 'p01', mouth: 'p02' });
 assert.deepEqual(inkedOnly.loadConfig(config(undefined)).character.drawing, {});
-for (const wrong of [{ eyes: 'fine' }, { eyes: 'toString' }, { mouth: 'fine' }, [], null, 'gentle']) assert.throws(() => inkedOnly.loadConfig(config(wrong)), /drawing/);
+// Starší soubory jmenují díly slovem.
+assert.ok(Object.values(inkedOnly.loadConfig(config({ eyes: 'gentle', nose: 'fine' })).character.drawing).every((id) => /^p\d\d$/.test(id)));
+for (const wrong of [{ eyes: 'p00' }, { eyes: 'toString' }, { ears: 'p01' }, [], null, 'gentle']) assert.throws(() => inkedOnly.loadConfig(config(wrong)), /drawing/);
 const { drawingCells } = await import('../packages/character/src/face/drawn.js');
-assert.deepEqual(drawingCells({}), [-1, -1, -1]);
+assert.deepEqual([...drawingCells({})], [-1, -1, -1, -1, -1, -1]);
 for (const [part, { values }] of Object.entries(DRAWING)) for (const id of Object.keys(values)) assert.equal(drawingCells({ [part]: id }).filter((cell) => cell >= 0).length, 1, id);
 
 // Generátory: každý jde použít sám, stejná náhoda dá stejný výsledek a vrátí jen svou část postavy.
@@ -73,8 +75,8 @@ for (const who of ['male', 'female']) {
       const drawing = twice((random) => g.randomDrawing(who, ageOf(years), random));
       assert.deepEqual(Object.keys(drawing), Object.keys(DRAWING));
       for (const [part, id] of Object.entries(drawing)) {
-        const [,, weights, [from, to]] = DRAWING[part].values[id];
-        assert.ok(weights[who === 'male' ? 0 : 1] > 0 && years >= from && years <= to, `${who} ${years}: ${id}`);
+        const from = DRAWING[part].values[id];
+        assert.ok(from.sex === who && !from.blocked && Math.abs(from.years - years) <= 45, `${who} ${years}: ${part} ${id}`);
       }
     }
     assert.deepEqual(Object.keys(twice((random) => g.randomBehavior(random))), Object.keys(BEHAVIOR));

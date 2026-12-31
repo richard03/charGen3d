@@ -194,6 +194,7 @@ export const lidShade = `
     float edge = 1.0-smoothstep(12.0,17.0,abs(eye.x));
     float shade = exp(-abs(lid - 13.3)*0.45) * mix(0.28, 0.8, upper);
     shade += edge * exp(-crease * 1.05) * 0.46 * (1.0-motion.x);
+    if (inked > 0.0 && drawnCells[1] >= 0.0) shade *= 0.25; // stíny kolem oka už má kresba
     diffuseColor.rgb *= 1.0 - vec3(0.33,0.48,0.42) * shade;
     float wet = edge * (1.0-upper) * exp(-abs(lid-13.35)*2.8) * (1.0-motion.x);
     sheen += 0.32 * wet;

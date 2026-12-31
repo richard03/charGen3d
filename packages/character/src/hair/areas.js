@@ -41,7 +41,9 @@ export function scalpLine(hair, phi) {
   const az = Math.abs(phi);
   const temple = 1 - smoothstep(az, 0.7, 1.35);
   const uneven = 0.0014 * Math.sin(9 * phi) + 0.0007 * Math.sin(24 * phi + 1);
-  return curve(hairlineOf(hair), az) + temple * ((hair.thinning ?? 0) * (0.008 + 0.016 * bump(az - 0.66, 0.26)) + uneven - 0.0025 * bump(phi, 0.21));
+  // Dozadu sčesané vlasy odkryjí spánky a uprostřed čela zbude mírná špička.
+  const swept = hair.comb === 'back' && hair.crown === 'full' ? 0.013 * bump(az - 0.6, 0.24) - 0.004 * bump(phi, 0.16) : 0;
+  return curve(hairlineOf(hair), az) + swept + temple * ((hair.thinning ?? 0) * (0.008 + 0.016 * bump(az - 0.66, 0.26)) + uneven - 0.0025 * bump(phi, 0.21));
 }
 
 export function scalpMask(hair, x, u, z) {

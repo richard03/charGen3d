@@ -111,11 +111,115 @@ function wind(points, curl, random, s) {
   });
 }
 
+// Přikloní pramen k nejbližšímu vůdčímu, nebo z něj vůdčí udělá. Kudrny má celá skupina společné.
+function lead(leaders, points, { kind, radius, gather, curl, random, s }) {
+  const root = points[0].p;
+  let leader = null;
+  let least = radius;
+  for (const other of leaders) {
+    const d = other.kind === kind ? other.root.distanceTo(root) : Infinity;
+    if (d < least) [leader, least] = [other, d];
+  }
+  if (!leader) {
+    const path = points.map(({ p }) => p.clone());
+    wind(points, curl, random, s);
+    leaders.push({ kind, root: root.clone(), path, shift: points.map(({ p }, i) => p.clone().sub(path[i])) });
+    return;
+  }
+  const last = points.length - 1;
+  const end = leader.path.length - 1;
+  points.forEach(({ p }, i) => {
+    const k = i / last;
+    const at = k * end;
+    const j = Math.min(end - 1, Math.floor(at));
+    p.lerp(vec().lerpVectors(leader.path[j], leader.path[j + 1], at - j), gather * k ** 1.3);
+    p.add(vec().lerpVectors(leader.shift[j], leader.shift[j + 1], at - j));
+  });
+}
+
+// Volné pramínky u spánků: několik tenkých chomáčků, které vypadly z účesu a visí podél tváře.
+export function growWisps(h, hair, length) {
+  const { surface } = h;
+  const s = surface.scale;
+  const random = randomizer(29);
+  const spine = h.spineWeight();
+  const locks = Math.round(2 + 7 * hair.wisps);
+  for (let i = 0; i < locks; i++) {
+    const sign = i % 2 ? 1 : -1;
+    const phi = sign * lerp(0.62, 1.12, random());
+    const long = Math.min(length * 0.8, lerp(0.07, 0.17, random()));
+    const curl = Math.max(hair.curl, 0.15 + 0.3 * random());
+    const out = (random() - 0.2) * 0.012;
+    const lean = random() * 0.5;
+    const phase = random() * 6.28;
+    const count = i < 2 ? 9 : 4;
+    for (let j = 0; j < count; j++) {
+      const a = phi + (random() - 0.5) * 0.12;
+      const { p } = h.spot(a, h.rowAt(a, scalpLine(hair, a) + 0.004 + 0.012 * random()));
+      const points = lay(h, p, {
+        length: long * (0.85 + 0.2 * random()), step: 0.012, side: 1, guard: true,
+        flow: (c, d) => d.set(sign * 0.6, -1, 0.3 - lean),
+        gap: (k) => 0.004 + 0.012 * Math.sin(Math.min(1, k * 1.6) * 1.6),
+        falls: (c) => c[1] < scalpLine(hair, a) - 0.004,
+      });
+      if (points.length < 4) continue;
+      const top = points[0].u;
+      points.forEach((point, k) => {
+        const t = k / (points.length - 1);
+        const wave = Math.sin(phase + t * long * lerp(45, 90, curl)) * 0.006 * curl * 2 * t;
+        point.p.x += (wave + sign * out * t + (random() - 0.5) * 0.0015) * s;
+        point.p.z += wave * 0.6 * s;
+      });
+      ribbon(h, points, {
+        width: 0.0021 * (0.6 + 0.6 * random()) * s, tone: 0.8 + 0.25 * random(), spine, u: random(), tilt: (random() - 0.5) * 0.7, shell: 3,
+        swayOf: ({ hang, u }) => (hang ? clamp((top - u) * 1.6, 0.001, 0.6) : 0),
+      });
+    }
+  }
+}
+
+// Konce pramenů trčící z rozcuchaného drdolu.
+export function looseEnds(h, p, n, radius, messy) {
+  const random = randomizer(83);
+  const x = vec(1, 0, 0).addScaledVector(n, -n.x).normalize();
+  const y = vec().crossVectors(n, x);
+  for (let i = 0, count = Math.round(10 + 26 * messy); i < count; i++) {
+    const a = random() * 6.28;
+    const out = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y, Math.sin(a)).addScaledVector(n, 0.5 * random()).normalize();
+    const side = vec().crossVectors(out, n).normalize().multiplyScalar(random() - 0.5);
+    const long = radius * lerp(0.5, 1.1, random()) * (0.6 + messy);
+    const points = Array.from({ length: 6 }, (_, k) => {
+      const t = k / 5;
+      return { p: p.clone().addScaledVector(out, radius * 0.8 + long * t).addScaledVector(side, long * t * t).addScaledVector(DOWN, long * 0.35 * t * t), n: n.clone() };
+    });
+    ribbon(h, points, { width: radius * 0.05 * (0.6 + random()), tone: 0.8 + 0.3 * random(), spine: () => 0, u: random(), tilt: random() * 3, shell: 2 });
+  }
+}
+
 // Vyhladí visící část: kde se pramen svezl po čelisti nebo rameni, by zůstal zlom.
 function soften(points) {
   for (let pass = 0; pass < 12; pass++) for (let i = 1; i + 1 < points.length; i++) {
     if (!points[i].hang) continue;
     for (const axis of ['x', 'z']) points[i].p[axis] = 0.5 * points[i].p[axis] + 0.25 * (points[i - 1].p[axis] + points[i + 1].p[axis]);
+  }
+}
+
+// Vlasy střižené nad rameny se u konečků stáčejí ke krku, jinak by visely jako závěs.
+export const tucked = (length) => 0.3 * (1 - smoothstep(length, 0.21, 0.31));
+function tuck(h, points, level, length) {
+  const amount = tucked(length);
+  const edge = points.find((point) => point.hang)?.u;
+  if (!amount || edge === undefined) return;
+  const { center, scale } = h.surface;
+  for (const point of points) {
+    if (!point.hang) continue;
+    // Přední prameny visí před čelistí: stočené dovnitř by jí prošly.
+    const aside = 1 - smoothstep((point.p.z - center.z) / scale, -0.01, 0.03);
+    const k = amount * aside * clamp((edge - point.u) / Math.max(0.04, edge - level), 0, 1) ** 2;
+    const away = Math.hypot(point.p.x - center.x, point.p.z - center.z);
+    const shrink = Math.max(0.062 * scale, away * (1 - k)) / Math.max(away, 0.062 * scale);
+    point.p.x = center.x + (point.p.x - center.x) * shrink;
+    if (point.p.z < center.z + 0.02 * scale) point.p.z = center.z + (point.p.z - center.z) * shrink;
   }
 }
 
@@ -129,6 +233,7 @@ function thin(points, count) {
 function combing(hair, part) {
   const parted = part !== undefined;
   const long = hair.length > 0.45;
+  const behind = smoothstep(hair.behind ?? 0, 0, 0.4);
   return (q, d) => {
     const [x, y, z] = q;
     const top = smoothstep(y, 0.062, 0.1);
@@ -149,6 +254,12 @@ function combing(hair, part) {
       const phi = Math.atan2(x, z - 0.045);
       const brow = (1 - smoothstep(y - scalpLine(hair, phi), 0.004, 0.04)) * (1 - smoothstep(Math.abs(phi), 0.9, 1.05));
       d.lerp(vec(Math.sign(x - (part ?? 0) || 1), 0.12, -0.75).normalize(), brow);
+      // Za uši: od spánku jdou vlasy nad uchem dozadu a padají až za ním.
+      if (behind) {
+        const az = Math.abs(phi);
+        const over = behind * smoothstep(az, 0.45, 0.8) * (1 - smoothstep(az, 1.8, 2)) * (1 - smoothstep(y, 0.06, 0.11));
+        d.lerp(vec(0, y < scalpLine(hair, phi) + 0.014 ? 0.25 : -0.35, -1).normalize(), over);
+      }
     }
   };
 }
@@ -171,6 +282,10 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
   // Rozpuštěné vlasy mají na temeni navíc krátké prameny. Dlouhým při menším počtu článků zbudou na hlavě rovné úseky,
   // které se zaříznou pod plášť, a temeno by bylo hladké.
   const crown = loose && !tied ? Math.round(count * 0.4) : 0;
+  // Rozcuchané a vlnité vlasy se slepují do pramenů: každý vlas se ke konci přikloní k vůdčímu ve svém okolí.
+  const gather = 0.92 * smoothstep(hair.messy + hair.curl, 0.2, 0.55);
+  const leaders = [];
+  const fallsFrom = lerp(0.75, 1.82, smoothstep(hair.behind ?? 0, 0, 0.4));
   for (let i = 0; i < count + crown; i++) {
     const phi = (random() * 2 - 1) * Math.PI;
     const az = Math.abs(phi);
@@ -217,16 +332,20 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
     const points = lay(h, root, {
       length: reach,
       step: knot || ring || short ? reach / 6 : free || fringe ? 0.014 : Math.max(0.003, reach / 7),
-      side: az < 1.8 ? 1 : -1,
+      side: az < 1.8 && !(hair.behind > 0.2) ? 1 : -1, // za ušima padají vlasy na záda
       guard: free,
-      flow: knot ? (_, d, p) => { d.subVectors(knot.p, p); near = smoothstep(d.length() / s, 0.02, 0.07); }
+      flow: knot ? (c, d, p) => {
+        d.subVectors(knot.p, p);
+        near = smoothstep(d.length() / s, 0.02, 0.07);
+        if (tie === 'sidebraid' && c[2] > -0.02) d.set(c[0] * 0.5, -0.3, -1); // cop přes rameno: vlasy jdou nejdřív od čela dozadu
+      }
         : ring ? (c, d) => d.set(0, Math.sign(0.078 - c[1]), 0)
           : (c, d) => { if (fringe) d.set((c[0] - (part ?? 0) * 0.5) * 3, -1, 0.6); else comb(c, d); d.add(turn); },
       gap: (k, far) => 0.0006 + lerp(0.25, 1, smoothstep(rim + far * 0.6, 0, 0.035)) * (knot || ring || short ? (short ? body * lerp(0.5, 0.64, smoothstep(az, 0.7, 1.4)) + 0.0022 * depth : body * 0.42 + lift * depth) * smoothstep(far, 0, 0.014) * lerp(0.6, 1, near) * (1 - 0.35 * smoothstep(k, 0.6, 1)) // nad pláštěm po celé délce
         : (lift * depth + raise * (0.5 + 0.5 * depth)) * smoothstep(far, 0, free ? 0.05 : reach * 0.35) * (free ? 1 : 1 - 0.35 * smoothstep(k, 0.6, 1))
           + wild * 0.004 * seed * k)
         + (free && far > 0.02 ? 0.01 * bump(Math.atan2(Math.abs(q0[0]), q0[2] - 0.045) - 1.6, 0.3) * bump(q0[1] + 0.012, 0.035) : 0), // přes ucho
-      falls: (c) => free && c[1] < Math.max(0.014, scalpLine(hair, Math.atan2(c[0], c[2] - 0.045)) + 0.012) && Math.atan2(Math.abs(c[0]), c[2] - 0.045) > 0.75,
+      falls: (c) => free && c[1] < Math.max(0.014, scalpLine(hair, Math.atan2(c[0], c[2] - 0.045)) + 0.012) && Math.atan2(Math.abs(c[0]), c[2] - 0.045) > fallsFrom,
       stop: (c, u, far, p) => {
         if (knot) return p.distanceTo(knot.p) < 0.016 * s;
         if (ring) return Math.abs(c[1] - 0.078) < 0.012;
@@ -235,10 +354,11 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
       },
     });
     if (points.length < 3) continue;
-    if (free) soften(points);
+    if (free) { soften(points); tuck(h, points, level, length); }
     const moving = free && points.some((point) => point.hang);
     const edgeOf = moving ? points.find((point) => point.hang).u : 0;
-    wind(points, hair.curl, random, s);
+    if (gather && !knot && !ring && !short) lead(leaders, points, { kind: Boolean(free) + 2 * Boolean(fringe), radius: (free ? 0.02 : 0.013) * s, gather, curl: hair.curl, random, s });
+    else wind(points, hair.curl, random, s);
     ribbon(h, thin(points, moving ? (curls ? 18 : 11) : knot || short ? 6 : fringe || curls ? 8 : 5), {
       width: (knot || ring || short ? 0.0042 : lerp(0.0028, 0.0062, smoothstep(reach, 0.01, 0.12))) * lerp(0.3, 1, left ** 1.5) * (0.7 + 0.6 * random()) * s,
       tone: lerp(0.72, 1.06, rank) * (0.86 + 0.28 * random()),
@@ -458,14 +578,14 @@ export function growDreads(h, hair, { length, part, bottom, knots }) {
     const thick = radius * (0.85 + 0.35 * random());
     const turn = vec(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(0.25 + 0.7 * hair.messy);
     const points = lay(h, p, {
-      length: knot ? 0.32 : long ? 1.2 : Math.max(0.03, length * (0.85 + 0.3 * random()) * lerp(0.4, 1, over)), step: 0.008, side: az < 1.35 ? 1 : -1, guard: !knot,
+      length: knot ? 0.32 : long ? 1.2 : Math.max(0.03, length * (0.85 + 0.3 * random()) * lerp(0.4, 1, over)), step: 0.008, side: az < 1.35 && !(hair.behind > 0.2) ? 1 : -1, guard: !knot,
       flow: knot ? (_, d, at) => d.subVectors(knot.p, at) : (c, d) => {
         if (aim && (c[0] - (part ?? 0)) * aim < radius) d.set(aim, 0, 0); // nejdřív přes pěšinku na svou stranu
         else comb(c, d);
         d.add(turn);
       },
       gap: (k, far) => thick * (0.55 + (0.5 + (knot ? 0.6 : 1.25) * over) * smoothstep(far, 0, 0.05)),
-      falls: (c) => !knot && azimuth(c[0], c[2]) > 0.75 && c[1] < Math.max(0.02, scalpLine(hair, Math.atan2(c[0], c[2] - 0.045)) + 0.014),
+      falls: (c) => !knot && azimuth(c[0], c[2]) > lerp(0.75, 1.82, smoothstep(hair.behind ?? 0, 0, 0.4)) && c[1] < Math.max(0.02, scalpLine(hair, Math.atan2(c[0], c[2] - 0.045)) + 0.014),
       stop: (c, u, far, at) => (knot ? at.distanceTo(knot.p) < 0.014 * s : long && u < level),
     });
     // Krátký dred končí nad rameny; odraz od zad by ho natáhl.
@@ -486,7 +606,7 @@ export function growDreads(h, hair, { length, part, bottom, knots }) {
   // Svazek dredů za uzlem se hýbe jako jeden ohon. Drdol je stočený stejně jako z obyčejných vlasů.
   for (const knot of knots) {
     if (hair.tie === 'bun' || hair.tie === 'topknot') { h.tail(hair, knot, length); continue; }
-    const front = ['twintails', 'braids'].includes(hair.tie);
+    const front = ['twintails', 'braids', 'sidebraid'].includes(hair.tie);
     const count = front ? 5 : 8;
     const wide = radius * Math.sqrt(count) * 0.95 * s;
     const path = h.fall(knot.p, vec(knot.n.x, 0.3, knot.n.z), Math.max(0.07, length * 0.95) * s, wide, front ? 1 : -1);
@@ -629,6 +749,7 @@ export function growBeardStrands(h, beard) {
   const only = areas.length === 1 && { burns: 'burns', soul: 'soul', chops: 'jaw' }[areas[0]];
   const narrow = areas.every((area) => ['strap', 'burns', 'soul'].includes(area)) ? 1.6 : 1;
   const tries = Math.round((beard.density < 0.3 ? 6400 : 4400) * narrow * lerp(0.55, 1.15, beard.density));
+  const round = smoothstep(beard.jaw, 0.15, 0.4); // plné vousy jsou dole zakulacené, bradka se zužuje do špičky
   beardBase(h, beard, areas, lengths, only, spine);
   // Vedle koutků už vousy rostou dolů a spojí knír s bradou.
   const lip = (x, u) => beard.mustache > 0 && u > -0.0735 && Math.abs(x) < 0.029 && areas.some((a) => a === 'full' || a === 'circle');
@@ -644,7 +765,9 @@ export function growBeardStrands(h, beard) {
     const side = smoothstep(az, 0.4, 1);
     const base = only ? lengths[only] : over ? lengths.mustache : lerp(lengths.chin || lengths.soul || lengths.burns, lengths.jaw || lengths.burns || lengths.chin, side);
     // Od okraje dovnitř vousy sílí, kotlety navazují na vlasy krátkými chloupky.
-    const reach = Math.max(0.006, Math.min(over ? 0.021 : 1, base) * lerp(0.45, 1, smoothstep(inside, 0, 0.014)) * lerp(1, 0.55, smoothstep(q.y, -0.045, 0.0)) * (0.75 + 0.5 * random()));
+    // Plnovous je od středu do stran kratší do oblouku a konce jsou skoro zarovnané.
+    const bow = 1 - 0.45 * round * smoothstep(az, 0.15, 0.95) * smoothstep(q.y, -0.13, -0.09);
+    const reach = Math.max(0.006, bow * Math.min(over ? 0.021 : 1, base) * lerp(0.45, 1, smoothstep(inside, 0, 0.014)) * lerp(1, 0.55, smoothstep(q.y, -0.045, 0.0)) * (lerp(0.75, 0.86, round) + lerp(0.5, 0.24, round) * random()));
     const rank = random();
     const bulk = Math.min(0.0015 + reach * 0.32, 0.02) * lerp(0.75, 1.15, beard.density) * lerp(1, 0.25, smoothstep(az, 1.0, 1.35)); // před uchem vousy přiléhají
     const sway = 0.35 + 0.9 * beard.curl;
@@ -653,7 +776,7 @@ export function growBeardStrands(h, beard) {
       length: reach, step: Math.max(0.0022, reach / (reach > 0.05 ? 12 : 6)), side: 1,
       flow: (c, d) => {
         if (over && c[1] > -0.078) d.set(Math.sign(q.x || seed - 0.5), -0.5 - 6 * Math.abs(c[0]), 0);
-        else d.set(-c[0] * 2.5, -1, 0.25 * side); // tváře dolů a dopředu, brada se sbíhá
+        else d.set(-c[0] * lerp(2.5, 0.7, round), -1, 0.25 * side); // tváře dolů a dopředu, brada se sbíhá
         d.add(turn);
       },
       gap: (k) => 0.0005 + bulk * (0.15 + 0.95 * rank) * smoothstep(k, 0, 0.45) + (over ? 0.0022 * k : 0),
@@ -662,7 +785,7 @@ export function growBeardStrands(h, beard) {
       stop: (c) => c[2] > 0.05 && mouthGap(Math.abs(c[0]), c[1]) < -0.0012,
     });
     const long = reach > 0.06;
-    if (long) for (const [k, point] of points.entries()) point.p.x = lerp(point.p.x, surface.center.x, 0.3 * (k / points.length) ** 2 * (point.hang ? 1 : 0));
+    if (long) for (const [k, point] of points.entries()) point.p.x = lerp(point.p.x, surface.center.x, lerp(0.3, 0.1, round) * (k / points.length) ** 2 * (point.hang ? 1 : 0));
     wind(points, beard.curl * 0.8, random, s * 0.7);
     ribbon(h, thin(points, long ? 9 : reach > 0.02 ? 5 : 3), {
       width: lerp(0.0015, 0.0042, smoothstep(reach, 0.006, 0.08)) * (0.7 + 0.6 * random()) * s,
@@ -675,10 +798,17 @@ export function growBeardStrands(h, beard) {
 
 // Osa kníru od středu do strany: [do strany, výška vůči očím, polovina výšky, vystouplost].
 const MUSTACHES = {
-  none: (k) => [[-0.0015, -0.0555, 0.0038, 0.004], [0.01, -0.057, 0.0052, 0.0058], [0.02, -0.0605, 0.0052, 0.0058], [0.029, -0.0655, 0.004, 0.005], [0.036, -0.071 - k * 0.012, 0.0022, 0.004]],
+  // Zastřižený knír je užší, kopíruje oblouk rtu a u koutků se zužuje do špičky; delší zhoustne.
+  none: (k) => {
+    const trim = 1 - smoothstep(k, 0.14, 0.34);
+    return [[-0.0015, -0.0555, 0.0038, 0.004], [0.01, -0.057, 0.0052, 0.0058], [0.02, -0.0605, 0.0052, 0.0058], [0.029, -0.0655, 0.004, 0.005], [0.036, -0.071 - k * 0.012, 0.0022, 0.004]]
+      .map((row, i) => row.map((v, j) => lerp(v, [[-0.0015, -0.0585, 0.0022, 0.0016], [0.011, -0.0588, 0.004, 0.0024], [0.022, -0.0632, 0.0038, 0.0024], [0.033, -0.0715, 0.0026, 0.002], [0.04, -0.082, 0.0008, 0.001]][i][j], trim)));
+  },
   thin: () => [[0.0015, -0.0585, 0.002, 0.0014], [0.012, -0.0608, 0.0022, 0.0016], [0.022, -0.064, 0.0019, 0.0015], [0.031, -0.0685, 0.001, 0.001]],
   drooping: (k) => [[-0.0015, -0.0575, 0.007, 0.008], [0.01, -0.0605, 0.0095, 0.0105], [0.021, -0.066, 0.01, 0.0105], [0.032, -0.0755, 0.0095, 0.0095], [0.039, -0.088 - k * 0.014, 0.006, 0.0075], [0.042, -0.1 - k * 0.03, 0.002, 0.005]],
-  curled: () => [[-0.0015, -0.0565, 0.0036, 0.0045], [0.01, -0.0585, 0.0058, 0.0075], [0.022, -0.064, 0.0054, 0.0085], [0.036, -0.071, 0.0036, 0.0085], [0.049, -0.0705, 0.0022, 0.009], [0.058, -0.063, 0.0015, 0.009], [0.06, -0.053, 0.001, 0.009], [0.055, -0.047, 0.0006, 0.009]],
+  // Malý nakroucený knír má jen zvednuté špičky, velký se stáčí do kroužku.
+  curled: (k) => [[-0.0015, -0.0565, 0.0036, 0.0045], [0.01, -0.0585, 0.0058, 0.0075], [0.022, -0.064, 0.0054, 0.0085], [0.036, -0.071, 0.0036, 0.0085], [0.049, -0.0705, 0.0022, 0.009], [0.058, -0.063, 0.0015, 0.009], [0.06, -0.053, 0.001, 0.009], [0.055, -0.047, 0.0006, 0.009]]
+    .map(([x, u, ...rest], i) => [x, u - Math.max(0, [0, 0, 0, 0.004, 0.0085, 0.013, 0.018, 0.019][i]) * (1 - smoothstep(k, 0.25, 0.4)), ...rest]),
   horseshoe: (k) => [[-0.0015, -0.056, 0.0036, 0.004], [0.012, -0.058, 0.005, 0.0058], [0.024, -0.0625, 0.0052, 0.006], [0.034, -0.072, 0.0056, 0.006], [0.0375, -0.088, 0.0058, 0.006], [0.037, -0.106, 0.0055, 0.006], [0.036, -0.122 - k * 0.02, 0.003, 0.005]],
 };
 export function growMustache(h, beard) {
@@ -688,7 +818,7 @@ export function growMustache(h, beard) {
   const size = beard.mustache;
   const { tip } = beard;
   const line = MUSTACHES[tip](size);
-  const wide = tip === 'curled' ? lerp(0.85, 1.2, size) : tip === 'none' ? lerp(0.75, 1.08, size) : 1;
+  const wide = tip === 'curled' ? Math.min(lerp(0.85, 1.2, size), lerp(0.62, 1, smoothstep(size, 0.1, 0.4))) : tip === 'none' ? lerp(0.75, 1.08, size) : 1;
   const bulk = tip === 'thin' ? 1 : lerp(0.75, 1.35, size) * lerp(0.75, 1.1, beard.density);
   // Bod na ose: poloha t v dílcích čáry, napříč −1…1.
   const spot = (t, sign, across, rank) => {

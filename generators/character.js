@@ -5,10 +5,12 @@ import { FRECKLES, SCARS, colorWords, eyesWord, hairColorWord, naturalLipsWord, 
 import { FACE_FEATURES, takeFace } from './face.js';
 import { beardWord, browTraitWord, browWord, cutWord, hairWords, isBald, textureWord } from './hair.js';
 import { choose, shuffled } from './random.js';
+import { blendCharacter } from './recipe.js';
 import { collector, degreed, lean, meaning } from './words.js';
 
-// Postava { shape, groom, colors } s mnoha výraznými rysy. Oblečení a chování mají vlastní generátory.
+// Postava { shape, groom, colors } s mnoha výraznými rysy. Většinou složená z kreslených předloh, jinak poskládaná ze slov. Oblečení a chování mají vlastní generátory.
 export function randomCharacter(sex, random = Math.random) {
+  if (random() < 0.7) return blendCharacter(sex, random);
   const found = collector();
   const build = takeBody(sex, random, found);
   const face = takeFace(sex, random, found, (meaning(build).set.fat ?? 0) >= 0.25);

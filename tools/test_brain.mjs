@@ -126,10 +126,11 @@ assert.equal(sexOf('velká brada', 'male'), 'male');
 // Co patří druhému pohlaví, se odebere a ohlásí.
 const woman = readDescription('žena s plnovousem a culíkem', 'male');
 assert.deepEqual([woman.sex, woman.character.groom.beard.chin, woman.character.groom.hair.tie, woman.dropped], ['female', 0, 'ponytail', ['Vousy má jen muž.']]);
-const man = readDescription('muž s copem a knírem', 'female');
-assert.deepEqual([man.sex, man.character.groom.hair.tie, man.character.groom.beard.mustache, man.dropped], ['male', 'none', 0.35, ['Culíky, copy a drdol má jen žena.']]);
+assert.equal(readDescription('muž s copem', 'male').character.groom.hair.tie, 'braid'); // cop, culík i drdol může mít i muž
+const man = readDescription('muž s dvěma culíky a knírem', 'female');
+assert.deepEqual([man.sex, man.character.groom.hair.tie, man.character.groom.beard.mustache, man.dropped], ['male', 'none', 0.35, ['Dva culíky a cop kolem hlavy má jen žena.']]);
 assert.deepEqual(readDescription('žena s kouty', 'female').dropped, ['Kouty, pleš a tonzuru má jen muž.']);
-assert.equal(describe(readDescription('muž s copem', 'male').character), 'Rozpuštěné vlasy.');
+assert.equal(describe(readDescription('muž s dvěma culíky', 'male').character), 'Rozpuštěné vlasy.');
 assert.equal(readDescription('stařenka 165 cm', 'male').character.shape.height ?? 0, 0); // průměrná výška ženy
 
 // Každá značka jde zapnout, popis ji zná a druhé kliknutí ji zruší.

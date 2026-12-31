@@ -443,19 +443,19 @@ window.checkDrawing = async () => {
   };
   await choose('');
   if (cells()[0] !== -1) throw Error('Bez kresby');
-  await choose('gentle');
-  if (cells()[0] < 0 || JSON.parse(saveConfig(sex, character())).drawing.eyes !== 'gentle') throw Error('Výběr kresby');
-  await choose('deep');
+  await choose('p01');
+  if (cells()[0] < 0 || JSON.parse(saveConfig(sex, character())).drawing.eyes !== 'p01') throw Error('Výběr kresby');
+  await choose('p02');
   remember.back();
   await next();
-  if (eyes.select.value !== 'gentle' || character().drawing.eyes !== 'gentle') throw Error('Krok zpět');
+  if (eyes.select.value !== 'p01' || character().drawing.eyes !== 'p01') throw Error('Krok zpět');
   description.value += ' Modré oči.';
   applyDescription();
   await next();
-  if (character().drawing.eyes !== 'gentle') throw Error('Úprava textu změnila kresbu');
+  if (character().drawing.eyes !== 'p01') throw Error('Úprava textu změnila kresbu');
   $('[data-random="Face"]').click();
   await next();
-  if (Object.keys(character().drawing).length !== 3 || cells().some(cell => cell < 0)) throw Error('Náhodný obličej bez kresby');
+  if (Object.keys(character().drawing).length !== 6 || cells().some(cell => cell < 0)) throw Error('Náhodný obličej bez kresby');
   $('#faceReset').click();
   await next();
   if (cells().some(cell => cell >= 0) || eyes.select.value) throw Error('Původní obličej');
@@ -473,7 +473,7 @@ window.compareDrawings = async (who, mode) => {
   const cells = [];
   if (all) {
     const character = readDescription(start + '30 let. Sestřih. Světlá pleť.', who).character;
-    for (const [part, { label, values }] of Object.entries(DRAWING)) for (const [id, [text]] of Object.entries(values)) cells.push([{ ...character, drawing: { [part]: id } }, label.split(' ')[1] + ': ' + text, 0.35, [0, 0]]);
+    for (const [part, { label, values }] of Object.entries(DRAWING)) for (const [id, { label: text, blocked }] of Object.entries(values)) if (!blocked) cells.push([{ ...character, drawing: { [part]: id } }, label.split(' ')[1] + ': ' + text, 0.35, [0, 0]]);
   } else {
     const people = [['20 let', 'Světlá pleť'], ['28 let', 'Tmavá pleť'], ['35 let', 'Olivová pleť'], ['40 let', 'Snědá pleť'], ['48 let', 'Světlá pleť'], ['55 let', 'Velmi tmavá pleť'], ['65 let', 'Světlá pleť'], ['80 let', 'Olivová pleť']]
       .map(([age, skin]) => {

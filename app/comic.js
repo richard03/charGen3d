@@ -1,7 +1,7 @@
 // Styl 2D: komiksová kresba tuší. Scéna se vykreslí dvakrát: jednou jen barvy bez světla a jednou jen světlo.
 // Z barev vzniknou ploché kolorované plochy, ze světla stíny ve dvou stupních, a plná čerň.
 import * as THREE from 'three';
-import { EYE_MARK } from '@chargen/character';
+import { EYE_MARK, HAIR_MARK } from '@chargen/character';
 import { Toon, common, maskShader } from './toon.js';
 
 const samples = /* glsl */`
@@ -88,6 +88,22 @@ float noise(vec2 p) {
   return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 float eyeAt(vec2 uv) { return smoothstep(1.0, ${EYE_MARK.toFixed(1)}, texture2D(tFlat, uv).a); }
+// Vlasy a vousy: x kolik jich v bodě je, y jestli jsou to volné prameny (ne cop nebo plášť).
+vec2 hairAt(vec2 uv) {
+  float a = texture2D(tFlat, uv).a;
+  return vec2(1.0 - smoothstep(0.72, 0.92, a), 1.0 - smoothstep(${HAIR_MARK.strand} + 0.08, ${HAIR_MARK.rope} - 0.05, a));
+}
+// Obrys vlasů proti obličeji a větších pramenů proti sobě. Krátké vlasy u kůže přecházejí do ztracena, bez linky.
+float locks(float z, float hair) {
+  float line = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.78539816;
+    vec2 uv = vUv + vec2(cos(a), sin(a)) * 0.55 * ink * texel;
+    float gap = z - viewZ(uv);
+    line = max(line, hairAt(uv).x * smoothstep(${HAIR_MARK.spike} + 0.05, ${HAIR_MARK.strand} - 0.05, texture2D(tFlat, uv).a) * smoothstep(mix(0.0035, 0.009, hair), mix(0.006, 0.014, hair), gap));
+  }
+  return line;
+}
 // Linka víček podél okraje oka, nahoře silnější. Má tloušťku v bodech obrazu, takže nezmizí ani zdálky.
 float lids(float z) {
   float mm = 0.001 * focal / z; // bodů na milimetr
@@ -166,24 +182,30 @@ void main() {
     // Zdálky by se záhyby a řasy kolem oka slily do skvrn a přebily by ho.
     float mm = 0.001 * focal / z, corner = 0.0;
     for (int i = 0; i < 21; i++) corner = max(corner, eyeAt(vUv + vec2(float(i % 7 - 3) * 6.0, float(i / 7 - 1) * 6.0) * mm * texel));
-    line *= 1.0 - 0.45 * small;
+    vec2 hair = hairAt(vUv);
+    line *= (1.0 - 0.45 * small) * (1.0 - 0.8 * hair.x);
+    fold *= 1.0 - hair.x * hair.y;
+    line = max(line, locks(z, hair.x) * (1.0 - small));
     line = max(line, smoothstep(0.33, 0.55, fold) * (1.0 - small)) * (1.0 - corner * (1.0 - smoothstep(1.2, 3.0, mm)));
     line = max(line, lids(z)) * (1.0 - eye);
     line = max(line, smoothstep(${(EYE_MARK + 0.15).toFixed(2)}, ${(EYE_MARK + 0.75).toFixed(2)}, texture2D(tFlat, vUv).a)); // okraj duhovky a zornice
 
     float s = shape.r;
-    float dark = 1.0 - smoothstep(0.02, 0.32, s);              // odvrácené od světla
+    // Ježek je plocha s pár tahy, stíny jednotlivých chomáčků by z něj udělaly šum.
+    float stubby = hair.x * (1.0 - smoothstep(${HAIR_MARK.spike} + 0.05, ${HAIR_MARK.spike} + 0.15, texture2D(tFlat, vUv).a));
+    s = mix(s, max(s, 0.42), stubby);
+    float dark = 1.0 - smoothstep(0.02, 0.26, s);              // odvrácené od světla
     float under = smoothstep(0.62, 0.28, shape.b);           // spodní plochy
     float black = dark * clamp(1.5 * smoothstep(0.12, 0.75, shape.a) + 0.62 * under, 0.0, 1.3);
     float light = luma(col);
-    black += 0.36 * (1.0 - smoothstep(0.12, 0.34, light)) * dark; // tmavé vlasy a látky se slijí do černé
+    black += 0.36 * (1.0 - smoothstep(0.12, mix(0.34, 0.2, hairAt(vUv).x), light)) * dark; // tmavé vlasy a látky se slijí do černé
     // Zdálky by šrafy byly jen šum: zbude čistá plocha a čerň v nejhlubších místech.
     float spot = smoothstep(-0.06, 0.06, black - mix(mix(0.45, 0.95, stroke * 0.75 + ragged * 0.25), 1.3, small));
 
     // Dva stupně stínu s ostrým okrajem.
     float edge = 0.05 * (ragged - 0.5) * (1.0 - small);
-    float half1 = smoothstep(0.42, 0.5, s + edge);
-    float half2 = smoothstep(0.08, 0.15, s + edge);
+    float half1 = smoothstep(0.3, 0.38, s + edge);
+    float half2 = smoothstep(0.05, 0.12, s + edge);
     float tone = mix(mix(0.52, 0.66, small), mix(mix(0.74, 0.82, small), 1.0, half1), half2);
     // Bělmo, zuby a bílé vlasy zůstávají světlé i ve stínu.
     float white = smoothstep(0.55, 0.75, light) * (1.0 - smoothstep(0.1, 0.24, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))));
@@ -193,7 +215,8 @@ void main() {
     col = mix(vec3(light), col, mix(mix(0.76, 1.02, small), 1.1, eye));
     col += small * 0.16 * col * (1.4 - col); // malá postava se musí oddělit od podlahy
     col = mix(col * vec3(0.9, 0.93, 1.0), col * vec3(1.0, 0.985, 0.94), half1) * tone * 0.93;
-    col += 0.1 * smoothstep(1.02, 1.25, s) * (0.3 + light) * (1.0 - eye);  // lesk
+    col += 0.1 * smoothstep(1.02, 1.25, s) * (0.3 + light) * (1.0 - eye) * (1.0 - hair.x);  // lesk
+    col = mix(col, INK, 0.75 * hair.x * (1.0 - smoothstep(0.1, 0.17, light)) * (1.0 - 0.6 * smoothstep(0.75, 0.95, s))); // tmavé vlasy jsou skoro černé
     col = mix(col, INK, max(spot, line));
   }
   float outline = smoothstep(0.15, 0.85, mask.x);

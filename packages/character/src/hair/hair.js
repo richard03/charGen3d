@@ -13,7 +13,7 @@ import { BodyField } from './collide.js';
 import { HeadSurface, curve } from './surface.js';
 import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
 import { addFaces, planBase, planStrands } from './detail.js';
-import { growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache } from './strands.js';
+import { tucked, growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache, growWisps, looseEnds } from './strands.js';
 import { BeardPainting, PAINTED, RELIEF, canPaint } from './painted.js';
 import { beardLength, hairLength, hasBeard, hasHair } from './styles.js';
 import { BROW_AREA, TIP, drawBrow, hairTextures, randomizer } from './textures.js';
@@ -259,6 +259,10 @@ const LIPS = { male: [-0.0712, 0.029, 0.0077, 0.0095], female: [-0.0673, 0.0265,
 // Síla malovaných řas.
 const LASHES = { male: 0.5, female: 1.15 };
 
+// Styl 2D: značka vlasů v průhlednosti barevného obrazu (viz app/comic.js). Prameny mají jinou než copy a plášť,
+// u kterých se kreslí i záhyby. Mezi hodnotami musí zůstat odstup kvůli vyhlazeným hranám.
+export const HAIR_MARK = { spike: 0.1, strand: 0.35, rope: 0.6 };
+
 const CUT = 0.6; // od jakého krytí bitmapy kreslí vlasy neprůhledné jádro
 const MIN_LINKS = 10; // minimum článků v culíku nebo copu
 const CHAIN_STEP = 1 / 120; // nejdelší krok simulace v sekundách
@@ -343,7 +347,7 @@ export class Hair {
     this.detail = { value: new THREE.Vector4() };
     this.marks = { value: new THREE.Vector4() }; // jizvy a propadlé tváře, viz skinMarks
     this.flush = { value: 0 }; // ruměnec tváří 0–1
-    this.drawn = { value: new THREE.Vector3(-1, -1, -1) }; // díly kresby pro styl 2D, viz face/drawn.js
+    this.drawn = { value: new Float32Array(6).fill(-1) }; // díly kresby pro styl 2D, viz face/drawn.js
     this.stubble = { value: 0 }; // délka strniště 0–1, pro tahy ve stylu 2D
     this.paintSkin(skinMaterial, body.life);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
@@ -357,6 +361,8 @@ export class Hair {
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.85, envMapIntensity: 0.3, map: strands, side: THREE.DoubleSide, alphaTest: soft ? 0.004 : CUT, transparent: soft, depthWrite: !soft,
     });
+    // Průsvitné konečky značku pod sebou nemění.
+    if (soft) Object.assign(material, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     material.customProgramCacheKey = () => `hair-${kind}`;
     material.onBeforeCompile = (shader) => {
       shader.uniforms.hairAge = this.hairAge;
@@ -365,12 +371,19 @@ export class Hair {
       shader.uniforms.roots = { value: roots };
       shader.uniforms.painted = this.strandMaps.map;
       shader.uniforms.paintedFlow = this.strandMaps.flow;
-      const shared = 'varying vec3 vRest;\nvarying vec3 vSide;\nvarying float vFuzz;\nvarying float vShell;\nvarying float vRoot;\nvarying vec2 vCard;\n';
-      shader.vertexShader = `attribute float swayWeight;\nattribute float fuzz;\nattribute float shell;\nattribute float root;\nattribute vec2 card;\nuniform vec3 sway;\n${shared}${shader.vertexShader}`
+      shader.uniforms.inked = inked;
+      shader.uniforms.headCenter = { value: this.surface.center0 };
+      const shared = 'varying vec3 vRest;\nvarying vec3 vSide;\nvarying float vFuzz;\nvarying float vShell;\nvarying float vRoot;\nvarying vec2 vCard;\nvarying float vTemple;\n';
+      shader.vertexShader = `attribute float temple;\nattribute float swayWeight;\nattribute float fuzz;\nattribute float shell;\nattribute float root;\nattribute vec2 card;\nuniform vec3 sway;\nuniform float inked;\nuniform vec3 headCenter;\n${shared}${shader.vertexShader}`
+        // Kreslené vlasy stínuje tvar celého účesu, ne každý pramen zvlášť; jinak by se stín rozpadl na skvrny.
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 bulk = position - headCenter;
+        bulk.y = max(bulk.y, 0.0);
+        objectNormal = mix(objectNormal, normalize(bulk + vec3(0.0, 0.001, 0.0)), inked * (shell > 0.5 ? 0.85 : 0.35));`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vRest = position;\nvSide = normal;\nvFuzz = fuzz;\nvShell = shell;\nvRoot = root;\nvCard = card;
+        vRest = position;\nvSide = normal;\nvFuzz = fuzz;\nvShell = shell;\nvRoot = root;\nvCard = card;\nvTemple = temple;
         transformed += sway * swayWeight;`);
-      shader.fragmentShader = `uniform vec2 hairAge; uniform sampler2D curls;\nuniform sampler2D roots;\nuniform sampler2D painted;\nuniform sampler2D paintedFlow;\n${shared}${shader.fragmentShader}`
+      shader.fragmentShader = `uniform float inked;\nuniform vec2 hairAge; uniform sampler2D curls;\nuniform sampler2D roots;\nuniform sampler2D painted;\nuniform sampler2D paintedFlow;\n${shared}${shader.fragmentShader}`
         // Původní barva vrcholu musí být známá před přimícháním stříbrných vlasů.
         .replace('#include <color_fragment>', '')
         .replace('#include <map_fragment>', `
@@ -406,16 +419,41 @@ export class Hair {
           strand.a *= 1.0 - smoothstep(threshold - 0.14, threshold + 0.14, vRoot);
         }
         ${soft ? `if (strand.a >= ${CUT.toFixed(2)}) discard; // to už nakreslilo jádro` : ''}
+        // Vlasy šednou nejdřív na spáncích a nad ušima, vršek a vousy později.
+        float silver = mix(mix(0.25 * hairAge.x, min(1.0, 2.4 * hairAge.x), vTemple), hairAge.x, smoothstep(0.45, 1.0, hairAge.x));
         // Tmavší kořínky a mírně světlejší konce, plynule po délce pramene.
         float lift = mix(0.83, 1.06, smoothstep(0.0, 0.88, vMapUv.y)) * (1.0 - 0.22 * vRoot);
         // Stejný odstín po celé délce pramene. Při oddálení splyne do průměru.
         float strandId = vMapUv.x * 164.0;
         float seedHair = isPainted ? strand.b : fract(sin(floor(strandId) * 17.371 + vShell * 9.43) * 1254.51);
-        float grey = mix(1.0 - step(hairAge.x, seedHair), hairAge.x, isPainted ? 0.5 : 0.44 + 0.56 * smoothstep(0.35, 1.5, fwidth(strandId)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.64, 0.63, 0.60) * (0.22 + 0.78 * hairAge.x * hairAge.x), grey);
+        float grey = mix(1.0 - step(silver, seedHair), silver, isPainted ? 0.5 : 0.44 + 0.56 * smoothstep(0.35, 1.5, fwidth(strandId)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.64, 0.63, 0.60) * (0.22 + 0.78 * silver * silver), grey);
         strand.a *= 1.0 - hairAge.y * (0.18 + 0.36 * step(0.5, vShell));
         diffuseColor.rgb *= strand.r * 2.0 * (isPainted ? 1.0 : mix(lift, 1.0, step(0.5, vFuzz)));
+        if (inked > 0.0) {
+          // Styl 2D: hladká plocha a na ní řídké tenké tahy ve směru vlasu. Tah začíná a končí v různé výšce a ke koncům se ztenčuje.
+          vec3 plain = mix(vColor.rgb, vec3(0.64, 0.63, 0.60) * (0.22 + 0.78 * silver * silver), silver);
+          plain *= 0.7; // barevný průchod má víc než plné světlo
+          bool curls = vFuzz > 0.5;
+          if (vShell < 0.5 && !curls) plain *= 1.25; // plášť pod prameny je ztmavený, v ploché kresbě by dělal skvrny
+          float across = isPainted ? strand.b * 7.0 : vMapUv.x * 42.0;
+          float id = floor(across);
+          float seed = fract(sin(id * 12.9898 + vShell * 4.1) * 43758.5453);
+          float along = isPainted ? fract(vMapUv.y * 3.0) : vMapUv.y;
+          float reach = 0.55 + 0.6 * fract(seed * 57.3), middle = 0.3 + 0.55 * fract(seed * 91.7);
+          float body = max(0.0, 1.0 - pow(abs(along - middle) / (0.5 * reach), 2.0));
+          float wide = fwidth(vMapUv.x * 42.0);
+          float pen = (0.7 + 1.2 * body) * wide * step(seed, 0.72) * step(0.001, body);
+          float ink = isPainted ? smoothstep(0.42, 0.3, strand.r) : 1.0 - smoothstep(pen * 0.6, pen + 0.001, abs(fract(across) - 0.5));
+          ink *= 1.0 - smoothstep(0.22, 0.5, wide); // zdálky by se tahy slily
+          if (curls) ink = smoothstep(0.4, 0.28, strand.r);
+          if (vShell > 4.5 && !isPainted) ink = vShell > 5.5 ? 0.0 : step(seed, 0.12) * smoothstep(0.4, 0.1, abs(vCard.x)) * 0.6;
+          plain *= 0.97 + 0.12 * (fract(seed * 31.7) - 0.5);
+          diffuseColor.rgb = mix(plain, plain * 0.1, clamp(ink, 0.0, 1.0));
+        }
         diffuseColor.a *= strand.a;`)
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        ${soft ? '' : `gl_FragColor.a = mix(gl_FragColor.a, vShell > 4.5 && vShell < 8.5 ? ${HAIR_MARK.spike} : vShell > 0.5 ? ${HAIR_MARK.strand} : ${HAIR_MARK.rope}, inked);`}`)
         // Rub pláště je vidět hlavně v záhybech, kde se plášť přeloží. Svítí se proto jako líc, jinak by záhyby
         // byly tmavé zuby. Vnitřek účesu tmavý zůstane, ten ztmavuje barva vrcholů.
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -541,7 +579,7 @@ export class Hair {
           float lowerLid = 0.28 * (1.0 - smoothstep(0.0, 7.0, abs(y + 0.8 * arch)));
           float edge = smoothstep(-1.5, -0.5, x) * (1.0 - smoothstep(0.65, 2.1, x));
           float mask = mix(lowerLid, 1.0, upperLid) * edge * smoothstep(-15.0, 5.0, eye.z);
-          float alpha = eyeShadow.a * mask * mix(0.5, 1.0, outerLid);
+          float alpha = eyeShadow.a * mask * mix(0.5, 1.0, outerLid) * (inked > 0.0 && drawnCells[1] >= 0.0 ? 0.5 : 1.0);
           vec3 pigment = sqrt(eyeShadow.rgb) * mix(1.0, 0.72, outerLid);
           vec3 tinted = mix(sqrt(diffuseColor.rgb), pigment, alpha);
           diffuseColor.rgb = tinted * tinted;
@@ -583,6 +621,7 @@ export class Hair {
           if (row < 1.0) {
             vec4 paint = texture2D(hairPaint, vec2(atan(vHead.x, vHead.z) / 6.2831853, row));
             ${inkStubble}
+            if (inked > 0.0) paint.a = mix(paint.a, smoothstep(0.02, 0.7, paint.a), smoothstep(12.0, 30.0, eye.y)); // ježek je v kresbě souvislá plocha
             diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
           }
           // Obočí se promítá zepředu, na obě strany stejně.
@@ -593,7 +632,8 @@ export class Hair {
             if (inked > 0.0) {
               float full = brow.a;
               for (int i = -1; i <= 1; i += 2) full = max(full, texture2D(browPaint, browUv + vec2(0.0, float(i) * 0.022)).a);
-              brow = mix(brow, vec4(brow.rgb * 0.08, smoothstep(mix(0.2, 0.08, smoothstep(3.0, 5.5, pixel)), mix(0.6, 0.3, smoothstep(3.0, 5.5, pixel)), full)), inked);
+              if (drawnCells[0] >= 0.0) brow.a = 0.0; // obočí už nakreslila předloha
+              else brow = mix(brow, vec4(brow.rgb * 0.08, smoothstep(mix(0.2, 0.08, smoothstep(3.0, 5.5, pixel)), mix(0.6, 0.3, smoothstep(3.0, 5.5, pixel)), full)), inked);
             }
             // Jizva obočí přeruší, chloupky v ní nerostou.
             diffuseColor.rgb = mix(diffuseColor.rgb, brow.rgb, brow.a * (1.0 - 0.9 * scar.x));
@@ -607,9 +647,9 @@ export class Hair {
     };
   }
 
-  // Kresba obličeje { eyes, nose, cheeks }. Dokud se nenačte atlas, je tvář bez ní.
+  // Kresba obličeje, viz face/drawn.js. Dokud se nenačte atlas, je tvář bez ní.
   setDrawing(drawing) {
-    this.drawn.value.fromArray(drawnMap.value ? drawingCells(drawing) : [-1, -1, -1]);
+    this.drawn.value.set(drawnMap.value ? drawingCells(drawing) : [-1, -1, -1, -1, -1, -1]);
   }
 
   // Postaví účes a vousy znovu podle parametrů a současného tvaru postavy.
@@ -656,6 +696,13 @@ export class Hair {
     }
     if (this.builder.index.length) {
       const geo = this.builder.geometry(this.headBone, this.spineBone);
+      // Místo na spáncích pro šedivění. Volné vlasy se při pohybu posouvají v síti, proto se počítá jednou z klidové polohy.
+      const { array } = geo.attributes.position;
+      const { center, scale } = this.surface;
+      geo.setAttribute('temple', new THREE.BufferAttribute(Float32Array.from({ length: array.length / 3 }, (_, i) => {
+        const up = (array[i * 3 + 1] - center.y) / scale;
+        return (1 - smoothstep(up, 0.02, 0.075)) * lerp(0.35, 1, smoothstep(up, -0.12, -0.04));
+      }), 1));
       if (this.hat) {
         const pos = geo.attributes.position, p = vec();
         for (let i=0; i<pos.count; i++) {
@@ -906,7 +953,7 @@ export class Hair {
       const to = shaved ? Math.max(hairline, curve(TOP_LINE, az))
         : isFade(hair) ? lerp(hairline, Math.max(hairline, curve(TOP_LINE, az) + 0.004), smoothstep(az, 0.75, 1.05)) : hairline - overEar;
       const nape = napeLength && az > 1.9;
-      const falls = (loose && az >= FACE && bottom < hairline - 0.004) || nape;
+      const falls = (loose && az >= lerp(FACE, 1.9, smoothstep(hair.behind ?? 0, 0, 0.4)) && bottom < hairline - 0.004) || nape;
       const fringe = hair.fringe > 0 && az < 0.75;
       return { phi, az, from, to, falls, fringe, nape, blunt: shaved, empty: from < to + 0.006 };
     });
@@ -929,7 +976,7 @@ export class Hair {
         const edge = !plan.falls && !plan.fringe;
         // U čela okraj řídne pozvolna; na bocích a vzadu drží vlasy tloušťku až skoro k linii, jinak kolem uší
         // zůstane pruh holé kůže, jako by byly vyholené. Přitažené vlasy drží tloušťku nejdéle.
-        const taper = plan.blunt ? 0.36 : hair.crown === 'receding' ? lerp(0.6, 0.08, smoothstep(az, 0.85, 1.1)) : tied ? 0.16 : lerp(0.44, 0.08, smoothstep(az, 0.6, 1.0));
+        const taper = plan.blunt ? 0.36 : hair.crown === 'receding' ? lerp(0.6, 0.08, smoothstep(az, 0.85, 1.1)) : tied ? lerp(0.34, 0.16, smoothstep(az, 0.7, 1.1)) : lerp(0.44, 0.08, smoothstep(az, 0.6, 1.0));
         if (edge) t *= smoothstep(1 - k, 0, taper);
         if (plan.from !== Infinity) t *= clamp(k / 0.35, 0, 1) ** 0.8;
         // Jak moc tu vlasy řídnou a nechávají prosvítat kůži.
@@ -960,6 +1007,7 @@ export class Hair {
     const from = this.builder.count;
     const under = spiky ? this.hairColor : this.hairColor.clone().multiplyScalar(0.62);
     this.builder.sheet(columns, under, this.spineWeight(), (c) => phis[c] * TILE_AROUND, 0, 0);
+    if (spiky) this.builder.shell.fill(6); // podklad ježka: v kresleném stylu plocha bez tahů
     if (!spiky) this.lighten.push({ from: 0, to: this.builder.count, by: 1.5 });
     if (!spiky) this.under = Uint8Array.from(this.builder.sway, (v) => (v > 0 ? 0 : 1)); // dosud je v síti jen plášť
     const knots = tied ? this.knots(hair.tie) : [];
@@ -978,6 +1026,7 @@ export class Hair {
     const { sway } = this.builder;
     if (guides.length) this.bindings.push({ from, to: this.builder.count, chains: guides, moving: (v) => sway[v] > 0 });
     if (length > 0.018 && hair.crown !== 'balding' && hair.sides > 0.02) this.hairlineStrands(hair, part);
+    if (hair.wisps) growWisps(this, hair, length);
     if (hair.tie === 'crownbraid') this.crownBraid(hair);
     else for (const knot of knots) this.tail(hair, knot, length);
   }
@@ -1067,9 +1116,10 @@ export class Hair {
   drape(column, { az }, { level, extra, body, hair, ridge, c }) {
     const { surface } = this;
     const s = surface.scale;
-    const side = az < 1.8 ? 1 : -1; // přes hrudník, nebo na záda
+    const side = az < 1.8 && !(hair.behind > 0.2) ? 1 : -1; // přes hrudník, nebo na záda
     const first = column.at(-1);
     const top = (first.p.y - surface.eye.y) / s;
+    const inward = tucked(hairLength(hair.length));
     const p = first.p.clone();
     const out = vec(p.x - surface.center.x, 0, p.z - surface.center.z).normalize();
     for (let i = 1; i <= extra; i++) {
@@ -1081,14 +1131,18 @@ export class Hair {
       q.x -= out.x * smoothstep(-u, 0.0, 0.14) * 0.016 * s;
       q.z -= out.z * smoothstep(-u, 0.0, 0.14) * 0.016 * s;
       const wave = Math.sin(u * lerp(60, 100, hair.curl) + c * 1.9) * hair.curl * 0.004 + ridge * 0.002 * k;
-      q.addScaledVector(out, wave * s);
+      q.addScaledVector(out, (wave - 0.08 * inward * k * k) * s);
+      const deep = q.z;
       surface.collide(q, (body * lerp(0.7, 0.25, k) + 0.0025) * s, side);
+      if (side > 0 && u > -0.17 && q.z > deep + 0.015 * s) q.z = deep; // za širokou čelistí zůstane schovaný, nepřeskočí před tvář
       column.push({ p: q, tone: (0.94 + 0.14 * ridge) * lerp(1, 1.08, k), v: lerp(0.4, TIP, k), sway: clamp((top - u) * 1.8, 0, 0.8) * k });
     }
     const end = column.at(-1);
     const tip = end.p.clone();
     tip.y -= (0.03 + 0.035 * hair.messy) * s;
+    const deep = tip.z;
     surface.collide(tip, (body * 0.35 + 0.003) * s, side);
+    if (side > 0 && level > -0.17 && tip.z > deep + 0.015 * s) tip.z = deep;
     const inner = end.p.clone().addScaledVector(out, -(0.008 + body * 0.5) * s);
     const root = first.p.clone().addScaledVector(out, -(body + 0.012) * s);
     // Vnitřní stěna se uzavírá ke krku. U konečků je průsvitná jako ony, jinak by pod nimi byl vidět tmavý lem.
@@ -1101,7 +1155,7 @@ export class Hair {
   // Místa, kde jsou vlasy stažené.
   knots(tie) {
     const places = {
-      ponytail: [[0, 0.35, -1]], low: [[0, -0.32, -1]], viking: [[0, 0.3, -1]], half: [[0, 0.42, -1]], topknot: [[0, 1.05, -0.62]], crownbraid: [], bun: [[0, 0.62, -1]], braid: [[0, -0.22, -1]], twintails: [[1, 0.12, -0.45], [-1, 0.12, -0.45]], braids: [[0.85, -0.42, -0.55], [-0.85, -0.42, -0.55]],
+      ponytail: [[0, 0.35, -1]], low: [[0, -0.32, -1]], sidebraid: [[0.8, -0.6, -0.5]], viking: [[0, 0.3, -1]], half: [[0, 0.42, -1]], topknot: [[0, 1.05, -0.62]], crownbraid: [], bun: [[0, 0.62, -1]], braid: [[0, -0.22, -1]], twintails: [[1, 0.12, -0.45], [-1, 0.12, -0.45]], braids: [[0.85, -0.42, -0.55], [-0.85, -0.42, -0.55]],
     }[tie];
     const { surface } = this;
     return places.map((a) => {
@@ -1117,13 +1171,13 @@ export class Hair {
     const s = surface.scale;
     const fat = lerp(0.8, 1.35, hair.volume);
     if (hair.tie === 'bun' || hair.tie === 'topknot') {
-      this.coil(p, n, (hair.tie === 'bun' ? 0.034 : 0.025) * fat * s * lerp(0.85, 1.15, smoothstep(hair.length, 0.4, 0.9)));
+      this.coil(p, n, (hair.tie === 'bun' ? 0.036 : 0.033) * fat * s * lerp(0.85, 1.15, smoothstep(hair.length, 0.4, 0.9)), hair.messy);
       return;
     }
-    const braid = ['braid', 'braids', 'viking'].includes(hair.tie);
-    const front = hair.tie === 'braids' || hair.tie === 'twintails';
+    const braid = ['braid', 'sidebraid', 'braids', 'viking'].includes(hair.tie);
+    const front = ['braids', 'twintails', 'sidebraid'].includes(hair.tie);
     const reach = Math.max(0.07, length * (hair.tie === 'ponytail' ? 0.95 : 0.8)) * s;
-    const thick = (braid ? 0.02 : 0.029) * fat * (front ? 0.8 : hair.tie === 'half' ? 0.7 : 1) * s;
+    const thick = (braid ? 0.02 : 0.029) * fat * (front && !braid ? 0.8 : hair.tie === 'half' ? 0.7 : 1) * s;
     const path = this.fall(p, vec(n.x, braid ? -0.4 : 0.3, n.z), reach, thick, front ? 1 : -1);
     this.chain(path, () => {
       if (braid) this.braid(path, thick, this.hairColor);
@@ -1135,7 +1189,7 @@ export class Hair {
   }
 
   // Drdol: silný pramen stočený do závitu, střed vyplní další závit.
-  coil(p, n, radius) {
+  coil(p, n, radius, messy = 0) {
     const x = vec(1, 0, 0).addScaledVector(n, -n.x).normalize();
     const y = vec().crossVectors(n, x);
     const ring = (size, lift, from, turns, thick) => {
@@ -1146,8 +1200,10 @@ export class Hair {
       });
       this.tube(points, points.map((_, i) => thick * radius * (0.55 + 0.45 * Math.sin(Math.PI * clamp(i / steps * 1.1, 0, 1)) ** 0.4)), 8, this.hairColor, { spine: () => 0, twist: 0.3, cards: 2 });
     };
-    ring(0.66, 0.35, 0.4, 1.15, 0.5);
-    ring(0.24, 0.78, 2.6, 1.1, 0.42);
+    ring(0.66, 0.42, 0.4, 1.15, 0.52);
+    ring(0.24, 0.9, 2.6, 1.1, 0.46);
+    // Rozcuchaný drdol: konce pramenů z něj trčí do stran.
+    if (messy > 0.2) looseEnds(this, p.clone().addScaledVector(n, 0.5 * radius), n, radius, messy);
   }
 
   // Cop obtočený kolem hlavy.
@@ -1315,7 +1371,7 @@ export class Hair {
         alpha = scalpMask(hair, p[0], p[1] + 0.007 * cover, p[2]) * 0.95 * (1 - 0.7 * hair.thinning) * lerp(0.1 + 0.3 * grain, 1, fadeAt(hair, Math.atan2(p[0], p[2] - 0.045), p[1]) ** 0.8);
         const shaved = length < 0.02 || (hair.crown === 'mohawk' ? Math.abs(p[0]) > 0.02 : hair.sides <= 0.02 && p[1] < curve(TOP_LINE, azimuth(p[0], p[2])));
         // Pod vlasy je kůže pokrytá jako u vyholené hlavy: na kraji účesu prosvítá a vlasy z ní plynule vyrůstají.
-        if (shaved) alpha *= (length < 0.008 || length > 0.02 ? 0.5 : 0.85) * (0.7 + 0.5 * grain);
+        if (shaved) alpha *= (length > 0.02 ? 0.5 : lerp(0.45, 0.85, smoothstep(length, 0.002, 0.006))) * (0.7 + 0.5 * grain);
         else alpha *= lerp(0.6 * (0.7 + 0.5 * grain), 0.85 + 0.15 * grain, cover);
       }
       if (alpha < 0.05 && p[2] > 0.035 && p[1] < 0.02 && hasBeard(beard)) {

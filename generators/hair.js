@@ -1,14 +1,15 @@
 // Náhodný účes, vousy a obočí. Barvu vlasů losuje colors.js.
-import { HAIR_PARAMS, readDescription } from '@chargen/character';
+import { DEFAULT_HAIR, HAIR_PARAMS, readDescription } from '@chargen/character';
 import { choose, weighted } from './random.js';
+import { blendGroom } from './recipe.js';
 
-// Váhy [muž, žena]. Účesy jen pro jedno pohlaví (culíky, kouty) mají u druhého nulu, protože by je čtení stejně odebralo.
+// Váhy [muž, žena]. Účesy jen pro jedno pohlaví (dva culíky, kouty) mají u druhého nulu, protože by je čtení stejně odebralo.
 export const CUTS = {
   'sestřih': [8, 1], 'sestřih do ztracena': [5, 0.3], 'krátce dopředu': [3, 0.3], 'sčesané na stranu': [4, 0.5], 'ulízané dozadu': [2, 0.3], 'ježek': [6, 0.3], 'podhol': [5, 0.7], 'patka': [4, 1], 'kouty': [4, 0], 'holá hlava': [4, 0],
   'dlouhé vlasy': [2, 6], 'rozpuštěné vlasy': [1, 6], 'vlasy s ofinou': [1, 4], 'mikádo': [0.3, 4], 'pixie': [0.2, 2],
   'shag': [1, 2], 'mulet': [2, 0.3], 'dredy': [1, 1], 'afro': [1.5, 1.5], 'číro': [0.4, 0.1],
   'drdol na temeni': [1.5, 2], 'napůl stažené vlasy': [1, 4], 'vikingský účes': [0.8, 0.4], 'copánky u hlavy': [0.7, 0.7],
-  'culík': [0, 5], 'dva culíky': [0, 1.5], 'cop': [0, 4], 'dva copy': [0, 3], 'drdol': [0, 4], 'cop kolem hlavy': [0, 2],
+  'culík': [1.5, 5], 'nízký culík': [1.5, 2], 'dva culíky': [0, 1.5], 'cop': [0.5, 4], 'cop přes rameno': [0.2, 3], 'dva copy': [0.3, 3], 'drdol': [0.5, 4], 'vlasy za ušima': [1, 3], 'cop kolem hlavy': [0, 2],
 };
 const BEARDS = {
   'dvoudenní strniště': [5, 0], 'plnovous': [4, 0], 'kruhová bradka': [3, 0], 'kozí bradka': [2, 0], 'knír': [2, 0],
@@ -43,6 +44,7 @@ export function hairWords(sex, random) {
 
 // { groom: účes, vousy a obočí ve výchozí barvě, shape: řídnutí vlasů }
 export function randomHair(sex, random = Math.random) {
+  if (random() < 0.6) return { groom: { ...blendGroom(sex, undefined, random), color: DEFAULT_HAIR }, shape: {} };
   const { groom, shape } = readDescription(hairWords(sex, random).join('. '), sex).character;
   return { groom, shape: Object.fromEntries(Object.entries(shape).filter(([key]) => KEYS.includes(key))) };
 }

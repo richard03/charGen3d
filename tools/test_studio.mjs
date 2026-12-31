@@ -117,13 +117,21 @@ assert.equal(told.match(/ oči/g).length, 1, told);
 assert.deepEqual(difference(readDescription(`Muž. ${told}`, 'male').character, sample).filter((k) => !HIDDEN.includes(k) && k !== 'clothes.outfit'), [], told);
 let seed = 59;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+// Postava poskládaná ze slov; první losování by jinak většinou vybralo míchání kreslených předloh.
+const worded = (sex) => { let first = true; return generate(sex, () => { const r = random(); return first ? (first = false, 0.99) : r; }); };
 for (const sex of ['male', 'female']) {
+  // Postava z předloh má libovolné hodnoty: JSON ji uloží přesně, popis jen přibližně, ale vždy čitelně.
+  for (let i = 0; i < 80; i++) {
+    const made = generate(sex, random);
+    assert.deepEqual(difference(loadConfig(saveConfig(sex, made)).character, made), []);
+    assert.equal(loadText(saveText(sex, made)).sex, sex);
+  }
   for (let i = 0; i < 80; i++) {
     const start = seed;
-    const original = generate(sex, random);
+    const original = worded(sex);
     const after = seed;
     seed = start;
-    assert.deepEqual(generate(sex, random), original); // stejná náhoda, stejný popis, stejná postava
+    assert.deepEqual(worded(sex), original); // stejná náhoda, stejný popis, stejná postava
     seed = after;
     const { cheeks = 0, fat = 0 } = original.shape;
     if (fat >= 0.25) assert.ok(cheeks <= 0.3);
@@ -273,15 +281,18 @@ assert.ok(tip(-1) < tip(0) && Math.abs(tip(1) - tip(0) - 0.0088) < 1e-8);
 
 const keep = { age: 0.4, fat: 0.5, freckles: 0.6, flush: 0.2, silver: 0.1, thinning: 0.3 };
 for (const sex of ['male', 'female']) {
-  let total = 0;
+  let total = 0, calm = 0;
   for (let i = 0; i < 250; i++) {
     const shape = randomFace(sex, { ...keep, eyeSize: 1, noseLength: 1 }, random);
     assert.deepEqual(Object.fromEntries(Object.entries(shape).filter(([k]) => !FACE_KEYS.includes(k))), keep);
+    for (const k of FACE_KEYS) assert.ok(!(k in shape) || Math.abs(shape[k]) <= 1);
     const strong = FACE_KEYS.filter((k) => Math.abs(shape[k] ?? 0) >= 0.5).length;
-    assert.ok(strong >= 1 && strong <= 6, JSON.stringify(shape));
+    // Obličej ze slov má jeden až tři výrazné rysy, z kreslených předloh jich může mít přes deset.
+    assert.ok(strong >= 1 && strong <= 26, JSON.stringify(shape));
+    if (strong <= 6) calm++;
     total += strong;
   }
-  assert.ok(total / 250 < 3.5);
+  assert.ok(calm > 60 && total / 250 < 14, `${calm} ${total / 250}`);
 }
 
 const older = readDescription('Žena. 75 let. Jemné vrásky. Androgynní obličej. Bez šedin. Bez řídnutí vlasů.', 'female').character;
@@ -480,7 +491,7 @@ console.log('Popis, historie a mimika v pořádku');
     assert.deepEqual([unknown, unseen, dropped], [[], [], []], text);
   }
 }
-// Co text neurčí, doplní seed: mírně, stále stejně se stejným seedem a nezávisle na dalších slovech.
+// Co text neurčí, doplní seed: stále stejně se stejným seedem a nezávisle na dalších slovech.
 {
   const make = (text, seed) => { const r = readDescription(text, 'female'); return individualize(r.character, r.sex, r.ops, seed); };
   // Ženu bez zmínky o líčení nalíčí seed, výslovné přání platí a muž zůstane bez líčení.
@@ -503,11 +514,12 @@ console.log('Popis, historie a mimika v pořádku');
   assert.equal(make('Žena. Blond vlasy.', 7).groom.color, readDescription('Žena. Blond vlasy.', 'female').character.groom.color);
   for (let seed = 0; seed < 50; seed++) {
     const { shape } = make('Žena.', seed);
-    for (const [key, value] of Object.entries(shape)) if (key !== 'age') assert.ok(Math.abs(value) <= 0.15, key);
-    // Odchylky jsou pod prahem slov: popis postavy je stejný jako bez nich (jen věk se liší), barvy a líčení určuje text.
+    for (const [key, value] of Object.entries(shape)) if (key !== 'age') assert.ok(Math.abs(value) <= (FACE_KEYS.includes(key) ? 1 : 0.15), key);
+    // Obličej dostane po kreslených předlohách. Odchylky těla jsou pod prahem slov: popis je stejný jako bez nich
+    // (jen věk se liší), barvy a líčení určuje text.
     const bare = 'Žena. Bez líčení. Holá hlava. Tělová kůže. Hnědé oči. Hnědé obočí.';
     const varied = make(bare, seed);
-    assert.equal(describe({ ...varied, shape: { ...varied.shape, age: 0 } }, 'female'), describe(readDescription(bare, 'female').character, 'female'), String(seed));
+    assert.equal(describe({ ...varied, shape: { ...Object.fromEntries(Object.entries(varied.shape).filter(([key]) => !FACE_KEYS.includes(key))), age: 0 } }, 'female'), describe(readDescription(bare, 'female').character, 'female'), String(seed));
   }
 }
 

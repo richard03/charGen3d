@@ -1,0 +1,3 @@
+import fs from 'node:fs';import {execFileSync} from 'node:child_process';const w=336,h=492,C=8,R=4;const b=Buffer.alloc(w*C*h*R*3,232);
+for(let n=0;n<92;n++){const r=fs.readFileSync(`dr/${n}.raw`),c=Math.floor(n/3),k=n%3;for(let y=0;y<h;y++)for(let x=0;x<w;x++)b[((Math.floor(c/C)*h+y)*w*C+(c%C)*w+x)*3+k]=Math.min(248,Math.round(r[y*w+x]/8)*8);}
+execFileSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-video_size',`${w*C}x${h*R}`,'-i','-','-update','1','-compression_level','9','-pred','mixed',decodeURIComponent(new URL('../../packages/character/src/face/drawn.png',import.meta.url).pathname)],{input:b});

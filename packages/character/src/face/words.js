@@ -1,12 +1,14 @@
 // Česká slova pro rysy obličeje. Podstatné jméno vybere část, přídavné jméno v její tabulce hodnoty.
 // Téma: [podstatná jména, [[kmeny, nepravidelný druhý stupeň, parametry, oblast?], …]]. Míru slova řeší grades.js, text čte text/read.js.
 export const FACE_TOPICS = {
-  head: ['hlav(?:a|y|u|ou|e|ick\\w*)|lebk\\w*|oblicej(?:e|i|em|ik\\w*|ick\\w*)?|tvar(?:i|em|u)?|ksicht\\w*|ciferni\\w*|vizaz\\w*|fyziognomi\\w*|rys(?:y|u|em|ech|ama)?|kebul\\w*|makovic\\w*', [
+  head: ['hlav(?:a|y|u|ou|e|ick\\w*)|lebk\\w*|oblicej(?:e|i|em|ik\\w*|ick\\w*)?|tvar(?:i|em|u)?|ksicht\\w*|ciferni\\w*|vizaz\\w*|fyziognomi\\w*|rys(?:y|u|em|ech|ama)?|kebul\\w*|makovic\\w*|profil(?:u|em|y)?', [
     // Přirovnání ke zvířeti, věci nebo bytosti platí vždy celé (whole): „trochu koňský obličej“ se neříká.
     ['kulat|okrouhl|kulatouck', '', { headWidth: 0.6, faceLength: -0.6, cheeks: 0.6, chinWidth: 0.3, jawWidth: 0.2 }],
     ['mesickovit|mesicn|kolac', '', { headWidth: 0.6, faceLength: -0.6, cheeks: 0.6, chinWidth: 0.3, jawWidth: 0.2 }, { whole: true }],
     ['protahl|podlouhl|dlouh|protazen|obdelnikov', 'delsi', { faceLength: 0.9, headWidth: -0.35 }],
     ['konsk', '', { faceLength: 0.9, headWidth: -0.35 }, { whole: true }],
+    ['ustupujic|uhybn|zkosen', '', { profile: 0.8 }],
+    ['predsunut|vystrcen', '', { profile: -0.8 }],
     ['kratk', 'kratsi', { faceLength: -0.8 }],
     ['sirok|zplostel|ploch', 'sirsi|plossi', { headWidth: 0.8 }],
     ['uzk|uzouck|stihl|tenk', 'uzsi|tensi|tenci', { headWidth: -0.8 }],
@@ -156,6 +158,7 @@ export const FACE_TOPICS = {
   chin: ['brad(?:a|y|e|u|ou)|podbrad\\w*', [
     ['velk|vyrazn|siln|mohutn|energick|masivn|markantn', 'vetsi', { chinLength: 0.7, chinForward: 0.7, chinWidth: 0.4 }],
     ['mal|slab|drobn|nevyrazn|jemn|malick', 'mensi', { chinLength: -0.7, chinForward: -0.5, chinWidth: -0.2 }],
+    ['dvojit|druh|zdvojen', '', { doubleChin: 0.8 }],
     ['dlouh|protahl', 'delsi', { chinLength: 0.9 }],
     ['kratk', 'kratsi', { chinLength: -0.9 }],
     ['spicat|uzk|ostr|zaspicatel', 'uzsi', { chinWidth: -1, chinLength: 0.25 }],

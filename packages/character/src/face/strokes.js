@@ -33,13 +33,13 @@ export const inkWrinkles = `
     float ink = 0.0;
     // Zamračení: svislé tahy od vnitřních konců obočí, příčka u kořene nosu a oblouček nad obočím.
     float browAt = browLine[0] - 3.0 * skinDetail.w;
-    float knit = max(frown, 0.55 * smoothstep(0.3, 0.95, years));
+    float knit = drawnCells[0] >= 0.0 ? 0.0 : max(frown, 0.55 * smoothstep(0.3, 0.95, years)); // předloha už tahy má
     ink = max(ink, inkStroke(p, vec2(7.6, browAt - 5.0), vec2(9.0, browAt + 17.0), 2.4, 1.0, knit, pixel));
     ink = max(ink, inkStroke(p, vec2(3.0, browAt + 1.0), vec2(3.4, browAt + 11.0), 0.5, 0.65, (skinUV.x > 0.0 ? 1.0 : 0.6) * smoothstep(0.35, 1.0, knit), pixel));
-    ink = max(ink, inkStroke(skinUV + p - faceXY, vec2(-6.0, browAt - 12.0), vec2(6.5, browAt - 11.5), -0.8, 0.45, smoothstep(0.4, 1.0, frown), pixel));
-    ink = max(ink, inkStroke(p, vec2(14.0, browAt + 10.0), vec2(33.0, browAt + 17.0), 2.5, 0.45, smoothstep(0.5, 1.0, frown), pixel));
+    ink = max(ink, inkStroke(skinUV + p - faceXY, vec2(-6.0, browAt - 12.0), vec2(6.5, browAt - 11.5), -0.8, 0.45, smoothstep(0.4, 1.0, min(frown, 2.0 * knit)), pixel));
+    ink = max(ink, inkStroke(p, vec2(14.0, browAt + 10.0), vec2(33.0, browAt + 17.0), 2.5, 0.45, smoothstep(0.5, 1.0, min(frown, 2.0 * knit)), pixel));
     // Čelo: s věkem a zvednutým obočím přibývají přerušované vlnky.
-    if (faceXY.y > 26.0 && faceXY.y < 66.0) for (int k = 0; k < 4; k++) {
+    if (drawnCells[4] < 0.0 && faceXY.y > 26.0 && faceXY.y < 66.0) for (int k = 0; k < 4; k++) {
       float fk = float(k);
       float fold = max(smoothstep(0.2 + 0.17 * fk, 0.55 + 0.17 * fk, years), smoothstep(0.15 + 0.25 * fk, 0.7 + 0.25 * fk, raised));
       float reach = 31.0 - 4.0 * fk - 9.0 * fract(fk * 0.618 + 0.4);
@@ -48,8 +48,8 @@ export const inkWrinkles = `
       ink = max(ink, gap * inkStroke(vec2(skinUV.x, faceXY.y - wave), vec2(-reach, 33.0 + 7.5 * fk), vec2(reach * 0.94, 33.5 + 7.5 * fk), 0.0, 0.55, fold, pixel));
     }
     // Pod okem: váček a pod ním kratší tah. Únava je ukáže i na mladé tváři a kůži kolem ztmaví.
-    float bare = drawnCells.x < 0.0 ? 1.0 : 0.0; // kresba očí už část tahů má
-    float bag = max(smoothstep(0.25, 0.95, years) * mix(0.5, 1.0, bare), 0.75 * weary);
+    float bare = drawnCells[1] < 0.0 ? 1.0 : 0.0, around = drawnCells[5] < 0.0 ? 1.0 : 0.0; // kresba očí a úst už tahy má
+    float bag = max(smoothstep(0.25, 0.95, years) * bare, 0.75 * weary);
     ink = max(ink, inkStroke(eye.xy, vec2(-9.0, -10.0), vec2(9.0, -12.5), -4.0, 0.5, bag, pixel));
     ink = max(ink, inkStroke(eye.xy, vec2(-7.0, -15.5), vec2(3.0, -19.5), -1.6, 0.4, smoothstep(0.45, 1.0, bag), pixel));
     diffuseColor.rgb *= 1.0 - inked * 0.3 * weary * patchAt(eye.xy, vec2(-1.0, -12.0), vec2(11.0, 5.0)) * vec3(0.8, 1.0, 0.85);
@@ -61,13 +61,13 @@ export const inkWrinkles = `
     }
     // Od nosního křídla obloukem kolem úst. Při úsměvu ji nahradí závorka u koutku.
     vec2 corner = vec2(lipShape.y, lipShape.x) * 1000.0;
-    float cheekFold = max(smoothstep(0.12, 0.85, years), 0.3 * smoothstep(0.35, 1.0, sour) + 0.12 * frown) * (1.0 - smoothstep(0.1, 0.6, happy));
+    float cheekFold = around * max(smoothstep(0.12, 0.85, years), 0.3 * smoothstep(0.35, 1.0, sour) + 0.12 * frown) * (1.0 - smoothstep(0.1, 0.6, happy));
     ink = max(ink, inkStroke(p, vec2(17.5, -37.0), corner + vec2(8.0, -5.0), 3.4, 0.75, cheekFold, pixel));
     // Od koutků k bradě.
-    float down = max(0.8 * smoothstep(0.45, 1.0, years), 0.4 * smoothstep(0.3, 1.0, sour)) * (1.0 - smoothstep(0.1, 0.6, happy));
+    float down = around * max(0.8 * smoothstep(0.45, 1.0, years), 0.4 * smoothstep(0.3, 1.0, sour)) * (1.0 - smoothstep(0.1, 0.6, happy));
     ink = max(ink, inkStroke(p, corner + vec2(3.0, -5.0), corner + vec2(4.5, -19.0), 1.6, 0.55, down, pixel));
     // Krátké svislé tahy nad horním rtem.
-    float pursed = smoothstep(0.6, 1.0, years);
+    float pursed = around * smoothstep(0.6, 1.0, years);
     for (int k = 0; k < 3; k++) {
       float fk = float(k);
       ink = max(ink, inkStroke(p, vec2(6.0 + 4.6 * fk, corner.y + 5.0 - fk), vec2(6.8 + 5.2 * fk, corner.y + 10.5 - 1.5 * fk), 0.0, 0.35, pursed, pixel));

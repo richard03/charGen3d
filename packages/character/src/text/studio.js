@@ -13,7 +13,7 @@ export function saveText(sex, person, parts = []) {
 
 const allowed = {
   comb: ['side', 'forward', 'back', 'up'], part: ['none', 'left', 'right', 'center'],
-  tie: ['none', 'ponytail', 'low', 'twintails', 'bun', 'braid', 'braids', 'half', 'topknot', 'crownbraid', 'cornrows', 'viking'],
+  tie: ['none', 'ponytail', 'low', 'twintails', 'bun', 'braid', 'sidebraid', 'braids', 'half', 'topknot', 'crownbraid', 'cornrows', 'viking'],
   crown: ['full', 'receding', 'balding', 'tonsure', 'mohawk'], tip: ['none', 'curled', 'drooping', 'horseshoe', 'thin'],
 };
 
@@ -65,8 +65,8 @@ export function loadConfig(text, parts = []) {
   person.groom.color = groom.color;
   for (const part of ['hair', 'beard', 'brow']) {
     for (const [key, base] of Object.entries(person.groom[part])) {
-      // Starší soubory neznají vousy po čelisti.
-      const value = groom[part]?.[key] ?? (key === 'strap' ? false : undefined);
+      // Starší soubory neznají vousy po čelisti, vlasy za ušima a volné pramínky.
+      const value = groom[part]?.[key] ?? { strap: false, behind: 0, wisps: 0 }[key];
       if (typeof value !== typeof base) invalid(`groom.${part}.${key}`);
       if (typeof base === 'number' && !(value >= 0 && value <= 1)) invalid(`groom.${part}.${key}`);
       if (typeof base === 'string' && !allowed[key]?.includes(value)) invalid(`groom.${part}.${key}`);

@@ -1,12 +1,30 @@
 // Náhodná kresba obličeje pro styl 2D: díly se hodí k pohlaví a věku, každý může být z jiné předlohy.
 import { DRAWING, yearsOf } from '@chargen/character';
-import { weighted } from './random.js';
+import { choose } from './random.js';
 
+// Zvláštní znamení jsou vzácnější, jinak by měla jizvu každá druhá postava.
+const RARE = { s: 0.35, t: 0.12 };
+
+// Předlohy dílu vhodné pro postavu: stejné pohlaví a podobný věk.
+export function fittingPortraits(part, sex, years) {
+  const near = (spread) => Object.entries(DRAWING[part].values).filter(([, p]) => !p.blocked && p.sex === sex && Math.abs(p.years - years) <= spread).map(([id]) => id);
+  for (const spread of [9, 16, 26, 80]) {
+    const list = near(spread);
+    if (list.length >= 4) return list;
+  }
+  return near(80);
+}
+
+// Oči s obočím a líce s ústy drží často pohromadě, aby tvář měla jednotný ráz.
 // age je hodnota z shape.age, bez ní se počítá se třicetiletým.
 export function randomDrawing(sex, age, random = Math.random) {
   const years = age === undefined ? 30 : yearsOf(age);
-  return Object.fromEntries(Object.entries(DRAWING).map(([part, { values }]) => {
-    const fitting = Object.entries(values).filter(([, [,,, [from, to]]]) => years >= from && years <= to);
-    return [part, weighted(fitting.map(([id, [,, weights]]) => [id, weights]), sex, random)];
-  }));
+  const pick = (part) => {
+    const list = fittingPortraits(part, sex, years);
+    const calm = list.filter((id) => [...DRAWING[part].values[id].notes].every((note) => !(note in RARE) || random() < RARE[note]));
+    return choose(calm.length ? calm : list, random);
+  };
+  const main = pick('eyes'), lower = pick('cheeks');
+  const from = (part, id, chance) => (random() < chance && !DRAWING[part].values[id].blocked ? id : pick(part));
+  return { brows: from('brows', main, 0.6), eyes: main, nose: from('nose', main, 0.3), cheeks: lower, forehead: from('forehead', main, 0.4), mouth: from('mouth', lower, 0.6) };
 }

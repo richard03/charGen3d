@@ -94,7 +94,7 @@ export const MEANINGS = [
   // rysy v jednom slově
   ['nosat\\w*|nosac\\w*|nosal\\w*', 'velký nos'], ['usat\\w*|uchat\\w*|usac\\w*|usak\\w*', 'velké odstávající uši'], ['okat\\w*|velkook\\w*', 'velké oči'], ['rtat\\w*|pyskat\\w*|hubat\\w*', 'plné rty, široká ústa'], ['krkat\\w*|bycisij\\w*', 'silný krk'],
   ['zubat\\w*|zubic\\w*', 'široká ústa'], ['tvarnat\\w*|tvarat\\w*|lice?nat\\w*', 'plné tváře'], ['celat\\w*', 'vysoké čelo'], ['sikmook\\w*|kocicook\\w*', 'šikmé oči'], ['krivonos\\w*', 'orlí nos'], ['bledolic\\w*|bezkrevn\\w*(?! rt)', 'bledá kůže'], ['ruzolic\\w*|cervenolic\\w*', 'růžová kůže, plné tváře'],
-  ['prsak\\w*|prsacek', 'zdvižený nos'], ['skob(?:a|u|ou|y) (?:misto nosu|v obliceji)', 'orlí nos'], ['bambul(?:e|i) (?:misto nosu|na nose)', 'bambulatý nos'], ['(?:dvoj|troj)it\\w* brad\\w*|podbradek|podbradk\\w*|lalok\\w*|dve brady', 'plné tváře, silný krk'],
+  ['prsak\\w*|prsacek', 'zdvižený nos'], ['skob(?:a|u|ou|y) (?:misto nosu|v obliceji)', 'orlí nos'], ['bambul(?:e|i) (?:misto nosu|na nose)', 'bambulatý nos'], ['podbradek|podbradk\\w*|lalok\\w*|dve brady', 'dvojitá brada, silný krk'],
   ['dolic(?:ek|k\\w*)(?: (?:ve|v|na) tvar\\w*)?', 'plné tváře, koutky nahoru'], ['kruhy pod oc\\w*|vacky pod oc\\w*', 'zapadlé oči'], ['pletk\\w*|teter\\w*', 'plné tváře'], ['bez krku', 'krátký krk'], ['bez brady', 'ustupující brada'], ['bezzub\\w*', 'zapadlá ústa'],
   // nálada a dojem
   ['usmev|usmevem|usmeve\\w*|usmev(?:av|aj)\\w*|usmat\\w*|rozesmat\\w*|usmiva\\w*|smeje|smejic\\w*|vesel(?:y|a|e|ou|eho)|stastn(?:y|a|e|ou)|radostn\\w*', 'usměvavá ústa'],

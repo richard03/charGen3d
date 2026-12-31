@@ -2,6 +2,7 @@
 import { COLOR_PARAMS, readDescription } from '@chargen/character';
 import { makeupWords } from './makeup.js';
 import { choose } from './random.js';
+import { blendColors } from './recipe.js';
 
 const NATURAL = {
   hair: ['blond', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'kaštanové', 'rezavé', 'černé'],
@@ -31,6 +32,7 @@ export function colorWords(sex, random, bald) {
 
 // { colors: kůže, oči a líčení, hair: barva vlasů, shape: pihy }
 export function randomColors(sex, random = Math.random) {
+  if (random() < 0.5) return { ...blendColors(sex, random), shape: {} };
   const { colors, groom, shape } = readDescription(colorWords(sex, random).join('. '), sex).character;
   return { colors, hair: groom.color, shape: Object.fromEntries(Object.entries(shape).filter(([key]) => KEYS.includes(key))) };
 }

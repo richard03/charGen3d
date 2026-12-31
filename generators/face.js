@@ -1,16 +1,18 @@
 // Náhodný obličej.
-import { FACE, FACE_KEYS, readDescription } from '@chargen/character';
+import { FACE, FACE_KEYS, readDescription, yearsOf } from '@chargen/character';
 import { choose, shuffled } from './random.js';
+import { blendFace } from './recipe.js';
 import { VARIED, varyShape } from './shape.js';
 import { ORDINARY, degreed, lean, meaning } from './words.js';
 
 export const FACE_FEATURES = FACE.map(({ words }) => words.filter((word) => !ORDINARY.test(word)));
 const VARIATION = VARIED.filter((key) => FACE_KEYS.includes(key));
 
-// Jeden hlavní rys obličeje a nanejvýš dva slabší z jiných oblastí. Z current zůstane všechno mimo obličej.
+// Častěji tvář smíchaná z kreslených předloh podobného věku, jinak jeden hlavní rys obličeje a nanejvýš dva slabší z jiných oblastí. Z current zůstane všechno mimo obličej.
 // Uši a krk mohou doplnit tvář, samy o sobě by ji příliš nezměnily.
 export function randomFace(sex, current = {}, random = Math.random) {
   const shape = Object.fromEntries(Object.entries(current).filter(([key]) => !FACE_KEYS.includes(key)));
+  if (random() < 0.65) return { ...shape, ...blendFace(sex, current.age === undefined ? 30 : yearsOf(current.age), random) };
   const taken = new Set();
   const count = 1 + Number(random() < 0.85) + Number(random() < 0.45);
   let chosen = 0;

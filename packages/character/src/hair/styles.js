@@ -5,10 +5,11 @@ import { DEFAULT_HAIR } from '../colors.js';
 // length: délka 0–1 (viz hairLength), sides: délka po stranách a vzadu vůči vršku, nape: vlasy na zátylku (0–1, 0 = jako ostatní)
 // volume: objem, curl: 0 rovné – 1 drobné kudrny, messy: rozcuchání, fringe: ofina (0–1)
 // comb: side | forward | back | up, part: none | left | right | center
-// tie: none | ponytail | low | twintails | bun | braid | braids | half (horní část stažená) | topknot (drdol na temeni)
+// behind: vlasy zastrčené za ušima, wisps: volné pramínky u spánků (obojí 0–1)
+// tie: none | ponytail | low | twintails | bun | braid | sidebraid (cop přes rameno) | braids | half (horní část stažená) | topknot (drdol na temeni)
 //   | crownbraid (cop kolem hlavy) | cornrows (copánky u hlavy) | viking (vršek do copu), crown: full | receding | balding | tonsure | mohawk
 export const NO_HAIR = {
-  length: 0, sides: 1, nape: 0, volume: 0.35, curl: 0, messy: 0.2, fringe: 0, comb: 'side', part: 'none', tie: 'none', crown: 'full', dreads: false,
+  length: 0, sides: 1, nape: 0, volume: 0.35, curl: 0, messy: 0.2, fringe: 0, comb: 'side', part: 'none', tie: 'none', crown: 'full', dreads: false, behind: 0, wisps: 0,
 };
 
 export const HAIR = {
@@ -35,6 +36,7 @@ export const HAIR = {
   twintails: { length: 0.62, tie: 'twintails', part: 'center', messy: 0.1 },
   bun: { length: 0.6, tie: 'bun', comb: 'back', messy: 0.1 },
   braid: { length: 0.75, tie: 'braid', comb: 'back', messy: 0.1 },
+  sidebraid: { length: 0.8, tie: 'sidebraid', comb: 'back', messy: 0.1 },
   braids: { length: 0.68, tie: 'braids', part: 'center', messy: 0.1 },
   mohawk: { length: 0.42, comb: 'up', crown: 'mohawk', volume: 0.6 },
   undercut: { length: 0.42, sides: 0, comb: 'back', volume: 0.5 },
@@ -95,14 +97,14 @@ export const hasHair = (hair) => hair.length > 0.005;
 const BEARD_PARTS = ['mustache', 'chin', 'jaw', 'burns', 'soul'];
 export const hasBeard = (beard) => BEARD_PARTS.some((k) => beard[k] > 0);
 
-// Co smí mít jen jedno pohlaví: muž vousy a pleš, žena culíky, copy a drdol. Druhé postavě se to vždy odebere,
-// místo cizího účesu dostane obyčejný: krátký sestřih, nebo rozpuštěné vlasy.
+// Co smí mít jen jedno pohlaví: muž vousy a pleš, žena dva culíky a cop kolem hlavy. Druhé postavě se to vždy odebere,
+// místo cizího účesu dostane obyčejný: krátký sestřih, nebo rozpuštěné vlasy. Culík, cop i drdol mohou mít oba.
 const MALE_CROWNS = new Set(['receding', 'balding', 'tonsure']);
-const FEMALE_TIES = new Set(['ponytail', 'low', 'twintails', 'bun', 'braid', 'braids', 'crownbraid']);
+const FEMALE_TIES = new Set(['twintails', 'crownbraid']);
 const ONLY = [
   { sex: 'male', has: (g) => hasBeard(g.beard), strip: (g) => ({ ...g, beard: { ...NO_BEARD } }), note: 'Vousy má jen muž.' },
   { sex: 'male', has: (g) => MALE_CROWNS.has(g.hair.crown), strip: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR.short, curl: g.hair.curl } }), note: 'Kouty, pleš a tonzuru má jen muž.' },
-  { sex: 'female', has: (g) => FEMALE_TIES.has(g.hair.tie), strip: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR.loose, curl: g.hair.curl } }), note: 'Culíky, copy a drdol má jen žena.' },
+  { sex: 'female', has: (g) => FEMALE_TIES.has(g.hair.tie), strip: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR.loose, curl: g.hair.curl } }), note: 'Dva culíky a cop kolem hlavy má jen žena.' },
 ];
 const foreign = (sex, groom) => ONLY.filter((o) => o.sex !== sex && o.has(groom));
 export const groomFor = (sex, groom) => foreign(sex, groom).reduce((g, o) => o.strip(g), groom);
@@ -194,9 +196,9 @@ export const beardSizes = (beard) => {
 // more = další tvary, které umí použít popis postavy.
 export const GROOM_MENU = [
   { key: 'hair', title: 'Účes', noun: 'vlasy',
-    shapes: ['holá hlava', 'vyholená hlava', 'ježek', 'sestřih', 'sestřih do ztracena', 'krátce dopředu', 'sčesané na stranu', 'patka', 'ulízané dozadu', 'podhol', 'pixie', 'shag', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'dva copy', 'cop kolem hlavy', 'copánky u hlavy', 'drdol', 'drdol na temeni', 'napůl stažené vlasy', 'vikingský účes', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura'],
+    shapes: ['holá hlava', 'vyholená hlava', 'ježek', 'sestřih', 'sestřih do ztracena', 'krátce dopředu', 'sčesané na stranu', 'patka', 'ulízané dozadu', 'podhol', 'pixie', 'shag', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'cop přes rameno', 'dva copy', 'cop kolem hlavy', 'copánky u hlavy', 'drdol', 'drdol na temeni', 'napůl stažené vlasy', 'vikingský účes', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura'],
     traits: ['krátké', 'polodlouhé', 'dlouhé', 'husté', 'řídké', 'rovné', 'vlnité', 'kudrnaté', 'učesané', 'rozcuchané'],
-    details: ['pěšinka vlevo', 'pěšinka uprostřed', 'pěšinka vpravo', 'ofina'],
+    details: ['pěšinka vlevo', 'pěšinka uprostřed', 'pěšinka vpravo', 'ofina', 'vlasy za ušima', 'volné pramínky'],
     more: ['bez ofiny', 'nízký culík', 'vlasy po pas', 'ulízané vlasy', 'dlouhá ofina', 'krátká ofina', 'vlasy dozadu', 'vlasy dopředu', 'vlasy nahoru', 'krátké po stranách', 'sestříhané po stranách', 'po stranách dohola'], moreTraits: ['jemné'] },
   { key: 'beard', title: 'Vousy', noun: 'vousy',
     shapes: [...Object.values(BEARD_LABELS), ...Object.values(MUSTACHE_LABELS)],

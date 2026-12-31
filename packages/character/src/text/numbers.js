@@ -9,13 +9,15 @@ const limit = (v, min = -1) => Math.min(1, Math.max(min, v));
 // Posuvníky vlasů a vousů v panelu: [popisek, čtení, zápis]. Z nich i z parametrů tvaru se skládají číselné výrazy.
 const withHair = (g) => (hasHair(g.hair) ? g.hair : { ...NO_HAIR, ...HAIR.short });
 const withBeard = (g) => (hasBeard(g.beard) ? g.beard : { ...NO_BEARD, ...BEARD.short });
-const inside = (part, key) => [(g) => g[part][key], (g, v) => ({ ...g, [part]: { ...g[part], [key]: v } })];
+const inside = (part, key) => [(g) => g[part][key] ?? 0, (g, v) => ({ ...g, [part]: { ...g[part], [key]: v } })];
 export const GROOM_ROWS = {
   hair: [
     ['Délka', 'délka vlasů', (g) => g.hair.length, (g, v) => ({ ...g, hair: v < 0.03 ? { ...NO_HAIR } : { ...withHair(g), length: v } })],
     ['Objem', 'objem vlasů', ...inside('hair', 'volume')],
     ['Vlny a kudrny', 'kudrnatost vlasů', ...inside('hair', 'curl')],
     ['Rozcuchání', 'rozcuchanost vlasů', ...inside('hair', 'messy')],
+    ['Za ušima', 'zastrčení vlasů za uši', ...inside('hair', 'behind')],
+    ['Volné pramínky', 'množství volných pramínků', ...inside('hair', 'wisps')],
   ],
   beard: [
     ['Délka', 'délka vousů', (g) => beardLengthOf(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) })],

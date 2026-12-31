@@ -10,12 +10,13 @@ export const FACE_TRIAL = { codex: false };
 // words jsou slova nabízená v panelu, more další tvary, které umí použít popis postavy.
 export const FACE = [
   { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'diamantový obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
-    more: ['krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
+    more: ['ustupující profil', 'předsunutý profil', 'krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
     ['character', 'Charakter rysů', 'Femininní – maskulinní'],
     ['creases', 'Hloubka vrásek', 'Hladká pleť – hluboké', 0],
     ['asymmetry', 'Asymetrie tváře', 'Levá – pravá'],
     ['headWidth', 'Šířka hlavy', 'Úzká – široká'],
     ['faceLength', 'Délka obličeje', 'Krátký – protáhlý'],
+    ['profile', 'Sklon profilu', 'Ústa a brada vpředu – vzadu'],
   ] },
   { title: 'Čelo', words: ['vysoké čelo', 'nízké čelo', 'široké čelo', 'úzké čelo', 'vyklenuté čelo', 'ustupující čelo', 'výrazné nadočnicové oblouky', 'jemné nadočnicové oblouky'],
     more: ['rovné čelo'], params: [
@@ -57,11 +58,12 @@ export const FACE = [
     ['cheeks', 'Tváře', 'Propadlé – plné'],
   ] },
   { title: 'Čelist a brada', words: ['široká čelist', 'úzká čelist', 'výrazná brada', 'malá brada', 'špičatá brada', 'hranatá brada', 'vystouplá brada', 'ustupující brada'],
-    more: ['dlouhá brada', 'krátká brada', 'kulatá brada'], params: [
+    more: ['dlouhá brada', 'krátká brada', 'kulatá brada', 'dvojitá brada'], params: [
     ['jawWidth', 'Šířka čelisti', 'Úzká – široká'],
     ['chinLength', 'Délka brady', 'Krátká – dlouhá'],
     ['chinForward', 'Vystouplost brady', 'Ustupující – vystouplá'],
     ['chinWidth', 'Šířka brady', 'Špičatá – hranatá'],
+    ['doubleChin', 'Podbradek', 'Žádný – velký', 0],
   ] },
   { title: 'Uši', words: ['velké uši', 'malé uši', 'odstávající uši', 'přilehlé uši', 'špičaté uši'], more: ['kulaté uši'], params: [
     ['earSize', 'Velikost uší', 'Malé – velké'],
@@ -76,6 +78,8 @@ export const FACE = [
 export const FACE_PARAMS = FACE.flatMap((part) => part.params);
 export const FACE_KEYS = FACE_PARAMS.map(([key]) => key);
 
+// Druhá polovina rozsahu přidává víc než první: běžné hodnoty jsou mírné, krajní dosáhnou i na výrazné tváře z kreseb.
+const far = (v) => v + 0.9 * Math.sign(v) * Math.max(0, Math.abs(v) - 0.5);
 const bell = (v, center, width) => Math.exp(-(((v - center) / width) ** 2));
 
 // Obličej podle věku: s léty ubývá tuku v tvářích a rtech, nos a uši se prodlužují, koutky a víčka klesají.
@@ -235,7 +239,7 @@ export class FaceShape {
       y -= 0.001 * step(u, -0.002, 0.004) * fade(d, 0.014, 0.023);
       if (dz > 0) front = lerp(front, Math.sqrt(Math.max(0, r2 - y * y)), fade(d, 0.0145, 0.021));
     }
-    const size = p.eyeSize * 0.2 * fade(d, 0.016, 0.04);
+    const size = far(p.eyeSize) * 0.2 * fade(d, 0.016, 0.04);
     const tilt = p.eyeTilt * 0.2 * near;
     out[0] += (dx * size - y * tilt) * side;
     out[1] += y - u + y * size + dx * tilt * side;
@@ -245,7 +249,7 @@ export class FaceShape {
   // Oko zůstává koulí, jen se posune a zvětší.
   eyeball(ax, u, z, out) {
     const { p, eye, atEye } = this;
-    const size = p.eyeSize * 0.2;
+    const size = far(p.eyeSize) * 0.2;
     out[0] = atEye[0] + p.eyeSpacing * SPACING + (ax - eye.x) * size;
     out[1] = atEye[1] + u * size;
     out[2] = atEye[2] + p.eyeDepth * 0.005 - this.sink + (z - eye.z) * size;
@@ -373,6 +377,13 @@ export class FaceShape {
       }
       const chin = step(below, 0.08, 0.11) * step(z, 0.06, 0.115);
       dy -= p.chinLength * (p.chinLength > 0 ? 0.012 : 0.0075) * chin * fade(ax, 0.035, 0.075);
+      if (p.doubleChin) {
+        // Podbradek: záhyb pod bradou klesne, vystoupí dopředu a zaoblí přechod čelisti do krku.
+        const roll = p.doubleChin * bell(below, 0.128, 0.022) * fade(ax, 0.03, 0.078) * step(z, 0.0, 0.06);
+        dy -= 0.016 * roll;
+        dz += 0.012 * roll;
+        dx += ax * 0.16 * p.doubleChin * bell(below, 0.112, 0.03) * step(z, -0.01, 0.05);
+      }
       dz += p.chinForward * 0.01 * step(below, 0.078, 0.1) * step(z, 0.07, 0.12) * fade(ax, 0.018, 0.055);
       dx += ax * p.chinWidth * 0.36 * chin * fade(ax, 0.028, 0.06);
     }
@@ -399,8 +410,10 @@ export class FaceShape {
     }
 
     // Celkové proporce
-    dx += ax * p.headWidth * 0.085;
-    dy += u * p.faceLength * (u > 0 ? 0.05 : 0.11) * step(z, -0.02, 0.06);
+    dx += ax * far(p.headWidth) * 0.085;
+    dy += u * far(p.faceLength) * (u > 0 ? 0.05 : 0.11) * step(z, -0.02, 0.06);
+    // Sklon profilu: čelo jde dopředu a ústa s bradou dozadu, nebo naopak. Osa otáčení je u kořene nosu.
+    dz += (p.profile ?? 0) * 0.17 * clamp(u + 0.012, -0.11, 0.05) * step(z, 0.03, 0.1);
     out[0] = dx;
     out[1] = dy;
     out[2] = dz;

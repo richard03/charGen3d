@@ -53,6 +53,7 @@ const STYLES = [
   ['hair', '(?:vy|o)holen\\w* (?:hlav\\w*|vlas\\w*|lebk\\w*)|(?:ostrihan\\w* |vyholen\\w* )?(?<!stranach |bocich )dohola|(?:ostrihan\\w* )?(?:na strojek|strojkem)', 'shaved'],
   ['hair', 'afro(?: uces\\w*)?|afra|afrem', 'afro'],
   ['hair', 'dred\\w*|rasta\\w*', 'dreads'],
+  ['hair', 'cop(?:em|u)? (?:pres|na) (?:(?:lev|prav)\\w* )?ramen\\w*', 'sidebraid'],
   ['hair', `(?:${MADE} )?(?:(?:do|v) )?${TWO} (?:\\w+ )?(?:cop\\w*|pletenc\\w*)|(?:${INTO})?copank\\w*|copy|copan\\w*`, 'braids'],
   ['hair', `(?:${INTO})cop\\w*|cop(?:em|u)?|spleten\\w* (?:vlas\\w*|cop\\w*)|pleten(?:ec|ce|cem)`, 'braid'],
   ['hair', `(?:${MADE} )?(?:(?:do|v) )?${TWO} (?:\\w+ )?(?:culi[kc]\\w*|ohon\\w*)|culiky|culicky|(?:${INTO})culiku po stranach`, 'twintails'],
@@ -69,6 +70,8 @@ const STYLES = [
   ['hair', '(?:vlas\\w* )?rozpusten\\w*(?: vlas\\w*| uces\\w*)?|splyvaj\\w*(?: vlas\\w*)?|volne (?:spust|splyv|vlaj)\\w*|vlajic\\w*(?: vlas\\w*)?', 'loose'],
   ['hair', 'sestrih\\w*|pansk\\w* strih\\w*', 'short'],
   // doplňky účesu, které se skládají se střihem
+  ['detail', '(?:vlas\\w* )?(?:zastrcen\\w* |sces\\w* |ucesan\\w* )?za (?:usi|ucho|usima|uchem)', { behind: 1 }],
+  ['detail', '(?:s |se )?(?:voln|uvolnen)\\w* pramin\\w*(?: (?:u|kolem|podel) (?:oblicej|tvar|spank)\\w*)?|(?:voln|uvolnen)\\w* pramen\\w*', { wisps: 0.7 }],
   ['detail', 'kudrlin(?:y|ami|ama|k\\w*)|kudr(?:y|ami|ama)|lokn(?:y|ami|ama)|prstynk(?:y|ama)', { curl: 0.75 }],
   ['detail', 'pesink\\w*(?: \\w+)? (?:uprostred|prostredkem|stred\\w*)|(?:rozdelen\\w*|rozcesan\\w*) (?:uprostred|prostredkem|stred\\w*|na pul\\w*)|na pul\\w*', { part: 'center', comb: 'side', fringe: 0 }],
   ['detail', '(?:pesink\\w*|rozcesan\\w*|uces\\w*)(?: na)? (?:vpravo|prav\\w*|doprava)(?: stran\\w*)?', { part: 'right', comb: 'side', fringe: 0 }],

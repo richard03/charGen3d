@@ -5,13 +5,14 @@ export { Body, createBodyLoader } from './src/body/body.js';
 export { Rig } from './src/skeleton/rig.js';
 export { EYE_MARK, KEY_LIGHT } from './src/face/eyes.js';
 export { inked } from './src/face/skin.js';
+export { HAIR_MARK } from './src/hair/hair.js';
 
 // Vlastnosti postavy
 export { COLOR_PARAMS, HAIR_PARAMS, PARAMS, SCAR_PARAMS, SHAPE_RANGES } from './src/body/shape.js';
 export { AUTOMATIC, ageOf, appearance, yearsOf } from './src/body/age.js';
 export { FACE, FACE_KEYS, FACE_TRIAL } from './src/face/face.js';
 export { DRAWING, drawingPart } from './src/face/drawn.js'; // kresba obličeje pro styl 2D, doplněk pro personWith
-export { GROOM_MENU, carryGroom, emptyGroom, groomFor, hasBeard } from './src/hair/styles.js';
+export { BROWS, GROOM_MENU, NO_BEARD, NO_HAIR, carryGroom, emptyGroom, groomFor, hasBeard } from './src/hair/styles.js';
 export { COLOR_MENU, DEFAULT_COLORS, DEFAULT_HAIR, NATURAL_SHADOW, naturalLips, paintedColors } from './src/colors.js';
 
 // Chování a ovládání: Brain hýbe kostrou (Rig) podle příkazů, nálady a povahy. Popis a JSON postavy ho čtou, jen když
