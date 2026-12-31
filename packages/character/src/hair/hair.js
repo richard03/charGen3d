@@ -1,6 +1,7 @@
 import { latest, reduceCover, patchSurface, swapIndex } from '@chargen/common';
 import { skinFunctions, skinTone, skinWrinkles, skinMarks, inked, farFace, lidShade, bloodTint } from '../face/skin.js';
 import { drawingCells, drawnFace, drawnMap, drawnUniforms } from '../face/drawn.js';
+import { inkStubble, inkWrinkles, strokeFunctions, strokeUniforms } from '../face/strokes.js';
 import { skinLighting } from '../face/light.js';
 import { naturalLids, naturalLips } from '../colors.js';
 import { correctiveShader } from '../body/correct.js';
@@ -343,6 +344,7 @@ export class Hair {
     this.marks = { value: new THREE.Vector4() }; // jizvy a propadlé tváře, viz skinMarks
     this.flush = { value: 0 }; // ruměnec tváří 0–1
     this.drawn = { value: new THREE.Vector3(-1, -1, -1) }; // díly kresby pro styl 2D, viz face/drawn.js
+    this.stubble = { value: 0 }; // délka strniště 0–1, pro tahy ve stylu 2D
     this.paintSkin(skinMaterial, body.life);
     this.spring = { pos: vec(), vel: vec(), last: null, lastVel: vec() };
   }
@@ -481,6 +483,8 @@ export class Hair {
       shader.uniforms.faceMarks = this.marks;
       shader.uniforms.inked = inked;
       shader.uniforms.skinFlush = this.flush;
+      shader.uniforms.weary = life.weary;
+      shader.uniforms.stubble = this.stubble;
       shader.uniforms.drawnMap = drawnMap;
       shader.uniforms.drawnCells = this.drawn;
       shader.uniforms.hairPaint = this.paint;
@@ -500,7 +504,7 @@ export class Hair {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = restPosition - headCenter;\nvBlood = blood;' + animateSkin);
       shader.vertexShader = correctiveShader(shader.vertexShader);
       this.patchSkin?.(shader);
-      shader.fragmentShader = `${drawnUniforms}uniform vec4 motion; uniform vec4 skinDetail; uniform vec4 faceMarks; uniform float inked; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform float lipStrength;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${shader.fragmentShader}`
+      shader.fragmentShader = `${drawnUniforms}${strokeUniforms}uniform vec4 motion; uniform vec4 skinDetail; uniform vec4 faceMarks; uniform float inked; uniform float skinFlush; uniform sampler2D hairPaint;\nuniform sampler2D browPaint;\nuniform vec3 lipColor;\nuniform float lipStrength;\nuniform vec4 lipShape;\nuniform vec4 eyeAt;\nuniform vec4 eyeShadow; uniform vec2 eyeRim;\nuniform float browLine[17];\nvarying float lidTravel; varying vec3 vHead; varying float vBlood;\n${skinFunctions}\n${strokeFunctions}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
         // Řasy a stín kolem oka. Víčko leží na kouli, stačí tedy vzdálenost od jejího středu (v mm).
         vec3 eye = (vec3(abs(vHead.x), vHead.yz) - eyeAt.xyz) * 1000.0;
@@ -517,6 +521,7 @@ export class Hair {
         }
         ${skinWrinkles}
         ${skinMarks}
+        ${inkWrinkles}
         // Líčení v klidových souřadnicích sleduje víčka i při změně sklonu a velikosti očí.
         if (eyeShadow.a > 0.0 && lid < 42.0) {
           float x = eye.x / 15.0;
@@ -577,6 +582,7 @@ export class Hair {
           float row = acos(vHead.y / length(vHead)) / ${THETA.toFixed(5)};
           if (row < 1.0) {
             vec4 paint = texture2D(hairPaint, vec2(atan(vHead.x, vHead.z) / 6.2831853, row));
+            ${inkStubble}
             diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
           }
           // Obočí se promítá zepředu, na obě strany stejně.
@@ -1282,6 +1288,7 @@ export class Hair {
   }
 
   drawPaint({ hair, beard, color }) {
+    this.stubble.value = Math.max(...['mustache', 'chin', 'jaw', 'burns', 'soul'].map((k) => (beard[k] <= 0.1 ? beard[k] * 10 : 0)));
     const key = JSON.stringify([hair, beard, color, this.hairAge.value.x]);
     if (key === this.painted) return; // tvar postavy na malbě nic nemění
     this.painted = key;

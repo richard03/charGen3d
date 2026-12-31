@@ -6,6 +6,7 @@ export class FaceMotion {
     // Nálada ve tváři: zvednutí obočí, zvednutí jeho vnitřních konců, stažení k sobě, vytřeštění očí.
     this.mood = { value: new Vector4(0, 0, 0, 0) };
     this.droop = 0;
+    this.weary = { value: 0 }; // únava kolem očí 0–1, bez mrkání
     this.motion = { value: new Vector4(0, 0, 0, 0) };
     this.lidCenters = { value: [new Vector3(), new Vector3()] };
     this.lidScale = { value: new Vector2() };
@@ -39,6 +40,7 @@ export class FaceMotion {
       this.gaze.value.set(0, 0);
       this.mood.value.set(brow, inner, pinch, wide);
       m.set(droop, smile, 0, 0);
+      this.weary.value = MathUtils.smoothstep(droop, 0.08, 0.36);
       return;
     }
     dt = Math.min(dt, 0.05);
@@ -63,6 +65,7 @@ export class FaceMotion {
     // Unavená víčka zůstávají zčásti přivřená i mezi mrknutími.
     this.droop = MathUtils.damp(this.droop, droop, 7, dt);
     m.x += (1 - m.x) * this.droop;
+    this.weary.value = MathUtils.smoothstep(this.droop, 0.08, 0.36);
     // Úsměv z dobré nálady není ztuhlý: chvíli jen hraje v koutcích, pak se zase rozzáří. Výraz zvolený číslem drží.
     this.glowIn -= dt;
     if (this.glowIn <= 0) {

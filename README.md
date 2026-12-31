@@ -73,6 +73,8 @@ Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené poz
 
 Tvář má ve stylu 2D navíc kresbu očí, nosu a tváří: tahy a stíny z dvanácti kreslených portrétů, uložené jako poměr k barvě pleti (`face/drawn.js`, atlas `face/drawn.png`). Díly z různých předloh jdou míchat, drží se tvaru obličeje i mimiky a sedí na každou pleť. Náhoda je vybírá podle pohlaví a věku, ručně se volí v **Obličej → Kresba ve stylu 2D**. Popis kresbu nejmenuje, v JSON je v objektu `drawing` (`eyes`, `nose`, `cheeks`; chybějící díl = bez kresby). Starší soubory zůstanou bez ní. Ostatní styly ani GLB ji nepoužívají. Atlas znovu sestaví `node tools/build_drawn.mjs <složka s texturami hlav>`, kontrolní snímky vytvoří `node tools/compare_faces.mjs --drawn`.
 
+Vrásky a strniště se ve stylu 2D kreslí tahy podle postavy (`face/strokes.js`). Vrásky sílí s věkem a s náladou: naštvaná postava se zamračí, vyděšené se zvlní čelo, unavená má kruhy pod očima. Úsměv čáry kolem úst schová. Strniště tvoří krátké tahy tam, kde vousy rostou, z dálky splynou v tón. Nic se nenastavuje ani neukládá, stačí věk, nálada a vousy. Kontrolní snímky vytvoří `node tools/compare_faces.mjs --moods` v adresáři `dist/moods`.
+
 ## Kreslený styl
 
 V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým, kresleným a 2D vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.

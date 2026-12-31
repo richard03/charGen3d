@@ -125,6 +125,7 @@ export const skinWrinkles = `
       wrinkle -= 0.16 * smoothstep(0.6, 1.0, age) * line * sin(3.1416 * (above - 1.5) / 10.5);
     }
   }
+  wrinkle *= 1.0 - inked; // ve stylu 2D je nahradí tahy ze strokes.js
   // Úsměv: linka úst přejde za barvu rtů do důlku, kolem koutku se vyklene krátká závorka a pod okem se složí víčko.
   float glad = clamp(motion.y, 0.0, 1.2);
   if (glad > 0.02 && vHead.z > 0.0) {
