@@ -35,7 +35,7 @@ export function randomDrawing(sex, age, random = Math.random) {
 }
 
 /**
- * Kresba po úpravě textu: vybraná zůstane, dokud se nezmění věk. Pak se vymění jen díly z předloh jiného věku,
+ * Kresba po změně věku (textem, výběrem i posuvníkem): vybraná zůstane, dokud se nezmění věk. Pak se vymění jen díly z předloh jiného věku,
  * jinak by dvacetiletému zůstaly vrásky šedesátníka.
  * @param {import('@chargen/character').Drawing} kept dosavadní kresba
  * @param {import('@chargen/character').Drawing} fresh nově vylosovaná kresba
@@ -46,5 +46,10 @@ export function randomDrawing(sex, age, random = Math.random) {
 export function keepDrawing(kept, fresh, before, age) {
   const years = yearsOf(age);
   if (yearsOf(before) === years) return kept;
-  return Object.fromEntries(Object.entries(kept).map(([part, id]) => [part, Math.abs(DRAWING[part].values[id].years - years) <= 16 ? id : fresh[part] ?? id]));
+  return Object.fromEntries(Object.entries(kept).map(([part, id]) => {
+    const { years: drawn, sex } = DRAWING[part].values[id];
+    // Krajní věk blízkou předlohu mít nemusí. Nejbližší dostupná pak zůstane, při tažení posuvníku by se jinak střídaly.
+    const fits = Math.abs(drawn - years) <= 16 || fittingPortraits(part, sex, years).includes(id);
+    return [part, fits ? id : fresh[part] ?? id];
+  }));
 }

@@ -59,7 +59,7 @@ const TABLES = {
     ['blond\\w*|plav\\w*|zlat\\w*|zlatist\\w*|psenic\\w*|slam\\w*|med(?:u|ov\\w*)|obil\\w*|piskov\\w*|zlut\\w*|blondat\\w*', '#bf9c68', { svetle: '#d9bd85', tmave: '#8c6b41' }],
     ['hned\\w*|brunet\\w*|cokoladov\\w*|kavov\\w*|orechov\\w*|oriskov\\w*|hnedav\\w*|karamelov\\w*', '#4a3020', { svetle: '#78543a', tmave: '#2c1c13' }],
     ['kastanov\\w*|kastan\\w*|mahagonov\\w*', '#5c2f1e'],
-    ['zrzav\\w*|zrzk\\w*|rzi|rez|medi|lisky|mrkv(?:e|i)|rezav\\w*|rezat\\w*|rysav\\w*|ryz(?:i|iho|im|ich|imi)|medenn?\\w*|lisc\\w*|mrkvov\\w*|tizianov\\w*|rusov\\w*', '#87451f', { svetle: '#b56a38', tmave: '#5f2a15' }],
+    ['zrzav\\w*|zrzk\\w*|rzi|rez|medi|lisky|mrkv(?:e|i)|rezav\\w*|rezat\\w*|rysav\\w*|ryz(?:i|iho|im|ich|imi)|medenn?\\w*|lisc\\w*|mrkvov\\w*|tizianov\\w*|rusov\\w*', '#b04a14', { svetle: '#cc7434', tmave: '#84401a' }],
     ['havran\\w*|cern\\w*|uhl\\w*|ebenov\\w*|ebenu|inkoust\\w*|smol\\w*|onyxov\\w*', '#120f0e'],
     ['prosediv\\w*|melirovan\\w*|prosedl\\w*|prokvetl\\w*|prokvetaj\\w*|sedivejic\\w*|sedinkov\\w*|pepr\\w* a sul', '#6d6761'],
     ['stribr\\w*|platinov\\w*|mesicn\\w*', '#c9c8c6'],
@@ -168,6 +168,7 @@ export function nearestColorName(part, hex) {
     const hue = (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180 / Math.PI + 360) % 360;
     const stem = hue < 16 || hue >= 345 ? 'červen' : hue < 45 ? 'oranžov' : hue < 80 ? 'zlat'
       : hue < 165 ? 'zelen' : hue < 194 ? 'tyrkysov' : hue < 258 ? 'modr' : hue < 295 ? 'fialov' : 'růžov';
+    if (part === 'hair' && stem === 'oranžov' && r < 192) return 'rezavé'; // jasně oranžové jsou až barvené vlasy
     const word = stem + (part === 'skin' ? 'á' : 'é');
     if (colorOf(part, normalize(word))) return word;
   }

@@ -78,6 +78,7 @@ export const FACE_PARAMS = FACE.flatMap((part) => part.params);
 export const FACE_KEYS = FACE_PARAMS.map(([key]) => key);
 
 // Druhá polovina rozsahu přidává víc než první: běžné hodnoty jsou mírné, krajní dosáhnou i na výrazné tváře z kreseb.
+const FOREHEAD_LIMIT = 0.008; // nejvíc o kolik metrů vystoupí čelo dopředu
 const far = (v) => v + 0.9 * Math.sign(v) * Math.max(0, Math.abs(v) - 0.5);
 const bell = (v, center, width) => Math.exp(-(((v - center) / width) ** 2));
 
@@ -304,11 +305,12 @@ export class FaceShape {
     if (u > 0) {
       dx += ax * p.foreheadWidth * 0.09 * step(u, 0, 0.035) * fade(u, 0.06, 0.1) * front;
       dy += p.foreheadHeight * 0.015 * step(u, 0.02, 0.08) * lerp(0.6, 1, front);
-      dz += p.foreheadSlope * 0.013 * step(u, 0.022, 0.07) * front;
       // Ženské čelo je ploché: místo aby se hned nad obočím stáčelo dozadu jako koule, stoupá k vlasům
       // po mírně skloněné přímce a teprve pak se ohne do temene.
       const flat = Math.min(1, Math.max(0, -(p.character ?? 0)) * FLAT) * bell(ax, 0, 0.06) * step(u, 0.04, 0.06) * step(z, 0.06, 0.095);
-      dz += flat * 0.6 * Math.max(0, 0.139 - 0.3 * (u - 0.045) - z);
+      // Vyklenuté čelo nebo čelo před bradou už vepředu je, dál se nevyrovnává.
+      const bulge = Math.min(1, Math.max(0, p.foreheadSlope) + Math.max(0, p.profile ?? 0));
+      dz += flat * 0.6 * (1 - bulge) * Math.max(0, 0.139 - 0.3 * (u - 0.045) - z);
       const ridge = p.brow * bell(u, 0.018, 0.01) * step(u, 0.004, 0.015) * bell(ax, 0.026, 0.028) * front;
       dz += ridge * (p.brow > 0 ? 0.011 : 0.007);
       dy -= ridge * 0.0015;
@@ -418,9 +420,16 @@ export class FaceShape {
 
     // Celkové proporce
     dx += ax * far(p.headWidth) * 0.085;
-    dy += u * far(p.faceLength) * (u > 0 ? 0.05 : 0.11) * step(z, -0.02, 0.06);
+    // Nad očima se protáhne celá lebka. Kdyby jen vpředu, temeno by se svažovalo dozadu.
+    dy += u * far(p.faceLength) * (u > 0 ? 0.05 : 0.11 * step(z, -0.02, 0.06));
     // Sklon profilu: čelo jde dopředu a ústa s bradou dozadu, nebo naopak. Osa otáčení je u kořene nosu.
-    dz += (p.profile ?? 0) * 0.17 * clamp(u + 0.012, -0.11, 0.05) * step(z, 0.03, 0.1);
+    const profile = (p.profile ?? 0) * 0.17 * clamp(u + 0.012, -0.11, 0.05) * step(z, 0.03, 0.1);
+    if (u > 0) {
+      // Klenutí čela a sklon profilu posouvají čelo společně. Dopředu jen po mez a k temeni posun vyzní,
+      // jinak by se lebka nad čelem zlomila do roviny a hlava by vypadala zkosená dozadu.
+      const lean = profile + p.foreheadSlope * 0.013 * step(u, 0.022, 0.07) * front;
+      dz += (lean > 0 ? FOREHEAD_LIMIT * Math.tanh(lean / FOREHEAD_LIMIT) : lean) * fade(u, 0.055, 0.12);
+    } else dz += profile;
     out[0] = dx;
     out[1] = dy;
     out[2] = dz;

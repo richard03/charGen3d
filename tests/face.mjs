@@ -9,6 +9,9 @@ import { appearance } from '../packages/character/src/body/age.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { DRAWN } from '../packages/character/src/face/drawn.js';
 import { LIMIT, noseShade } from '../tools/portraits/nose.mjs';
+import { keepDrawing, randomDrawing } from '../generators/index.js';
+import { DRAWING } from '../packages/character/src/face/drawn.js';
+import { ageOf } from '../packages/character/src/body/age.js';
 import { describe, readDescription } from '../packages/character/src/text/describe.js';
 
 assert.equal(describe(readDescription('Diamantový obličej.', 'female').character), 'Diamantový obličej.');
@@ -19,6 +22,18 @@ assert.equal(readDescription('Baculatý androgynní obličej.', 'male').characte
   const { character } = readDescription('Obličej.', 'male');
   const text = describe({ ...character, shape: { ...character.shape, eyeOpen: -0.44, eyeDepth: 0.37, eyeSize: 0.35 } });
   assert.ok(!/vykulen|vesel/.test(text), text);
+}
+
+// Po změně věku nezůstane kresba tváře z předlohy jiného věku, a co se hodí, to zůstane.
+for (const sex of ['male', 'female']) {
+  const at = (years) => randomDrawing(sex, ageOf(years), () => 0.5);
+  const old = at(70);
+  const young = keepDrawing(old, at(20), ageOf(70), ageOf(20));
+  for (const [part, id] of Object.entries(young)) assert.ok(DRAWING[part].values[id].years <= 46, `${sex} ${part} ${id}`);
+  assert.deepEqual(keepDrawing(old, at(20), ageOf(70), ageOf(69)), old);
+  // Pro devadesátileté nemusí být blízká předloha, nejstarší dostupná se při dalším roce nemění.
+  const oldest = at(89);
+  assert.deepEqual(keepDrawing(oldest, randomDrawing(sex, ageOf(90), () => 0), ageOf(89), ageOf(90)), oldest);
 }
 
 // Šikmé oči jsou užší než přivřené a v popisu zůstanou šikmé.
@@ -54,6 +69,15 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
     return index;
   };
   const cheek = landmark(52, -30, 112);
+  // Vyklenuté čelo, ustupující profil a dlouhý obličej dohromady nesmí lebku zkosit: horní okraj čela zůstane skoro na místě.
+  {
+    const [brow, top] = [landmark(0, 50, 150), landmark(0, 105, 110)].map((i) => i * 3 + 2);
+    const before = [position.array[brow], position.array[top]];
+    body.apply({ foreheadSlope: 0.86, profile: 0.82, faceLength: 0.85, character: -0.6 });
+    const [low, high] = [position.array[brow] - before[0], position.array[top] - before[1]].map((d) => d * 1000);
+    assert.ok(low > 2 && low < 10 && high < 4, `${sex} ${lod}: čelo ${low} mm, nad čelem ${high} mm`);
+    body.apply({});
+  }
   const temple = landmark(55, 42, 100);
   const nose = landmark(0, -32, 167);
   const apply = (text) => {

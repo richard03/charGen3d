@@ -83,7 +83,7 @@ groom('cop, delší vlasy', { hair: { tie: 'braid', length: 0.65 } });
 groom('husté srostlé obočí', { brow: { join: 1, density: 0.85 } });
 groom('knír a kozí bradka', { beard: { mustache: 0.35, chin: 0.4, jaw: 0 } });
 groom('řídítka a plnovous', { beard: { jaw: 0.34, tip: 'curled' } });
-groom('zrzavé vlasy a černé vousy', { color: '#87451f' }); // společnou barvu určí vlasy
+groom('zrzavé vlasy a černé vousy', { color: '#b04a14' }); // společnou barvu určí vlasy
 assert.equal(groomFor('female', read('plnovous').groom).beard.chin, 0);
 
 // Volný text → ustálený popis.
