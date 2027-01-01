@@ -15,6 +15,7 @@ import { tuckAt } from '../packages/clothes/src/tuck.js';
 import { GARMENTS, WEARABLE, garmentWords, groupOf, underwear, piece } from '../packages/clothes/src/outfit.js';
 import { hasFaulds } from '../packages/clothes/src/armor.js';
 import { hairCover } from '../packages/clothes/src/gear.js';
+import { PRINTS, printOf } from '../packages/clothes/src/prints.js';
 import { recolorOutfit } from '../generators/clothes-colors.js';
 import { randomOutfit } from '../generators/clothes.js';
 import { toggleTag } from '../packages/character/src/text/describe.js';
@@ -693,6 +694,18 @@ assert.throws(()=>loadText('Žena. Ocelová košile.'));
   const old = { ...JSON.parse(saveConfig('male', readDescription('', 'male').character)), outfit: [{ ...piece('armor'), shoulders: 'none' }] };
   assert.deepEqual(loadConfig(JSON.stringify(old)).character.outfit, [piece('armor')]);
   assert.ok(!('shoulders' in GARMENTS.armor.options));
+  // Vzor je v popisu před podstatným jménem a neplete se s prošívanicí.
+  for (const [text, item, pattern] of [['Zelený kostkovaný plášť', 'cape', 'check'], ['Pruhovaná košile', 'shirt', 'stripes'], ['Červený vzorovaný kabát', 'coat', 'ornament'], ['Prošívaná vesta', 'vest', 'quilted'], ['Kostkované kalhoty', 'trousers', 'check']]) {
+    const g = loadText(`Muž. ${text}.`).character.outfit.at(-1);
+    assert.deepEqual([g.item, g.pattern], [item, pattern], text);
+  }
+  assert.equal(loadText('Muž. Prošívanice.').character.outfit.at(-1).item, 'gambeson');
+  assert.equal(garmentWords(piece('cape', '#536646', { pattern: 'check' })), 'Zelený kostkovaný plášť.');
+  // Každý vzor má svůj obrázek a v průměru nemění barvu kusu. Náhodný oděv má nejvýš jeden.
+  for (const name of Object.values(GARMENTS).flatMap(({ options }) => Object.keys(options.pattern?.values ?? {}))) assert.ok(name === 'none' || PRINTS.includes(name), name);
+  for (const name of PRINTS) assert.ok(fs.existsSync(new URL(`../packages/clothes/src/prints/${name}.jpg`, import.meta.url)), name);
+  assert.deepEqual([{ pattern: 'check', wear: 'worn' }, { pattern: 'none', wear: 'worn' }, { wear: 'new' }].map((g) => printOf(g, 'leather')), ['check', 'worn', '']);
+  for (let i = 0; i < 200; i++) assert.ok(randomOutfit('female').filter((g) => g.pattern && g.pattern !== 'none').length < 2);
   // Záplaty nejsou, vypadaly jako potisk. Starší záplatovaný kus se načte jako obnošený.
   assert.ok(Object.values(GARMENTS).every(({ options }) => !('patched' in (options.wear?.values ?? {}))));
   assert.deepEqual(loadText('Muž. Hnědý záplatovaný kabát ke kolenům.').character.outfit.at(-1), piece('coat', '#78533e', { length: 'knee', wear: 'worn' }));

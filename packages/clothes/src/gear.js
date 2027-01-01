@@ -265,7 +265,7 @@ export function gearMaterial(g) {
     mat.metalness = 0.88;
     mat.roughness = 0.21;
   }
-  mat.look = { value: [0, 0] };
+  mat.look = { value: [0, 0], print: '' };
   mat.onBeforeCompile = shader => { finish(shader, g.material, mat.look); shader.vertexShader = priorityVertex(shader.vertexShader); leatherStraps(shader); };
   return mat;
 }

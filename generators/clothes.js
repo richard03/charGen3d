@@ -17,10 +17,17 @@ const LEANINGS = {
   gloves: { cuff: { long: [0.4, 1] } },
 };
 // Stav a nýty u všech kusů: většina oblečení je v pořádku.
-const USUAL = { wear: { new: [6, 6], worn: [3, 3] }, studs: { no: [4, 4], yes: [1, 1] } };
+const USUAL = { wear: { new: [6, 6], worn: [3, 3] }, studs: { no: [4, 4], yes: [1, 1] },
+  pattern: { none: [6, 6], check: [1, 1], stripes: [1, 1], ornament: [0.7, 0.7], quilted: [2.5, 2.5] } };
 const weigh = (entries, sex, random) => weighted(entries.filter(([item]) => !GARMENTS[item]?.off), sex, random);
 const anyOptions = (item, sex, random) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
   [key, weigh(Object.keys(o.values).map((value) => [value, (LEANINGS[item]?.[key] ?? USUAL[key])?.[value] ?? [1, 1]]), sex, random)]));
+// Dva různé vzory by se na postavě tloukly, zůstane jen jeden náhodný.
+function onePattern(pieces, random, worn = []) {
+  const printed = (list) => list.filter((g) => g.pattern && g.pattern !== 'none'), own = printed(pieces);
+  const kept = printed(worn).length || !own.length ? null : choose(own, random);
+  return pieces.map((g) => (own.includes(g) && g !== kept ? { ...g, pattern: 'none' } : g));
+}
 const LEGS = [['trousers', [1, 1]], ['skirt', [0, 1]]];
 const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
 
@@ -55,7 +62,7 @@ export function randomOutfit(sex, random = Math.random) {
   else if (roll < 0.24) add('coat', loose ? {length:'hip'} : {});
   else if (roll < 0.3 && !loose) add('cape');
   if (chance(0.15)) add('belt',{},hide());
-  return ordered(new Map(outfit.map((g) => [g.item, g])));
+  return ordered(new Map(onePattern(outfit, random).map((g) => [g.item, g])));
 }
 
 /**
@@ -108,7 +115,7 @@ export function randomExtras(sex, random = Math.random, outfit = []) {
   if (!covered && chance(0.35)) items.push(['hat', cloth()]);
   if (chance(0.3)) items.push(['cape', cloth()]);
   if (!items.length) items.push(['shoes', hide()]);
-  return items.filter(([item]) => WEARABLE.includes(item)).map(([item, color]) => piece(item, color, anyOptions(item, sex, random)));
+  return onePattern(items.filter(([item]) => WEARABLE.includes(item)).map(([item, color]) => piece(item, color, anyOptions(item, sex, random))), random, outfit);
 }
 
 /**
@@ -124,5 +131,6 @@ export function randomGroup(sex, group, random = Math.random, outfit = []) {
   if (group === 'armor') return randomArmor(random);
   if (group === 'extra') return randomExtras(sex, random, outfit);
   const armored = outfit.some((g) => groupOf(g.item) === 'armor' && g.item !== 'helmet');
-  return randomOutfit(sex, random).filter((g) => groupOf(g.item) === 'over' && !(armored && ['vest', 'coat'].includes(g.item)));
+  const over = randomOutfit(sex, random).filter((g) => groupOf(g.item) === 'over' && !(armored && ['vest', 'coat'].includes(g.item)));
+  return onePattern(over, random, outfit.filter((g) => groupOf(g.item) !== 'over'));
 }

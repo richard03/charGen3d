@@ -139,12 +139,20 @@ export const GARMENTS = {
         calf: ['polovysoké', 'polovysok\\w*', 'before'], knee: ['vysoké', 'vysok\\w*|holink\\w*|cizm\\w*', 'before'] } },
     } },
 };
-// Stav a nýty mění jen povrch, střih zůstává stejný. Spodní prádlo je bez nich.
-export const SURFACE = ['wear', 'studs'];
+// Vzor, stav a nýty mění jen povrch, střih zůstává stejný. Spodní prádlo je bez nich.
+export const SURFACE = ['pattern', 'wear', 'studs'];
+const PATTERNED = ['trousers', 'shirt', 'skirt', 'tunic', 'coat', 'cape'];
 const ending = { plural: 'é', fem: 'á', masc: 'ý' };
 for (const [item, g] of Object.entries(GARMENTS)) {
   if (g.under) continue;
   const end = ending[g.form];
+  const none = [`jednobarevn${end}`, 'jednobarevn\\w*', 'before'];
+  if (PATTERNED.includes(item)) g.options.pattern = { label: 'Vzor', default: 'none', values: { none,
+    check: [`kostkovan${end}`, 'kostkovan\\w*|karovan\\w*', 'before', 'kostka'],
+    stripes: [`pruhovan${end}`, 'pruhovan\\w*|prouzkovan\\w*', 'before', 'pruhy'],
+    ornament: [`vzorovan${end}`, 'vzorovan\\w*|ornamentaln\\w*|damaskov\\w*|brokatov\\w*', 'before', 'ornament'] } };
+  if (item === 'vest') g.options.pattern = { label: 'Vzor', default: 'none', values: { none: [`hladk${end}`, 'hladk\\w*', 'before'],
+    quilted: [`prošívan${end}`, 'prosivan(?!ic)\\w*', 'before', 'prošívaná'] } };
   if (['vest', 'gloves'].includes(item)) g.options.studs = { label: 'Nýty', default: 'no', values: {
     no: ['bez nýtů', 'bez nytu', 'after'], yes: ['s nýty', 's nyt(?:y|ami)|pobit\\w* nyty', 'after'] } };
   g.options.wear = { label: 'Stav', default: 'new', values: {

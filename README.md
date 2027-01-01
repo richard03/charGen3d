@@ -12,7 +12,7 @@ Postava (i s chováním), oblečení, scéna a jejich společné funkce jsou sam
 
 Součástí aplikace nejsou dvě složky, které slouží jen při vývoji:
 
-- `tools/`: nástroje spouštěné na počítači vývojáře, tedy kontrolní snímky z Chromu (`compare_faces.mjs`), výroba předloh z portrétů (`portraits/`) a ukládání hlášených problémů (`reports/`).
+- `tools/`: nástroje spouštěné na počítači vývojáře, tedy kontrolní snímky z Chromu (`compare_faces.mjs`), výroba předloh z portrétů (`portraits/`), příprava vzorů látek (`prints/`) a ukládání hlášených problémů (`reports/`).
 - `tests/`: testy, všechny najednou je pouští `tests/run_all.mjs`.
 
 Kód je v JavaScriptu. Co balíčky a generátory nabízejí v `index.js`, má popis podle standardu JSDoc včetně typů; společné typy (`Character`, `Groom`, `Piece`…) jsou v souborech `src/types.js`. Že popisy odpovídají kódu, kontroluje TypeScript: `npm run typecheck`, nebo v rámci testů `tests/types.mjs`. TypeScript nic nepřekládá a aplikace ho za běhu nepotřebuje.
@@ -80,7 +80,7 @@ Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.j
 
 Jizva může vést přes oko, po tváři nebo přes ústa, vlevo i vpravo: „jizva přes levé oko“, „jizva na pravé tváři“, „zjizvený obličej“. V JSON jsou to hodnoty `scarEye`, `scarCheek` a `scarMouth` od −1 (vpravo) do 1 (vlevo). Výrazné lícní kosti a hubené tváře vrhají stín do propadlé tváře.
 
-Kusy oblečení kromě spodního prádla mají stav: nové, nebo obnošené. Záplatované kusy ze starších souborů se načtou jako obnošené. Vesta a rukavice mohou mít nýty: „Odřená hnědá vesta s nýty.“ Stav i nýty mění jen povrch, střih zůstává. Do exportu GLB se jizvy, stav ani nýty nepřenášejí.
+Kusy oblečení kromě spodního prádla mají stav: nové, nebo obnošené. Záplatované kusy ze starších souborů se načtou jako obnošené. Vesta a rukavice mohou mít nýty: „Odřená hnědá vesta s nýty.“ Kalhoty, košile, sukně, tunika, kabát a plášť mohou být kostkované, pruhované, nebo vzorované (s ornamentem) a vesta prošívaná: „Zelený kostkovaný plášť.“ Vzor jen zesvětluje a ztmavuje barvu kusu. Vzory a odřená kůže jsou fotky s licencí CC0 z ambientCG a Poly Haven, zmenšené nástrojem `tools/prints/build.mjs`. Vzor, stav i nýty mění jen povrch, střih zůstává. Do exportu GLB se jizvy, vzor, stav ani nýty nepřenášejí.
 
 ## Styl 2D
 
@@ -120,7 +120,7 @@ Výčet svrchních kusů ponechá výchozí prádlo. Vynechat ho lze slovy „be
 
 Materiál zatím nejde zvolit, každý druh oblečení má svůj. Slovo jako „vlněná“ v popisu nic nezmění a editor na to upozorní, materiál ve starších souborech se přeskočí.
 
-Pořadí vrstev určuje typ oděvu. Pod rozepnutou vestou nebo kabátem je vidět spodní vrstva. V **Detailech** lze u kabátu zvolit délku, zapínání a malý stojatý límec. Košile může mít u krku malý nebo velký rozparek a malý stojatý límec („Modrá košile nad kolena s velkým rozparkem a stojatým límcem.“). Sahá nad pupek, do pasu, přes boky, nebo nad kolena; nejdelší má od pasu volné šosy. Pod sukní se zastrčí. Prošívanice a kroužková košile mají délku do pasu, přes boky, do půli stehen, nebo ke kolenům. Na hlavě může být buď klobouk, nebo přilba. Přilba je otevřená, nebo jako kroužková kukla, která schová vlasy a nechá volný obličej.
+Pořadí vrstev určuje typ oděvu. Pod rozepnutou vestou nebo kabátem je vidět spodní vrstva. V **Detailech** lze u kabátu zvolit délku, zapínání a malý stojatý límec. Košile může mít u krku malý nebo velký rozparek a malý stojatý límec („Modrá košile nad kolena s velkým rozparkem a stojatým límcem.“). Sahá nad pupek, do pasu, přes boky, nebo nad kolena; nejdelší má od pasu volné šosy. Pod sukní se zastrčí. Prošívanice a kroužková košile mají délku do pasu, přes boky, do půli stehen, nebo ke kolenům. Na hlavě může být buď klobouk, nebo přilba. Přilba je kónická s nánosníkem, železný klobouk s krempou, nebo kroužková kukla, která schová vlasy a nechá volný obličej.
 
 Plátová zbroj se skládá z tuhých plátů, které se měří podle těla i vrstev pod nimi. Díly na ramenou, loktech, kolenou a v pase se při pohybu otáčejí jako celek, ohbí kloubů zůstává volné. **Rozsah** má tři varianty. **Kyrys** je jen prsní a zádový plát s nákrčníkem. **Trup a paže** přidá šorc, pláty na pažích a mohutné nárameníky. **Plná zbroj** navíc kryje nohy. Mužský prsní plát má tvar husích prsou, nejvíc vpředu je těsně nad pasem. Ženský je nejhlubší v úrovni prsou a pod nimi se zužuje k břichu. Zpředu se oba od hrudi k pasu zužují. Průramky jsou vpředu hluboko vybrané, aby šly paže dopředu, a odkryté místo kryje přední křídlo nárameníku. To leží na kyrysu zvenku. Nárameník sleduje zvedání paže, ale neotáčí se s ní kolem její osy. Nákrčník leží vpředu i vzadu přímo na kyrysu. Pláty na stehnech a holeních kryjí předek a boky, vzadu jsou otevřené a drží je vodorovné kožené řemínky s přezkou, dva na stehně a dva na holeni. Opasek se zapíná na horní lamelu šorcu, u samotného kyrysu na jeho spodní okraj. S pláty na nohou stojí a chodí postava rozkročeněji. Svěšené ruce drží ve zbroji dál od těla. Při limitu polygonů se pláty ředí po celých řadách a sloupcích, aby jejich okraje zůstaly čisté. Dlouhou košili zbroj zkrátí, aby nekoukala zpod šorcu. Po sejmutí pokrývky hlavy se obnoví původní účes.
 

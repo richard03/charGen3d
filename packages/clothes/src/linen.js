@@ -1,4 +1,5 @@
 import { finish, surfaceLook } from './finish.js';
+import { loadPrints, printOf } from './prints.js';
 import * as THREE from 'three';
 import { Loose, SkinSource, breathe, correctiveShader } from '@chargen/character';
 import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/common';
@@ -191,7 +192,7 @@ function fabric(body, height, item, material) {
   /** @type {any} */
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
-  mat.look = { value: [0, 0] };
+  mat.look = { value: [0, 0], print: '' };
   mat.standCollar = { value: false };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.motion = body.life.motion;
@@ -284,7 +285,7 @@ function fabric(body, height, item, material) {
       `).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       // Přehnutý lem má normálu vnější látky, aby se od ní v ohybu neoddělil. Stínuje se podle skutečné plochy.
       if (hem < 0.00001) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));`);
-    finish(shader, material, mat.look);
+    finish(shader, material, mat.look, item === 'cape');
     shader.vertexShader = priorityVertex(shader.vertexShader);
   };
   return mat;
@@ -295,7 +296,7 @@ const cutOf = ({ color, ...cut }) => { for (const key of SURFACE) delete cut[key
 function dye(mesh, g) {
   if (!mesh) return;
   mesh.material.color.set(g.color);
-  if (mesh.material.look) mesh.material.look.value = surfaceLook(g);
+  if (mesh.material.look) Object.assign(mesh.material.look, { value: surfaceLook(g), print: printOf(g, g.material ?? GARMENTS[g.item].material) });
   if (mesh.material.standCollar) mesh.material.standCollar.value = g.collar === 'stand';
 }
 
@@ -563,6 +564,7 @@ const SKIN = 100; // číslo vrstvy kůže, oděvy jsou číslované od nuly
  * @returns {import('@chargen/character').Body & { wardrobe: Wardrobe }} tentýž model
  */
 export function addWardrobe(body, onCount) {
+  loadPrints().catch((error) => console.error('Vzory látek se nenačetly.', error)); // bez nich je oblečení hladké
   const wardrobe = new Wardrobe(body, body.simplify, onCount);
   body.attachments.push(wardrobe);
   return Object.assign(body, { wardrobe });

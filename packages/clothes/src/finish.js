@@ -1,4 +1,5 @@
 import { patchSurface } from '@chargen/common';
+import { printShader, printUniforms } from './prints.js';
 
 // Rozměr opakování v metrech, váhy jednotlivých kanálů pro mikroreliéf.
 const finishes = {
@@ -65,12 +66,14 @@ const wearShader = `
     }
   }`;
 
-// look: { value: surfaceLook(g) }, dá se měnit i na hotovém materiálu.
-export function finish(shader, material, look) {
+// look: { value: surfaceLook(g), print: printOf(g) }, dá se měnit i na hotovém materiálu. cape = vzor sleduje plochu pláště.
+export function finish(shader, material, look, cape = false) {
   const [size, weights] = finishes[material];
   shader.uniforms.tileSize = { value: size };
   shader.uniforms.grainWeights = { value: weights };
   shader.uniforms.wearLook = look;
+  const print = printUniforms(look);
+  for (const key of Object.keys(print)) shader.uniforms[key] = print[key];
   shader.vertexShader = `attribute vec3 cutPoint;
     varying vec3 texturePoint;
     ${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -79,6 +82,8 @@ export function finish(shader, material, look) {
     uniform float tileSize;
     uniform vec4 grainWeights;
     uniform vec2 wearLook;
+    uniform sampler2D printMap;
+    uniform vec2 printScale;
     ${shader.fragmentShader}`
     .replace('#include <color_fragment>', `#include <color_fragment>
       float tooth = dot(texelDetail, grainWeights);
@@ -87,6 +92,7 @@ export function finish(shader, material, look) {
       diffuseColor.rgb *= 1.0 + (0.41 - 0.20 * metal) * texelDetail.r
         + vec3(0.33,0.40,0.47) * patina + 0.42 * tooth;
       float relief = tooth * (0.00052 - metal * 0.00042);
+      ${printShader(cape)}
       ${wearShader}`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = clamp(roughnessFactor + 0.28 * tooth - 0.22 * patina, 0.16, 1.0);`)
