@@ -233,14 +233,21 @@ button:disabled { opacity: .55; cursor: default; }
 #reportShots img { flex: 1 1 0; min-width: 0; height: 170px; object-fit: cover; border-radius: 5px; background: #3a3f44; }
 #reportStatus { margin: 0; color: #e0705f; }
 
-/* Styl obrazu platí pro všechny části aplikace. Vpravo od něj je „Nahlásit problém“. */
-#look { position: fixed; z-index: 1; top: 16px; right: 170px; background: #22262aee; }
+/* Hodnocení a styl obrazu platí pro všechny části aplikace. Vpravo od nich je „Nahlásit problém“. */
+#topbar { position: fixed; z-index: 1; top: 16px; right: 170px; display: flex; gap: 8px; }
+#topbar > * { background: #22262aee; }
 #look span { padding: 6px 10px; }
+#rating:not([hidden]) { display: flex; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; }
+#rating button { padding: 0 3px; border: 0; background: none; color: #6b7278; font: inherit; font-size: 19px; line-height: 1; cursor: pointer; }
+#rating button.lit { color: var(--on); }
+#rating:hover button:enabled { color: #6b7278; }
+#rating button:enabled:is(:hover, :has(~ button:hover)) { color: var(--ink); }
+#rating button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 @media (max-width: 860px) {
-  #look { right: 16px; }
-  #generator:not([hidden]) ~ #look { top: 64px; }
+  #topbar { right: 16px; }
+  #generator:not([hidden]) ~ #topbar { top: 64px; }
 }
 @media (max-width: 640px) {
-  #look { top: 68px; }
-  #generator:not([hidden]) ~ #look { top: auto; bottom: calc(44dvh + 10px); }
+  #topbar { top: 68px; }
+  #generator:not([hidden]) ~ #topbar { top: auto; bottom: calc(44dvh + 10px); }
 }

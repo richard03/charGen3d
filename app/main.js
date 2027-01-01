@@ -21,6 +21,7 @@ import { download, historyOf } from './files.js';
 import { loadConfig, loadText, newCharacter, openingPeople, person as format, readDescription, saveConfig, saveText } from './person.js';
 import { createBehaviorPanel } from './behaviorPanel.js';
 import { createClothesPanel } from './clothesPanel.js';
+import { createRating } from './rating.js';
 import { createPosing } from './posing.js';
 import { Comic } from './comic.js';
 import { createStagePainter } from './stagePainter.js';
@@ -1052,6 +1053,7 @@ function restore(state) {
   syncPanels();
   if (state.text != null) keepText(state.text);
   queueShape();
+  rating?.sync();
 }
 // Ponechá v poli napsaný text místo složeného popisu.
 function keepText(text) {
@@ -1059,7 +1061,27 @@ function keepText(text) {
   written = compose();
 }
 let remember = historyOf(snapshot(), restore);
-const commit = () => remember(snapshot());
+const configOf = (who, person) => JSON.parse(saveConfig(who, person));
+// Hodnocení hvězdičkami: v editoru upravovaná postava, na scéně vybraná.
+const rating = import.meta.env.DEV ? createRating($('#rating'), {
+  current() {
+    if (edited) return { name: edited.name, config: configOf(sex, character()) };
+    const person = stage3d?.selected;
+    return person ? { name: person.name, config: configOf(person.look.sex, person.look.character) } : null;
+  },
+  settle() {
+    if (!edited) return;
+    applyDescription();
+    if (!applyConfig()) throw new Error('JSON postavy je neplatný.');
+    commit();
+  },
+  view: () => ({ section, look: $('input[name=look]:checked').value, codexFace: $('#codexFace').checked }),
+  say: (text) => { (edited ? reply : $('#stageStatus')).textContent = text; },
+}) : null;
+const commit = () => {
+  remember(snapshot());
+  rating?.sync();
+};
 for (const panel of [words, detail]) {
   panel.addEventListener('change', () => commit());
   panel.addEventListener('click', (e) => {
@@ -1116,6 +1138,7 @@ RANDOM.character = () => {
   textDressed = textBehaved = false;
   replacePerson(who, made.character, made.text);
   report('');
+  return made;
 };
 // Předlohy: postavy vymodelované podle kreslených portrétů. Výběr platí, dokud se postava nezmění.
 const portraitSelect = $('#portrait');
@@ -1174,7 +1197,10 @@ RANDOM.behavior = () => {
   report('');
 };
 RANDOM.Dye = () => wearOutfit(recolorOutfit(outfits[sex]));
-for (const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-random]'))) button.onclick = RANDOM[button.dataset.random];
+for (const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-random]'))) {
+  const run = RANDOM[button.dataset.random];
+  button.onclick = () => (rating ? rating.track(button.dataset.random, run) : run());
+}
 $('#loadPerson').onclick = () => $('#personFile').click();
 $('#savePerson').onclick = () => {
   const { sex: who, character: saved } = stage3d.selected.look;
@@ -1301,6 +1327,7 @@ function showSection(name) {
   $('#editedName').textContent = edited?.name ?? '';
   $('#editedName').hidden = !edited;
   for (const tab of sectionTabs) tab.setAttribute('aria-pressed', String(tab.dataset.section === name));
+  rating?.sync();
 }
 for (const tab of sectionTabs) tab.addEventListener('click', () => showSection(/** @type {'stage' | 'body' | 'head'} */ (tab.dataset.section)));
 
@@ -1309,16 +1336,19 @@ async function openStage() {
   status.textContent = 'Načítám scénu…';
   try {
     const { createStage } = await import('./stage.js');
+    const people = openingPeople();
+    for (const { look } of people) rating?.made(configOf(look.sex, look.character), look);
     stage3d = createStage(stageView, {
       format,
       createCharacter: createStageCharacter,
       createPainter: createStagePainter(() => ({ look: $('input[name=look]:checked').value, light: Number($('#light').value) })),
       newLook,
-      people: openingPeople(),
+      people,
       onLoad: showStageCount,
       onSelect(person) {
         report('');
         showStageCount();
+        rating?.sync();
         for (const tab of sectionTabs) {
           if (tab.dataset.section === 'stage') continue;
           tab.disabled = !person;
@@ -1384,7 +1414,7 @@ if (import.meta.env.DEV) {
     say: (text) => { reply.textContent = text; },
     describe: () => ({
       name: edited?.name ?? '', description: description.value, generated: compose(),
-      notes: descriptionReply.hidden ? '' : descriptionReply.textContent, config: JSON.parse(saveConfig(sex, character())),
+      notes: descriptionReply.hidden ? '' : descriptionReply.textContent, config: configOf(sex, character()),
     }),
     // Rozepsaný popis nebo JSON se nejdřív promítne do postavy.
     async settle() {

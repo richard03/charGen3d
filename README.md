@@ -41,6 +41,15 @@ Při `npm run dev` je na záložkách Postava a Hlava vpravo nahoře tlačítko 
 
 Claude Code pak na „oprav nahlášené chyby“ hlášení vyřídí podle `.claude/skills/oprav-chyby`. Opravená přesune do `chyby/opraveno` se snímky před a po (`porovnání.png`), nejasná do `chyby/k rozhodnutí` s otázkou v `popis.md`. Když oprava nesedí nebo na otázku odpovíte, dopište poznámku do `popis.md` a složku vraťte do `chyby/nahlášeno`. Složka `chyby` není v gitu.
 
+## Hodnocení postav
+
+Při `npm run dev` jsou vpravo nahoře vedle stylu obrazu hvězdičky. Kliknutí ohodnotí upravovanou postavu, na scéně vybranou, a hned se uloží do složky `hodnocení`. Každá postava má jeden soubor; nové hodnocení téže postavy přepíše staré, upravená postava je nová. Složka není v gitu.
+
+Hodnocení mají časem sloužit k ladění náhodných generátorů. Soubor má `stars` (1 až 5), `config` (JSON postavy), `name`, `time`, `version` (verze kódu), `view` (záložka a styl obrazu při hodnocení) a `origin` (jak postava vznikla):
+
+- `origin.generators` jsou použité náhodné generátory v pořadí. Je-li první `character`, je postava celá náhodná a má i `seed` a `text`. Jinak je náhodná jen vyjmenovaná část.
+- `origin` je `null`, když postavu naposledy změnil člověk, předloha nebo načtený soubor.
+
 ## Vzhled postavy
 
 Zadejte celý popis a potvrďte ho klávesou Enter. Shift+Enter vloží nový řádek. Vynechané vlastnosti se vracejí na výchozí hodnoty. Pro přenos mezi postavami uveďte i pohlaví.
