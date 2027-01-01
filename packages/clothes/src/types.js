@@ -19,7 +19,7 @@
  * @property {string} label popisek v panelu
  * @property {string} name jméno v popisu
  * @property {string} form tvar přídavných jmen: plural, fem, masc
- * @property {string} [nameForm] tvar barvy, když má kus v popisu vlastní jméno
+ * @property {Record<string, string>} [nameForm] rod vlastního jména podle hodnoty vlastnosti, když se liší od rodu kusu
  * @property {string} material linen, wool, leather, steel
  * @property {string} color výchozí barva #rrggbb
  * @property {string[]} nouns výrazy, podle kterých se kus v textu pozná

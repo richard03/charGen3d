@@ -8,8 +8,8 @@ const finishes = {
   steel:   [0.24,  [0.16, 0, 0, 0.84]],
 };
 
-// Opotřebení: x = 0 nové, 1 obnošené, y = 1 se záplatami, z = 1 s nýty.
-export const surfaceLook = (g) => [g.wear === 'worn' || g.wear === 'patched' ? 1 : 0, g.wear === 'patched' ? 1 : 0, g.studs === 'yes' ? 1 : 0];
+// Opotřebení: x = 0 nové, 1 obnošené, y = 1 s nýty.
+export const surfaceLook = (g) => [g.wear === 'worn' ? 1 : 0, g.studs === 'yes' ? 1 : 0];
 
 const wearFunctions = `
   float wearHash(vec2 p) {
@@ -17,9 +17,9 @@ const wearFunctions = `
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
   }`;
-// Vzor se kreslí do roviny, ke které je povrch nejblíž přivrácený. Na přechodu rovin se záplaty a nýty zmenší do ztracena.
+// Vzor se kreslí do roviny, ke které je povrch nejblíž přivrácený. Na přechodu rovin se nýty zmenší do ztracena.
 const wearShader = `
-  if (wearLook.x + wearLook.z > 0.0) {
+  if (wearLook.x + wearLook.y > 0.0) {
     vec3 side = surfaceWeights / max(0.00001, dot(surfaceWeights, vec3(1.0)));
     float most = max(side.x, max(side.y, side.z));
     float clear = smoothstep(0.02, 0.3, 2.0 * most - 1.0 + min(side.x, min(side.y, side.z)));
@@ -53,32 +53,6 @@ const wearShader = `
       }
     }
     if (wearLook.y > 0.0) {
-      vec2 cell = face / 0.17 + 0.31;
-      vec2 id = floor(cell);
-      float seed = wearHash(id * 1.7 + plane * 3.0);
-      if (seed < 0.5) {
-        vec2 q = (fract(cell) - 0.5) * 0.17 - 0.022 * vec2(wearHash(id + 2.0) - 0.5, wearHash(id + 8.0) - 0.5);
-        float turn = 0.9 * (wearHash(id + 17.0) - 0.5);
-        q = vec2(cos(turn) * q.x + sin(turn) * q.y, cos(turn) * q.y - sin(turn) * q.x);
-        vec2 size = clear * mix(vec2(0.026), vec2(0.046), vec2(wearHash(id + 3.0), wearHash(id + 6.0)));
-        vec2 d = abs(q) - size;
-        float edge = max(d.x, d.y) + 0.0022 * sin(q.x * 190.0) * sin(q.y * 170.0 + 1.0) * (1.0 - metal);
-        float px = max(fine, 0.0003);
-        float inside = clamp(0.5 - edge / px, 0.0, 1.0) * step(0.3, clear);
-        float other = wearHash(id + 23.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.5, 0.47, 0.42), vec3(1.4, 1.3, 1.08), other) + 0.015, inside);
-        // Tmavý okraj, stehy kolmo přes něj; na plechu nýty v rozích.
-        diffuseColor.rgb *= 1.0 - 0.7 * step(0.3, clear) * (1.0 - smoothstep(0.0009, 0.0011 + 1.4 * px, abs(edge)));
-        float along = d.x > d.y ? q.y : q.x;
-        float thread = step(abs(fract(along / 0.0085) - 0.5), 0.17) * (1.0 - smoothstep(0.0036, 0.0046, abs(edge)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.032), 0.85 * thread * (1.0 - metal) * step(0.3, clear) * (1.0 - smoothstep(0.002, 0.006, fine)));
-        float rivet = length(abs(q) - size + 0.0085);
-        float head = metal * step(0.5, clear) * (1.0 - smoothstep(0.0032, 0.0036 + px, rivet));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.4) * (1.0 - 0.75 * smoothstep(0.0022, 0.0034, rivet)), head);
-        relief += 0.0009 * inside + 0.0012 * head;
-      }
-    }
-    if (wearLook.z > 0.0) {
       vec2 cell = face / 0.052;
       cell.x += 0.5 * mod(floor(cell.y), 2.0);
       float r = length(fract(cell) - 0.5) * 0.052;
@@ -104,7 +78,7 @@ export function finish(shader, material, look) {
   shader.fragmentShader = `varying vec3 texturePoint;
     uniform float tileSize;
     uniform vec4 grainWeights;
-    uniform vec3 wearLook;
+    uniform vec2 wearLook;
     ${shader.fragmentShader}`
     .replace('#include <color_fragment>', `#include <color_fragment>
       float tooth = dot(texelDetail, grainWeights);

@@ -283,6 +283,9 @@ const RECOIL = 0.9; // jak velká část tahu se vrací předchozímu článku (
 const BEND = [0.04, 0.5]; // tuhost copu v mírném oblouku a v ostrém ohybu
 const WAKE = 0.85; // jakou část rychlosti chůze má i vzduch kolem vlasů; bez toho by je i pomalá chůze odfoukla dozadu
 
+// Jak se účes stáhne pod pokrývku hlavy.
+const UNDER_HAT = { half: 'low', ponytail: 'low', viking: 'braid' };
+
 export class Hair {
   /** @type {BeardPainting} */ painting;
 
@@ -378,7 +381,9 @@ export class Hair {
   build(source, { silver = 0, thinning = 0, character = 0 } = {}, cover = null) {
     this.hat = cover?.press ?? null;
     this.hairAge.value.set(silver, thinning);
-    const { hair: cut, brow } = source;
+    const { brow } = source;
+    // Uzel nad obrubou klobouku nebo přilby by trčel skrz ni. Vlasy se pod ni stáhnou níž.
+    const cut = cover ? { ...source.hair, tie: UNDER_HAT[source.hair.tie] ?? source.hair.tie } : source.hair;
     const groom = {
       ...source,
       hair: { ...cut, thinning, volume: cut.volume * (1 - 0.65 * thinning) },

@@ -137,7 +137,7 @@ function bonePlan(name, p, sex) {
     case 'upperarm': return limb(full([0.36, 0.46, 0.24], [0.6, 0.9, 0.52]), [0.25, 0.31, 0.14], [0.34, 0.5, 0.18], armLength);
     case 'lowerarm': return limb(full([0.24, 0.28, 0.08], [0.5, 0.5, 0.14]), [0.14, 0.23, 0.1], [0.2, 0.36, 0.1], armLength);
     case 'thigh': {
-      const plan = limb(full([0.36, 0.4, 0.2], [0.42, 0.5, 0.46]), [0.2, 0.28, 0.13], [0.24, 0.33, 0.14], legLength);
+      const plan = limb(full([0.36, 0.4, 0.2], [0.36, 0.46, 0.46]), [0.2, 0.28, 0.13], [0.24, 0.33, 0.14], legLength);
       plan.radius[0] += hips * 0.12;
       plan.radius[1] += hips * 0.06;
       return plan;

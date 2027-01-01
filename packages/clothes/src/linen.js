@@ -191,7 +191,7 @@ function fabric(body, height, item, material) {
   /** @type {any} */
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
-  mat.look = { value: [0, 0, 0] };
+  mat.look = { value: [0, 0] };
   mat.standCollar = { value: false };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.motion = body.life.motion;

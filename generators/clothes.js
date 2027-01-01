@@ -17,7 +17,7 @@ const LEANINGS = {
   gloves: { cuff: { long: [0.4, 1] } },
 };
 // Stav a nýty u všech kusů: většina oblečení je v pořádku.
-const USUAL = { wear: { new: [6, 6], worn: [2, 2], patched: [1, 1] }, studs: { no: [4, 4], yes: [1, 1] } };
+const USUAL = { wear: { new: [6, 6], worn: [3, 3] }, studs: { no: [4, 4], yes: [1, 1] } };
 const weigh = (entries, sex, random) => weighted(entries.filter(([item]) => !GARMENTS[item]?.off), sex, random);
 const anyOptions = (item, sex, random) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
   [key, weigh(Object.keys(o.values).map((value) => [value, (LEANINGS[item]?.[key] ?? USUAL[key])?.[value] ?? [1, 1]]), sex, random)]));
@@ -86,7 +86,7 @@ export function randomArmor(random = Math.random) {
     extent: pick(['full', 'full', 'arms', 'body']),
   }));
   else if (roll < 0.8) armor.push(piece('mail', undefined, { length: armor[0].length === 'knee' ? pick(['hip', 'thigh']) : 'hip' }));
-  if (random() < 0.65) armor.push(piece('helmet', undefined, { type: random() < 0.35 ? 'coif' : 'open' }));
+  if (random() < 0.65) armor.push(piece('helmet', undefined, { type: pick(['coif', 'nasal', 'kettle']) }));
   return armor.filter((g) => WEARABLE.includes(g.item));
 }
 

@@ -31,8 +31,10 @@ function compressHair(p, fit) {
   const t = smoothstep(p.y, y - 0.034, y);
   if (!t) return;
   const radius = Math.hypot(p.x / rx, (p.z - z) / rz);
-  const f = lerp(1, Math.min(1, 0.9 / Math.max(0.001, radius)), t);
-  p.set(p.x * f, Math.min(p.y, y + h * 0.62), z + (p.z - z) * f);
+  // Pod pokrývkou vlasy splasknou až k lebce, hrubší síť přilby by je jinak protnula.
+  const room = lerp(0.9, 0.4, smoothstep(p.y, y, y + 0.35 * h));
+  const f = lerp(1, Math.min(1, room / Math.max(0.001, radius)), t);
+  p.set(p.x * f, Math.min(p.y, y + h * 0.5), z + (p.z - z) * f);
 }
 
 /**
@@ -86,25 +88,49 @@ class Rings {
   }
 }
 
+// Profil zvonu přilby: [výška podle hlavy, poloměr podle pásu]. Kónická je nahoře do špičky, železný klobouk kulatý.
+const HELMS = {
+  nasal: [[-0.1, 1.07], [0.02, 1.07], [0.05, 1.03], [0.25, 1.01], [0.45, 0.94], [0.65, 0.81], [0.83, 0.63], [0.99, 0.41], [1.12, 0.2], [1.19, 0.07], [1.21, 0.001]],
+  kettle: [[0, 1.04], [0.18, 1.04], [0.36, 1.02], [0.53, 0.95], [0.69, 0.84], [0.83, 0.68], [0.94, 0.48], [1.01, 0.26], [1.035, 0.001]],
+};
+
+function helmet(rings, shape, g) {
+  const fit = hatFit(shape), { y, z, rx, rz, h } = fit;
+  const s = shape.metrics.size;
+  const at = (radius, height, a, grow = 0) => [(rx * radius + grow) * Math.sin(a), height, z + (rz * radius + grow) * Math.cos(a)];
+  rings.add('head', HELMS[g.type], ([level, r], a) => [...at(r, y + level * h, a), 1], 48);
+  if (g.type === 'kettle') {
+    // Krempa se svažuje ven a dolů, okraj je zesílený.
+    rings.add('head', [[-0.002, 0.004], [0.022, -0.004], [0.05, -0.02], [0.058, -0.026], [0.059, -0.03], [0.053, -0.029], [0, -0.004]],
+      ([w, dy], a) => [...at(1.04, y + dy * s, a, w * s), w > 0.052 ? 0.55 : 1], 48);
+    return;
+  }
+  // Obruba zvonu, ze které vpředu vybíhá nánosník.
+  rings.add('head', [[1.07, -0.115], [1.1, -0.11], [1.1, 0.06], [1.07, 0.07]], ([r, level], a) => [...at(r, y + level * h, a), r > 1.08 ? 1 : 0.5], 48);
+  // Nánosník je rovný pásek: u obruby navazuje a nikde se nedotkne nosu.
+  const top = y + 0.05 * h, bottom = y - 0.082 * s, { position } = shape.skin, front = z + rz * 1.1;
+  let lean = -0.35;
+  for (let i = 0; i < position.count; i++) {
+    const py = position.getY(i);
+    if (py < bottom - 0.004 * s || py > y - 0.02 * s || Math.abs(position.getX(i)) > 0.014 * s) continue;
+    lean = Math.max(lean, (position.getZ(i) + 0.006 * s - front) / (top - py));
+  }
+  rings.add('head', [[0, 0.5], [0.01, 1], [0.55, 0.8], [0.94, 1.15], [0.99, 0.95], [1, 0.3]], ([t, wide], a) => {
+    const py = THREE.MathUtils.lerp(top, bottom, t);
+    return [0.0125 * s * wide * Math.sin(a), py, front + lean * (top - py) + 0.0022 * s * (1 + Math.cos(a)), 1];
+  }, 12);
+}
+
 function crown(rings, shape, g) {
+  if (g.item === 'helmet') { helmet(rings, shape, g); return; }
   const { y, z, rx, rz, h } = hatFit(shape);
   const s = shape.metrics.size;
-  const helm = g.item === 'helmet';
-  const brim = helm ? 0.012 : g.brim === 'wide' ? 0.095 : 0.048;
-  const profile = helm ?
-    [[0,0,1],[0.06,0,0.5],[0.09,0,1.3],[0.52,0,1],[0.76,0,1],[0.96,0,1],[1.08,0,1.3]] :
-    [[0,0,1],[0.13,0,1],[0.14,0,0.15],[0.37,0,0.15],[0.39,0,1],[1.05,0,1],[1.17,0,1],[1.18,0,1]];
-  const radii = helm ? [1.08,1.08,1.06,0.99,0.84,0.56,0.001] : [1,1,1.02,1.01,0.99,0.91,0.8,0.001];
-  profile.forEach((row,i) => { row[1] = radii[i]; });
+  const brim = g.brim === 'wide' ? 0.095 : 0.048;
+  const profile = [[0,1,1],[0.13,1,1],[0.14,1.02,0.15],[0.37,1.01,0.15],[0.39,0.99,1],[1.05,0.91,1],[1.17,0.8,1],[1.18,0.001,1]];
   rings.add('head',profile,([level,r,t],a) =>
     [rx*r*Math.sin(a),y+level*h,z+rz*r*Math.cos(a),t]);
   rings.add('head',[[0,-0.005],[brim,-0.005],[brim,0],[0,0]],([w,dy],a) =>
     [(rx+w*s)*Math.sin(a),y+s*(dy+w*(0.14*Math.sin(a)**2-0.09*Math.cos(a))),z+(rz+w*s)*Math.cos(a),dy ? 0.45 : 1]);
-  if (helm) {
-    // Ochrana týla, před obličejem zůstává otevřeno.
-    rings.add('head',[-1,-0.94,-0.2,0.01],(v,a) => [rx*1.04*Math.sin(a),
-      y+v*0.13*s*(1-smoothstep(Math.cos(a),0,0.65)),z+rz*1.04*Math.cos(a),v===-1?0.35:1]);
-  }
 }
 
 // Díly u kloubů se otáčejí jako celek o podíl natočení druhé kosti kolem středu kloubu, plech se neohýbá.
@@ -209,13 +235,16 @@ export function rigidGear(shape, g, under, layers) {
   else crown(rings,shape,g);
   const geometry = rings.finish();
   geometry.userData.center = rings.center;
+  // Lebku pod přilbou není vidět, a nekreslí se, aby neprosvítala.
+  const fit = g.item === 'helmet' && hatFit(shape), skin = shape.skin.position;
+  const covered = fit ? (i) => skin.getY(i) > fit.y - 0.03 * fit.h : () => false;
   const { ride } = rings;
   if (ride) {
     for (let i = 0; i < geometry.attributes.position.count; i++) { geometry.attributes.skinIndex.setXYZW(i, ride.bone, 0, 0, 0); geometry.attributes.skinWeight.setXYZW(i, 1, 0, 0, 0); }
     const { position, normal } = geometry.attributes;
     return { geometry, pattern: { covered: () => false }, height: 0, articulation: { parts: [{ ...ride, start: 0, end: position.count }], rest: position.array.slice(), normals: normal.array.slice() } };
   }
-  return {geometry, pattern:{covered:()=>false}, height:0};
+  return { geometry, pattern: { covered }, height: 0 };
 }
 
 // Řemínky na plátech (atribut strap) jsou matná kůže vlastní barvy. Kusy bez atributu mají nulu.
@@ -236,7 +265,7 @@ export function gearMaterial(g) {
     mat.metalness = 0.88;
     mat.roughness = 0.21;
   }
-  mat.look = { value: [0, 0, 0] };
+  mat.look = { value: [0, 0] };
   mat.onBeforeCompile = shader => { finish(shader, g.material, mat.look); shader.vertexShader = priorityVertex(shader.vertexShader); leatherStraps(shader); };
   return mat;
 }

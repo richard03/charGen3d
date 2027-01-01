@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Rig } from '../packages/character/src/skeleton/rig.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { Hair } from '../packages/character/src/hair/hair.js';
+import { hairCover } from '../packages/clothes/src/gear.js';
 import { beardDistance } from '../packages/character/src/hair/areas.js';
 import { PAINTED } from '../packages/character/src/hair/painted.js';
 import { readDescription } from '../packages/character/src/text/describe.js';
@@ -67,15 +68,15 @@ for (const [hair, loose] of [[{ curl: 0.35, messy: 0.2 }, true], [{ curl: 0, mes
 const pen = new Proxy({}, { set: () => true, get: (_, key) => (/ImageData$/.test(key)
   ? (...args) => { const [width, height] = args.slice(-2); return { width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) }; } : () => pen) });
 globalThis.document = /** @type {any} */ ({ createElement: () => ({ getContext: () => pen }) });
-async function hairOf(sex, text, params = {}) {
+async function hairOf(sex, text, params = {}, covered = false) {
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(fs.readFileSync(new URL(`../packages/character/src/body/models/body_${sex}_lod0.glb`, import.meta.url))).buffer, '');
   const meshes = [];
   scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
   const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000), rig = new Rig(scene, skin), shape = new BodyShape(rig, meshes, sex);
   shape.apply(params);
   const hair = new Hair({ sex, skins: [skin], rig, shape }, new MeshStandardMaterial(), null);
-  hair.build(readDescription(text, sex).character.groom, shape.params);
-  return hair;
+  hair.build(readDescription(text, sex).character.groom, shape.params, covered ? hairCover(shape, 'hat') : null);
+  return Object.assign(hair, { shapeOf: shape });
 }
 // Prameny od pěšinky padají na svou stranu. Přes střed krku žádný neprojde.
 for (const text of ['Žena. Dlouhé vlnité vlasy s pěšinkou uprostřed.', 'Žena. Dlouhé rozcuchané vlasy.']) {
@@ -96,6 +97,13 @@ for (const text of ['Žena. Dlouhé vlnité vlasy s pěšinkou uprostřed.', 'Ž
     }
   }
   assert.ok(seen > 50, `${text} Jen ${seen} dlouhých pramenů.`);
+}
+// Pod pokrývkou hlavy není uzel nad její obrubou: žádný vlas nad ní netrčí dozadu.
+for (const text of ['Žena. Napůl stažené vlasy.', 'Žena. Vysoký culík.', 'Žena. Drdol.']) {
+  const hair = await hairOf('female', text, {}, true), { surface, mesh } = hair, { position } = mesh.geometry.attributes, { press } = hairCover(hair.shapeOf, 'hat'), v = new Vector3();
+  let out = 0;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) > surface.center.y + 0.07 * surface.scale) { v.fromBufferAttribute(position, i); press(v); out = Math.max(out, v.distanceTo(new Vector3().fromBufferAttribute(position, i)), Math.abs(position.getZ(i) - surface.center.z) - 0.13 * surface.scale); }
+  assert.ok(out < 0.02, `${text} Vlasy trčí z přilby o ${(1000 * out).toFixed(0)} mm.`);
 }
 // Vousy vyrůstají z brady: horní okraj objemu leží na kůži, i když brada ustupuje.
 for (const params of [{}, { profile: 0.48, chinForward: 0.44, lowerLip: -0.26 }]) {

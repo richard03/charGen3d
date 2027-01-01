@@ -80,7 +80,7 @@ Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.j
 
 Jizva může vést přes oko, po tváři nebo přes ústa, vlevo i vpravo: „jizva přes levé oko“, „jizva na pravé tváři“, „zjizvený obličej“. V JSON jsou to hodnoty `scarEye`, `scarCheek` a `scarMouth` od −1 (vpravo) do 1 (vlevo). Výrazné lícní kosti a hubené tváře vrhají stín do propadlé tváře.
 
-Kusy oblečení kromě spodního prádla mají stav: nové, obnošené, nebo záplatované. Kroužková košile, plátová zbroj, přilba a opasek záplaty nemají. Vesta a rukavice mohou mít nýty: „Odřená hnědá vesta s nýty.“ Stav i nýty mění jen povrch, střih zůstává. Do exportu GLB se jizvy, stav ani nýty nepřenášejí.
+Kusy oblečení kromě spodního prádla mají stav: nové, nebo obnošené. Záplatované kusy ze starších souborů se načtou jako obnošené. Vesta a rukavice mohou mít nýty: „Odřená hnědá vesta s nýty.“ Stav i nýty mění jen povrch, střih zůstává. Do exportu GLB se jizvy, stav ani nýty nepřenášejí.
 
 ## Styl 2D
 

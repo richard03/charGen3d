@@ -1,7 +1,7 @@
 import { countRegions } from '../packages/common/src/mesh/triangles.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { crossings } from './lib/cloth_intersections.mjs';
-import { Box3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -14,6 +14,7 @@ import { bodyPart, cuttingMap, fieldOf, hullOf, landmarks, seamRadii, waistRadii
 import { tuckAt } from '../packages/clothes/src/tuck.js';
 import { GARMENTS, WEARABLE, garmentWords, groupOf, underwear, piece } from '../packages/clothes/src/outfit.js';
 import { hasFaulds } from '../packages/clothes/src/armor.js';
+import { hairCover } from '../packages/clothes/src/gear.js';
 import { recolorOutfit } from '../generators/clothes-colors.js';
 import { randomOutfit } from '../generators/clothes.js';
 import { toggleTag } from '../packages/character/src/text/describe.js';
@@ -486,6 +487,30 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   assert.equal(wardrobe.parts.get('gambeson:tube').geometry.index.count, wardrobe.parts.get('gambeson:tube').fullIndex.count, 'Bez kroužkové košile jsou šosy celé');
 
   // Kukla obepne hlavu a nechá volný obličej.
+  // Přilba: lebka i splasklé vlasy jsou celé uvnitř zvonu a nánosník se nedotýká nosu, i když je nos velký.
+  for (const params of [{}, { noseSize: 1 }]) for (const type of ['nasal', 'kettle']) {
+    shape.apply(params); update(shape.params); body.shapeUsed = params;
+    wardrobe.update([piece('helmet', undefined, { type })]);
+    const { position: p } = wardrobe.parts.get('helmet').geometry.attributes, { size } = shape.metrics, label = `${sex} ${lod} ${type}`;
+    const { press } = hairCover(shape, 'hat'), v = new Vector3();
+    let [low, high] = [Infinity, -Infinity];
+    for (let i = 0; i < p.count; i++) { low = Math.min(low, p.getY(i)); high = Math.max(high, p.getY(i)); }
+    // Vlas kdekoli nad obrubou skončí blíž ose hlavy než plech ve stejné výšce.
+    const axis = shape.byName.get('head').pos.z, rim = type === 'nasal' ? low + 0.15 * size : low + 0.06 * size;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) < rim || p.getY(i) > high - 0.03 * size) continue;
+      const bell = Math.hypot(p.getX(i), p.getZ(i) - axis), out = 0.25 / Math.max(0.01, bell);
+      press(v.set(p.getX(i) * out, p.getY(i), axis + (p.getZ(i) - axis) * out));
+      assert.ok(v.y < p.getY(i) - 0.01 || Math.hypot(v.x, v.z - axis) < bell, `${label}: vlasy vyčnívají z přilby`);
+    }
+    if (type === 'kettle') continue;
+    const skinAt = shape.skin.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) > low + 0.05 * size || Math.abs(p.getX(i)) > 0.012 * size) continue;
+      for (let j = 0; j < skinAt.count; j++) if (Math.abs(skinAt.getY(j) - p.getY(i)) < 0.003 && Math.abs(skinAt.getX(j) - p.getX(i)) < 0.006) assert.ok(p.getZ(i) > skinAt.getZ(j), `${label}: nánosník se dotýká nosu`);
+    }
+  }
+  shape.apply({}); update(shape.params); body.shapeUsed = {};
   wardrobe.update([piece('helmet', undefined, { type: 'coif' })]);
   {
     const { position: p, skinWeight: w, skinIndex } = wardrobe.parts.get('helmet').geometry.attributes;
@@ -668,8 +693,16 @@ assert.throws(()=>loadText('Žena. Ocelová košile.'));
   const old = { ...JSON.parse(saveConfig('male', readDescription('', 'male').character)), outfit: [{ ...piece('armor'), shoulders: 'none' }] };
   assert.deepEqual(loadConfig(JSON.stringify(old)).character.outfit, [piece('armor')]);
   assert.ok(!('shoulders' in GARMENTS.armor.options));
-  // Plech se nezáplatuje. Starší záplatovaná zbroj se načte jako obnošená.
-  assert.ok(!('patched' in GARMENTS.armor.options.wear.values));
+  // Záplaty nejsou, vypadaly jako potisk. Starší záplatovaný kus se načte jako obnošený.
+  assert.ok(Object.values(GARMENTS).every(({ options }) => !('patched' in (options.wear?.values ?? {}))));
+  assert.deepEqual(loadText('Muž. Hnědý záplatovaný kabát ke kolenům.').character.outfit.at(-1), piece('coat', '#78533e', { length: 'knee', wear: 'worn' }));
+  // Přilba je kónická s nánosníkem, nebo železný klobouk s krempou. Dřívější přilba bez obojího se načte jako kónická.
+  for (const [text, options] of [['Přilba', {}], ['Otevřená přilba', {}], ['Kónická přilba', {}], ['Přilba s nánosníkem', {}], ['Železný klobouk', { type: 'kettle' }], ['Obnošený železný klobouk', { type: 'kettle', wear: 'worn' }]]) {
+    assert.deepEqual(loadText(`Muž. ${text}.`).character.outfit.at(-1), piece('helmet', undefined, options), text);
+  }
+  assert.equal(loadText('Muž. Černý klobouk.').character.outfit.at(-1).item, 'hat');
+  assert.equal(garmentWords(piece('helmet', '#292728', { type: 'kettle', wear: 'worn' })), 'Černý obnošený železný klobouk.');
+  assert.deepEqual(loadConfig(JSON.stringify({ ...old, outfit: [{ ...piece('helmet'), type: 'open' }] })).character.outfit, [piece('helmet')]);
   const mended = { ...old, outfit: [{ ...piece('armor'), wear: 'patched' }] };
   assert.deepEqual(loadConfig(JSON.stringify(mended)).character.outfit, [piece('armor', undefined, { wear: 'worn' })]);
   assert.deepEqual(loadText('Muž. Záplatovaná plátová zbroj.').character.outfit.at(-1), piece('armor', undefined, { wear: 'worn' }));
@@ -768,7 +801,7 @@ assert.deepEqual(loadText('Žena. V modré košili a červených kalhotách.').c
 assert.equal(loadText('Muž. V černých botách.').character.outfit.at(-1).color, '#292728');
 assert.deepEqual(loadText('Muž. Bez bot.').character.outfit, underwear('male'));
 assert.deepEqual(loadText('Muž. Odřená hnědá vesta s nýty, záplatované kalhoty.').character.outfit,
-  [piece('braies'), piece('trousers', undefined, { wear: 'patched' }), piece('vest', undefined, { wear: 'worn', studs: 'yes' })]);
+  [piece('braies'), piece('trousers', undefined, { wear: 'worn' }), piece('vest', undefined, { wear: 'worn', studs: 'yes' })]);
 for (const item of ['coat', 'shoes']) { // Kabát a boty nýty nemají, starší soubor s nimi se ale načte.
   assert.ok(!('studs' in piece(item)));
   assert.deepEqual(loadConfig(JSON.stringify({ ...legacy, outfit: [{ ...piece(item), studs: 'yes' }] })).character.outfit, [piece(item)]);
