@@ -88,6 +88,7 @@ export async function exportBody(body, colors) {
       mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18 });
     }
   }
+  root.position.x = root.position.z = 0; // postava může stát kdekoli na scéně, v souboru je uprostřed
   root.updateMatrixWorld(true);
   return new GLTFExporter().parseAsync(root, { binary: true });
 }

@@ -381,15 +381,11 @@ export class Hair {
   build(source, { silver = 0, thinning = 0, character = 0 } = {}, cover = null) {
     this.hat = cover?.press ?? null;
     this.hairAge.value.set(silver, thinning);
-    const { brow } = source;
     // Uzel nad obrubou klobouku nebo přilby by trčel skrz ni. Vlasy se pod ni stáhnou níž.
     const cut = cover ? { ...source.hair, tie: UNDER_HAT[source.hair.tie] ?? source.hair.tie } : source.hair;
     const groom = {
       ...source,
       hair: { ...cut, thinning, volume: cut.volume * (1 - 0.65 * thinning) },
-      brow: { ...brow, arch: clamp(brow.arch - 0.22 * character, 0, 1),
-        thick: Math.min(1, brow.thick * (1 + 0.32 * character)),
-        density: Math.min(1, brow.density * (1 + 0.18 * character) * (1 - 0.3 * thinning)) },
     };
     if (this.mesh) {
       this.mesh.removeFromParent();
@@ -405,8 +401,7 @@ export class Hair {
     this.bound = null;
     this.field = null;
     this.drawPaint(groom);
-    const browColor = new THREE.Color(source.color).lerp(new THREE.Color('#cecac2'), 0.65 * silver ** 2);
-    this.paintBrow({ ...groom, color: '#' + browColor.getHexString() });
+    this.buildBrow(source, { silver, thinning, character });
     const { hair, beard } = groom;
     if (!hasHair(hair) && !hasBeard(beard)) return;
     this.surface.update();
@@ -1081,6 +1076,16 @@ export class Hair {
   }
 
   // --- malování na kůži ---
+  // Jen obočí; účes a vousy zůstanou, jak jsou.
+  buildBrow({ brow, color }, { silver = 0, thinning = 0, character = 0 } = {}) {
+    this.paintBrow({
+      brow: { ...brow, arch: clamp(brow.arch - 0.22 * character, 0, 1),
+        thick: Math.min(1, brow.thick * (1 + 0.32 * character)),
+        density: Math.min(1, brow.density * (1 + 0.18 * character) * (1 - 0.3 * thinning)) },
+      color: '#' + new THREE.Color(color).lerp(new THREE.Color('#cecac2'), 0.65 * silver ** 2).getHexString(),
+    });
+  }
+
   paintBrow({ brow, color }) {
     const key = JSON.stringify([brow, color]);
     if (key === this.browPainted) return;

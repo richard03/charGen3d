@@ -2,7 +2,7 @@
 // Z barev vzniknou ploché kolorované plochy, ze světla stíny ve dvou stupních, a plná čerň.
 import * as THREE from 'three';
 import { EYE_MARK, HAIR_MARK, SOFT_MARK } from '@chargen/character';
-import { Toon, common, maskShader } from './toon.js';
+import { Toon, common } from './toon.js';
 
 const samples = /* glsl */`
 uniform sampler2D tFlat;
@@ -279,9 +279,9 @@ export class Comic extends Toon {
 
   // Zapne kresbu, která se s dálkou zjednodušuje, a vyhlazení: obraz se nakreslí větší a zmenší se.
   // limit: kolik bodů smí mít nejvýš.
-  seeFar(limit) {
-    this.maskPass = this.pass(maskShader, { ...this.uniforms, tSurface: { value: this.ink.texture } });
-    for (const material of [this.maskPass, this.lightPass, this.finishPass]) material.defines = { FAR: '' };
+  seeFar(limit = Infinity) {
+    super.seeFar();
+    for (const material of [this.lightPass, this.finishPass]) material.defines = { FAR: '' };
     this.limit = limit;
     this.screen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.shrinkPass = this.pass(shrinkShader, { tColor: { value: this.screen.texture }, texel: this.uniforms.texel, spread: { value: 0.5 } });

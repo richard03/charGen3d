@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  AUTOMATIC, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, DRAWING, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU,
+  AUTOMATIC, COLOR_MENU, COLOR_PARAMS, DEFAULT_BEHAVIOR, DEFAULT_COLORS, DEFAULT_HAIR, DRAWING, FACE, FACE_KEYS, FACE_TRIAL, GROOM_MENU, NO_BEARD, NO_HAIR,
   GROOM_ROWS, HAIR_PARAMS, HIDDEN, KEY_LIGHT, NATURAL_SHADOW, PARAMS, PICK_MENU, PICK_TAGS, SCAR_PARAMS, Brain, inked, ageOf, appearance, behaviorIn,
   carryGroom, createBodyLoader, difference, emptyGroom, groomFor, hasBeard,
   naturalLips, paintedColors, parseCommand, pick, pickLabel, picked, tagColor,
@@ -24,7 +24,7 @@ import { createClothesPanel } from './clothesPanel.js';
 import { createPosing } from './posing.js';
 import { Toon } from './toon.js';
 import { Comic } from './comic.js';
-import { createComicPainter } from './stageComic.js';
+import { createStagePainter } from './stagePainter.js';
 import { Realistic, studioEnvironment } from './realistic.js';
 
 // Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
@@ -44,6 +44,7 @@ const $ = (s) => document.querySelector(s);
 const canvas = $('#view');
 const words = $('#words'); // vlevo slovní popis
 const detail = $('#detail'); // vpravo táhla a podrobnosti
+const settings = $('#sceneSettings'); // nastavení zobrazení na záložce Scéna, platí pro scénu i pro editor
 const statusEl = $('#status');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -103,6 +104,8 @@ const simplify = createSimplifier();
 const bodies = createBodyLoader({ simplify, patchSkin: tuckShader, anisotropy: renderer.capabilities.getMaxAnisotropy() });
 const { surfaces } = bodies;
 
+let stage3d = null; // záložka Scéna, viz openStage
+
 // Model postavy s oblečením.
 async function loadBody(sex, lod, { wire = true, onCount = showCount } = {}) {
   return addWardrobe(await bodies.load(sex, lod, { wire, onCount }), onCount);
@@ -160,7 +163,13 @@ function regroom() {
   const covered = headCover(outfits[body.sex]);
   const { silver, thinning } = body.shape.params;
   const age = body.hair.hairAge.value;
-  if (body.groomUsed === grooms[body.sex] && body.coveredHead === covered && age.x === silver && age.y === thinning) return;
+  const [used, groom] = [body.groomUsed, grooms[body.sex]];
+  if (used && body.coveredHead === covered && age.x === silver && age.y === thinning && ['hair', 'beard', 'color'].every((k) => used[k] === groom[k])) {
+    // Změnilo se nanejvýš obočí. Účes se znovu nestaví, jinak by při tažení posuvníku poblikával.
+    if (used.brow !== groom.brow) body.hair.buildBrow(groom, body.shape.params);
+    body.groomUsed = groom;
+    return;
+  }
   body.coveredHead = covered;
   body.hair.build(grooms[body.sex], body.shape.params, hairCover(body.shape, covered));
   body.groomUsed = grooms[body.sex];
@@ -198,8 +207,22 @@ let brainFor = null;
 function ensureBrain(who) {
   if (brainFor === who) return;
   brainFor = who;
-  brain = new Brain();
+  brain = new Brain({ still: section === 'head' });
   moveFollow(0, 0);
+}
+/** Otevřená záložka. @type {'stage' | 'body' | 'head'} */
+let section = 'stage';
+// Na záložce Hlava postava jen klidně a rovně stojí, z chování zůstává výraz podle nálady.
+const behaviorShown = (who) => (section === 'head'
+  ? { ...DEFAULT_BEHAVIOR, mood: behaviors[who].mood, posture: 'upright', restlessness: 'calm' } : behaviors[who]);
+const expression = () => (section === 'head' && brain ? { ...brain.face, dart: 0 } : brain?.face ?? 0);
+// Postava se vrátí doprostřed a zapomene, co právě dělala.
+function restartBrain() {
+  brainFor = null;
+  if (body?.sex !== sex) return; // mozek dostane, až se načte model
+  ensureBrain(sex);
+  brain.setBehavior(behaviorShown(sex));
+  brain.setRig(body.rig);
 }
 
 function moveFollow(x, z) {
@@ -231,69 +254,84 @@ function setTris(change) {
     }
     number.value = tris[part] === Infinity ? '' : tris[part]; // prázdné pole ukazuje „plný“
   }
-  for (const b of detail.querySelectorAll('[data-lod]')) {
+  for (const b of settings.querySelectorAll('[data-lod]')) {
     b.setAttribute('aria-pressed', trisRows.every(({ part }) => LEVELS[b.dataset.lod][part] === tris[part]));
   }
 }
 
-function limitCover() {
-  body.hair.budget = tris.hair;
-  body.wardrobe.budget = tris.clothes;
+function limitCover(b) {
+  b.hair.budget = tris.hair;
+  b.wardrobe.budget = tris.clothes;
 }
+// Jemnější zdroj má další prstence víček i při běžném rozpočtu.
+const lodFor = ({ body: trunk, face }) => (trunk + face >= 5000 ? 1 : 0);
+// Všechny načtené modely: v editoru i na scéně.
+const allBodies = () => [body, ...stage3d?.bodies ?? []].filter(Boolean);
 
 // Vlasy a oděvy se zjednoduší na místě, tělo a hlava potřebují nový podklad.
 let skinTris = '';
 function useTris() {
   const skin = `${tris.body} ${tris.face}`;
-  if (body) {
-    limitCover();
-    body.hair.reduce();
-    body.wardrobe.reduceClothes();
+  for (const b of allBodies()) {
+    limitCover(b);
+    b.hair.reduce();
+    b.wardrobe.reduceClothes();
   }
-  if (skin !== skinTris) refresh();
+  if (skin === skinTris) return;
+  refresh();
+  stage3d?.rebuild();
 }
 
 function applyLook() {
   if (!body) return;
-  brain?.setBehavior(behaviors[body.sex]);
+  brain?.setBehavior(behaviorShown(body.sex));
   body.wardrobe.update(outfits[body.sex]);
-  const surface = String(new FormData(detail).get('surface'));
-  for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
-  if (body.wire) body.wire.visible = $('#wire').checked;
-  body.eyes.realism.value = toon.enabled || comic.enabled ? 0 : 1;
   body.paint({ shape: shapes[body.sex], colors: colors[body.sex], drawing: drawings[body.sex] });
-  body.hair.show(surface === 'normal' ? surfaces.normal : null);
+  showSurface(body);
+}
+// Povrch, síť polygonů a oči podle nastavení zobrazení.
+function showSurface(b) {
+  const surface = String(new FormData(settings).get('surface'));
+  for (const m of b.skins) m.material = surface === 'clay' ? b.hair.skinMaterial : surfaces[surface];
+  if (b.wire) b.wire.visible = $('#wire').checked;
+  b.eyes.realism.value = toon.enabled || comic.enabled ? 0 : 1;
+  b.hair.show(surface === 'normal' ? surfaces.normal : null);
 }
 
-function showCount() {
-  if (!body) return;
-  const count = (n) => n.toLocaleString('cs-CZ');
+const inCzech = (n) => n.toLocaleString('cs-CZ');
+// Kolik trojúhelníků je z postavy vidět, po částech.
+function countOf(b) {
   const size = (geometry) => geometry.index.count / 3;
-  const shown = { body: 0, face: 0, hair: body.hair.triangles, clothes: 0 };
-  for (const { mesh } of body.meshes) {
-    if (!body.skins.includes(mesh)) { shown.face += size(mesh.geometry); continue; }
-    const [trunk, head] = countRegions(mesh.geometry.index.array, body.shape.regions);
+  const shown = { body: 0, face: 0, hair: b.hair.triangles, clothes: 0 };
+  for (const { mesh } of b.meshes) {
+    if (!b.skins.includes(mesh)) { shown.face += size(mesh.geometry); continue; }
+    const [trunk, head] = countRegions(mesh.geometry.index.array, b.shape.regions);
     shown.body += trunk;
     shown.face += head;
   }
-  for (const mesh of body.wardrobe.parts.values()) shown.clothes += size(mesh.geometry);
+  for (const mesh of b.wardrobe.parts.values()) shown.clothes += size(mesh.geometry);
   // Průsvitné konečky a neprůhledné jádro sdílejí jednu geometrii.
-  const total = count(Object.values(shown).reduce((a, b) => a + b));
-  statusEl.textContent = `${total} trojúhelníků celkem`;
-  for (const { part, shown: cell } of trisRows) cell.textContent = count(shown[part]);
-  $('#triangleCounts').textContent = `Celkem ${total}`;
+  return { shown, total: Object.values(shown).reduce((a, c) => a + c) };
+}
+function showCount() {
+  if (body) statusEl.textContent = `${inCzech(countOf(body).total)} trojúhelníků celkem`;
+}
+// Totéž pro postavu vybranou na scéně.
+function showStageCount() {
+  const person = stage3d?.selected;
+  const counted = person?.body && countOf(person.body);
+  for (const { part, shown: cell } of trisRows) cell.textContent = counted ? inCzech(counted.shown[part]) : '–';
+  $('#triangleCounts').textContent = counted ? `${person.name} celkem ${inCzech(counted.total)}` : 'Počet, který je vidět, se ukáže u vybrané postavy.';
 }
 
 async function refresh() {
   const target = { ...tris };
   skinTris = `${target.body} ${target.face}`;
   const who = sex;
-  // Jemnější zdroj má další prstence víček i při běžném rozpočtu.
-  const lod = target.body + target.face >= 5000 ? 1 : 0;
   const id = ++request;
   statusEl.textContent = 'Načítám model…';
   try {
-    const b = await getBody(who, lod);
+    const b = await getBody(who, lodFor(target));
     if (id !== request) return; // mezitím byla zvolena jiná varianta
     const indices = await b.reduce(target);
     if (id !== request) return;
@@ -304,7 +342,7 @@ async function refresh() {
     b.root.rotation.set(0, brain.body.yaw, 0);
     stage.add(b.root);
     body = b;
-    limitCover();
+    limitCover(b);
     reshape();
     regroom();
     brain.setRig(b.rig);
@@ -345,7 +383,7 @@ function aimZoom() {
   const distance = controls.getDistance();
   const from = lastDistance;
   lastDistance = distance;
-  if (from === null || manual || !body || Math.abs(distance - from) < 1e-4) return;
+  if (from === null || manual || section === 'head' || !body || Math.abs(distance - from) < 1e-4) return;
   let goal;
   let part; // kolik ze zbývající cesty k cíli tenhle krok ujel
   if (distance < from) {
@@ -365,30 +403,37 @@ function aimZoom() {
 
 // Přiblíží obličej postavy zepředu, ať stojí a kouká kamkoli.
 function viewFace() {
-  if (!body) { setView('head'); return; }
   const head = facePoint();
   const yaw = body.root.rotation.y + 0.45;
-  const distance = 0.2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const distance = Math.max(0.2, 0.13 / camera.aspect) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   controls.target.copy(head);
   camera.position.set(Math.sin(yaw), 0.05, Math.cos(yaw)).multiplyScalar(distance).add(head);
+}
+function viewBody() {
+  const { point, distance } = bodyFrame();
+  controls.target.copy(point);
+  camera.position.set(0, 0, distance).add(point);
+}
+
+// Výchozí pohled otevřené záložky. Na obličej se kamera zaměří, až bude načtený model (followFace).
+let faceAt = null; // kde byl obličej v posledním snímku, null = kamera na něj ještě nemíří
+function resetView() {
+  faceAt = null;
+  controls.maxDistance = section === 'head' ? 1.6 : 8;
+  if (section !== 'head') viewBody();
   controls.update();
   lastDistance = null;
 }
-
-function setView(name) {
-  if (name === 'face') { viewFace(); return; }
-  const head = name === 'head';
-  const dir = { front: [0, 0, 1], side: [1, 0, 0], back: [0, 0, -1], head: [0.35, 0, 1] }[name];
-  const { point, distance } = bodyFrame();
-  let dist = distance;
-  if (head) {
-    dist = Math.max(0.5, 0.4 / camera.aspect) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    point.setY(1.55 * (body?.shape.metrics.height / 1.68 || 1));
-  }
-  controls.target.copy(point);
-  camera.position.fromArray(dir).normalize().multiplyScalar(dist).add(controls.target);
-  controls.update();
-  lastDistance = null;
+// Na záložce Hlava se kamera drží hlavy, i když postava změní výšku nebo držení.
+function followFace() {
+  if (section !== 'head' || body?.sex !== sex || brainFor !== sex) return;
+  const point = facePoint();
+  if (faceAt) {
+    const moved = point.clone().sub(faceAt);
+    controls.target.add(moved);
+    camera.position.add(moved);
+  } else viewFace();
+  faceAt = point;
 }
 
 function setLight() {
@@ -455,7 +500,7 @@ function setSex(value) {
   for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name=sex]'))) input.checked = input.value === value;
   if (value === sex) return false;
   sex = value;
-  setView('front');
+  resetView();
   refresh();
   syncPanels(); // panely ukážou novou postavu hned, model se ještě načítá
   return true;
@@ -537,19 +582,21 @@ function syncPanels() {
 
 for (const panel of [words, detail]) panel.addEventListener('change', (e) => {
   if (e.target.name === 'sex') switchSex(e.target.value);
-  else if (!e.target.closest('#detailSettings')) syncPanels();
-  else if (e.target.dataset.tris) {
-    if (e.target.type === 'number') setTris({ [e.target.dataset.tris]: e.target.value ? Number(e.target.value) : Infinity });
-    useTris();
-  } else applyLook();
+  else if (e.target !== config) syncPanels();
 });
-for (const panel of [words, detail, $('#views')]) panel.addEventListener('click', (e) => {
-  if (e.target.dataset.view) setView(e.target.dataset.view);
-  if (e.target.dataset.side) showSide(e.target.dataset.side);
-  if (e.target.dataset.lod) {
-    setTris(LEVELS[e.target.dataset.lod]);
+settings.addEventListener('change', ({ target }) => {
+  if (target.dataset.tris) {
+    if (target.type === 'number') setTris({ [target.dataset.tris]: target.value ? Number(target.value) : Infinity });
     useTris();
-  }
+  } else for (const b of allBodies()) showSurface(b);
+});
+settings.addEventListener('click', (e) => {
+  if (!e.target.dataset.lod) return;
+  setTris(LEVELS[e.target.dataset.lod]);
+  useTris();
+});
+for (const panel of [words, detail]) panel.addEventListener('click', (e) => {
+  if (e.target.dataset.side) showSide(e.target.dataset.side);
 });
 // Na úzké obrazovce je vidět jen jeden panel.
 function showSide(side) {
@@ -571,7 +618,7 @@ function syncRenderStyle() {
   toon.enabled = look === 'toon';
   comic.enabled = look === 'comic';
   grid.visible = look === 'real';
-  if (body) body.eyes.realism.value = look === 'real' ? 1 : 0;
+  for (const b of allBodies()) b.eyes.realism.value = look === 'real' ? 1 : 0;
   inked.value = look === 'comic' ? 1 : 0;
   setLight();
 }
@@ -585,6 +632,7 @@ $('#codexFace').addEventListener('change', async (e) => {
   FACE_TRIAL.codex = e.target.checked;
   for (const b of await Promise.all(cache.values())) b.shapeUsed = undefined;
   queueShape();
+  stage3d?.rebuild();
 });
 addEventListener('resize', resize);
 
@@ -592,47 +640,42 @@ const posing = createPosing({ scene, camera, canvas });
 
 // Na kartě Kostra se pózuje ručně, jinak postavu řídí mozek.
 let manual = false;
-// Oba panely mají stejné karty: Vzhled (Tělo, Obličej, Vlasy, Barvy) a Oblečení (skupiny kusů) a drží
-// stejné téma. Pravý panel má navíc Kostru pod Vzhledem a Nastavení, levý Chování; druhý panel pak ukazuje, co ukazoval naposledy.
-const TOPICS = ['Shape', 'Face', 'Hair', 'Color'];
-const BODY_TABS = [...TOPICS, 'Rig'];
+// Karty levého (pane) a pravého (detail) panelu na záložkách Postava a Hlava. Panely drží stejné téma;
+// když ho jeden nemá, ukazuje dál, co ukazoval naposledy.
+const TABS = {
+  body: { pane: ['Shape', 'Outfit', 'Behavior'], detail: ['Shape', 'Outfit', 'Rig'] },
+  head: { pane: ['Face', 'Hair', 'Color'], detail: ['Face', 'Hair', 'Color'] },
+};
 const WEAR_TABS = ['Over', 'Armor', 'Extra', 'Under'];
-const MAIN = ['Character', 'Outfit', 'Settings'];
-let main = 'Character'; // karta pravého panelu
-let leftMain = 'Character';
-let topic = 'Shape'; // téma postavy v levém panelu
-let bodyTab = 'Shape'; // totéž vpravo, kde může být i Kostra
-let wearTab = 'Over';
-function selectTab(list, pane, tab, name) {
+const TAB_ID = { pane: 'tab', detail: 'detailTab' };
+const SIDES = /** @type {('pane' | 'detail')[]} */ (Object.keys(TAB_ID));
+const openTabs = { body: { pane: 'Shape', detail: 'Shape' }, head: { pane: 'Face', detail: 'Face' } };
+const allTabs = (side) => [...new Set([...TABS.body[side], ...TABS.head[side]])];
+function selectTab(list, side, name) {
   for (const t of list) {
-    $(`#${pane}${t}`).hidden = t !== name;
-    $(`#${tab}${t}`).setAttribute('aria-selected', t === name);
+    $(`#${side}${t}`).hidden = t !== name;
+    $(`#${TAB_ID[side]}${t}`).setAttribute('aria-selected', t === name);
   }
 }
-// name: hlavní karta (Character, Outfit, Settings), téma postavy, Rig, nebo skupina oblečení.
-function showTab(name) {
-  if (TOPICS.includes(name)) [topic, bodyTab, main] = [name, name, 'Character'];
-  else if (name === 'Rig') [bodyTab, main] = [name, 'Character'];
-  else if (WEAR_TABS.includes(name)) [wearTab, main] = [name, 'Outfit'];
-  else if (name === 'Behavior') bodyTab = topic; // chování řídí mozek, ruční póza proto skončí
-  else main = name;
-  if (name === 'Behavior') leftMain = name;
-  else if (main !== 'Settings') leftMain = main;
-  manual = main === 'Character' && bodyTab === 'Rig';
-  selectTab(MAIN, 'detail', 'detailTab', main);
-  selectTab(['Character', 'Outfit', 'Behavior'], 'pane', 'tab', leftMain);
-  selectTab(BODY_TABS, 'detail', 'detailTab', bodyTab);
-  selectTab(TOPICS, 'pane', 'tab', topic);
-  for (const side of ['pane', 'detail']) selectTab(WEAR_TABS, side, side === 'pane' ? 'tab' : 'detailTab', wearTab);
+function syncTabs() {
+  if (section === 'stage') return;
+  for (const side of SIDES) {
+    selectTab(allTabs(side), side, openTabs[section][side]);
+    for (const t of allTabs(side)) $(`#${TAB_ID[side]}${t}`).hidden = !TABS[section][side].includes(t);
+  }
+  manual = section === 'body' && openTabs.body.detail === 'Rig';
   posing.setActive(manual);
 }
-$('#tabCharacter').addEventListener('click', () => showTab(topic));
-$('#tabOutfit').addEventListener('click', () => showTab('Outfit'));
-$('#tabBehavior').addEventListener('click', () => showTab('Behavior'));
-for (const t of MAIN) $(`#detailTab${t}`).addEventListener('click', () => showTab(t));
-for (const t of TOPICS) $(`#tab${t}`).addEventListener('click', () => showTab(t));
-for (const t of BODY_TABS) $(`#detailTab${t}`).addEventListener('click', () => showTab(t));
-for (const t of WEAR_TABS) for (const id of [`#tab${t}`, `#detailTab${t}`]) $(id).addEventListener('click', () => showTab(t));
+function showTab(name) {
+  const open = openTabs[section];
+  for (const side of SIDES) if (TABS[section][side].includes(name)) open[side] = name;
+  if (name === 'Behavior' && open.detail === 'Rig') open.detail = 'Shape'; // chování řídí mozek, ruční póza proto skončí
+  syncTabs();
+}
+for (const side of SIDES) {
+  for (const t of allTabs(side)) $(`#${TAB_ID[side]}${t}`).addEventListener('click', () => showTab(t));
+  for (const t of WEAR_TABS) $(`#${TAB_ID[side]}${t}`).addEventListener('click', () => { for (const both of SIDES) selectTab(WEAR_TABS, both, t); });
+}
 
 // --- tvar postavy a obličeje ---
 /**
@@ -650,7 +693,9 @@ function shapeRow([key, label, hint, min = -1, max = 1], box) {
   const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step: 0.01, value: 0 });
   input.addEventListener('input', () => {
     const value = key === 'age' ? ageOf(Number(input.value)) : Math.abs(input.value) < 0.04 ? 0 : Number(input.value); // střed se přichytí
+    const before = shapes[sex].age;
     shapes[sex] = { ...shapes[sex], [key]: value };
+    drawings[sex] = agedDrawing(before);
     queueShape(true);
   });
   if (key === 'age') Object.assign(input, { min: 18, max: 90, step: 1, value: 30 });
@@ -664,10 +709,17 @@ function shapeRow([key, label, hint, min = -1, max = 1], box) {
   return { key, input, output };
 }
 
+// Kresba tváře po změně věku v panelu: vrásky starce mladíkovi nezůstanou.
+const agedDrawing = (before, age = shapes[sex].age) => keepDrawing(drawings[sex], randomDrawing(sex, age), before, age);
+
 const shapeRows = PARAMS.map((param) => shapeRow(param, $('#shapeParams')));
+shapeRows.push(shapeRow(PARAMS.find(([key]) => key === 'age'), $('#faceAge')));
 // Části obličeje a vlasů v pravém panelu se rozbalují, aby byly posuvníky přehledné.
 // Levý panel: každá vlastnost postavy je jeden výběr. Volba je výraz z popisu, výchozí volba žádný.
 const PICKS = [];
+// Obočí nakreslené z předlohy (Textura obočí) by ve stylu 2D zakrylo to nastavené. Kdo nastavuje tvar obočí, chce vidět svoje.
+const BROW_PICKS = new Set(PICK_MENU.hair.find(({ key }) => key === 'brow').rows);
+const ownBrows = (/** @type {any} */ { brows, ...rest }) => rest;
 function pickGroups(box, groups) {
   return groups.map((group) => {
     const set = Object.assign(document.createElement('fieldset'), { className: 'pickset' });
@@ -684,7 +736,9 @@ function pickGroups(box, groups) {
       if (row.none) options.unshift(new Option(row.none, '')); // věk výchozí volbu nemá
       select.append(...options);
       select.addEventListener('change', () => {
-        setCharacter(pick(character(), row, select.value));
+        const next = pick(character(), row, select.value);
+        if (next.drawing === drawings[sex]) next.drawing = agedDrawing(shapes[sex].age, next.shape.age);
+        setCharacter(BROW_PICKS.has(row) ? { ...next, drawing: ownBrows(next.drawing) } : next);
         syncDescription();
         queueShape();
       });
@@ -702,6 +756,9 @@ function pickGroups(box, groups) {
   });
 }
 pickGroups($('#paneShape'), PICK_MENU.shape);
+// Věk a barva kůže mění tělo i obličej, proto jsou na obou záložkách.
+pickGroups($('#paneShape'), [{ title: '', rows: PICK_MENU.color[0].rows.filter((row) => row.color === 'skin') }]);
+pickGroups($('#paneFace'), [{ title: '', rows: PICK_MENU.shape[0].rows.filter((row) => row.age) }]);
 const faceSets = new Map(pickGroups($('#paneFace'), PICK_MENU.face).map(({ group, set }) => [group.key, set]));
 function partOf(box, title, content) {
   const part = document.createElement('details');
@@ -766,7 +823,9 @@ const BODY_KEYS = PARAMS.map(([key]) => key);
 const HAIR_KEYS = HAIR_PARAMS.map(([key]) => key);
 const COLOR_KEYS = COLOR_PARAMS.map(([key]) => key);
 const resetShape = (keys) => {
+  const before = shapes[sex].age;
   shapes[sex] = Object.fromEntries(Object.entries(shapes[sex]).filter(([k]) => !keys.includes(k)));
+  drawings[sex] = agedDrawing(before);
   queueShape();
 };
 $('#shapeReset').addEventListener('click', () => resetShape(BODY_KEYS));
@@ -799,38 +858,41 @@ for (const { group, set } of pickGroups($('#paneHair'), PICK_MENU.hair)) if (gro
 const HAIR_ROWS = GROOM_MENU.flatMap(({ key, title }) => {
   const inner = partOf($('#hairParams'), title, []);
   if (key === 'beard') ONLY.push({ sex: 'male', element: inner.parentElement });
-  const controls = GROOM_ROWS[key].map(([label, , get, set]) => {
+  const controls = GROOM_ROWS[key].map(([label, , get, set, works]) => {
     const row = Object.assign(document.createElement('label'), { className: 'dof' });
     const output = document.createElement('output');
     /** @type {any} */
     const input = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1, step: 0.01 });
     input.addEventListener('input', () => {
       setGroom(sex, set(grooms[sex], Number(input.value)));
+      if (key === 'brow') drawings[sex] = ownBrows(drawings[sex]);
       queueShape();
     });
     row.append(Object.assign(document.createElement('span'), { textContent: label }), output, input);
     inner.append(row);
-    return { get, input, output };
+    return { get, works, row, input, output };
   });
   if (key === 'hair') for (const param of HAIR_PARAMS) shapeRows.push(shapeRow(param, inner));
   return controls;
 });
 function syncHair() {
-  for (const { get, input, output } of HAIR_ROWS) {
+  for (const { get, works, row, input, output } of HAIR_ROWS) {
     const value = get(grooms[sex]);
+    input.disabled = !works(grooms[sex]);
+    row.title = input.disabled ? 'U tohoto účesu, vousů nebo obočí nemá vliv' : '';
     input.value = value;
     output.textContent = String(Math.round(value * 100));
   }
 }
 
 $('#hairReset').addEventListener('click', () => {
-  grooms[sex] = { ...emptyGroom(), color: grooms[sex].color };
+  grooms[sex] = { ...grooms[sex], hair: { ...NO_HAIR }, beard: { ...NO_BEARD } }; // obočí a barva zůstanou
   resetShape(HAIR_KEYS);
 });
 
 // --- barvy ---
 pickGroups($('#paneColor'), PICK_MENU.color);
-const COLOR_INPUTS = COLOR_MENU.map(({ part, title }) => {
+function colorInput({ part, title }, box) {
   const own = Object.assign(document.createElement('label'), { className: 'row' });
   const label = document.createElement('span');
   const input = Object.assign(document.createElement('input'), { type: 'color' });
@@ -839,9 +901,11 @@ const COLOR_INPUTS = COLOR_MENU.map(({ part, title }) => {
     queueShape();
   });
   own.append(label, input);
-  $('#colorParams').append(own);
+  box.append(own);
   return { part, title, input, label };
-});
+}
+const COLOR_INPUTS = COLOR_MENU.map((row) => colorInput(row, $('#colorParams')));
+COLOR_INPUTS.push(colorInput(COLOR_MENU.find(({ part }) => part === 'skin'), $('#shapeParams')));
 
 for (const param of [...COLOR_PARAMS, ...SCAR_PARAMS]) shapeRows.push(shapeRow(param, $('#colorParams')));
 /** @type {any} */
@@ -1128,7 +1192,11 @@ function replaceShapeKeys(fresh, keys) {
   }
   return shape;
 }
-RANDOM.Shape = () => randomPart({ shape: replaceShapeKeys(randomBody(sex), BODY_KEYS) });
+RANDOM.Shape = () => {
+  /** @type {any} */
+  const shape = replaceShapeKeys(randomBody(sex), BODY_KEYS);
+  randomPart({ shape, drawing: agedDrawing(shapes[sex].age, shape.age) });
+};
 RANDOM.Face = () => randomPart({ shape: randomFace(sex, shapes[sex]), drawing: randomDrawing(sex, shapes[sex].age) });
 RANDOM.Hair = () => {
   const { groom, shape } = randomHair(sex);
@@ -1149,8 +1217,12 @@ RANDOM.behavior = () => {
 RANDOM.Dye = () => wearOutfit(recolorOutfit(outfits[sex]));
 for (const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-random]'))) button.onclick = RANDOM[button.dataset.random];
 $('#loadPerson').onclick = () => $('#personFile').click();
-$('#savePerson').onclick = () => download(saveConfig(sex, character()), 'postava.json', 'application/json');
+$('#savePerson').onclick = () => {
+  const { sex: who, character: saved } = stage3d.selected.look;
+  download(saveConfig(who, saved), 'postava.json', 'application/json');
+};
 $('#personFile').onchange = async (e) => {
+  const person = stage3d.selected;
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
@@ -1159,6 +1231,8 @@ $('#personFile').onchange = async (e) => {
     const contents = await file.text();
     const json = contents.trimStart().startsWith('{');
     const saved = json ? loadConfig(contents) : loadText(contents);
+    // Načtení je úprava jako každá jiná: projde editorem, takže jde vzít zpět na záložce Postava.
+    editPerson(person);
     // JSON je přesná postava, text jen popis: co neříká, doplní engine.
     if (!json) {
       seed = newSeed();
@@ -1166,16 +1240,18 @@ $('#personFile').onchange = async (e) => {
       saved.character = completeCharacter(saved.character, saved.sex, /** @type {import('@chargen/character').Description} */ (saved).ops, seed);
     }
     replacePerson(saved.sex, saved.character, json ? null : contents.trim()); // text zůstane, jak byl napsaný
+    finishEditing();
     report('Postava načtena.');
   } catch (error) { report(error.message); }
 };
 $('#exportGlb').onclick = async () => {
   const button = $('#exportGlb');
+  const { body: model, look } = stage3d.selected;
   button.disabled = true;
   try {
     const { exportBody } = await import('@chargen/character/export');
-    if (!body || body.sex !== sex || shapeQueued) throw new Error('Počkejte na načtení postavy.');
-    const glb = await exportBody(body, colors[sex]);
+    if (!model) throw new Error('Počkejte na načtení postavy.');
+    const glb = await exportBody(model, look.character.colors);
     download(glb, 'postava.glb', 'model/gltf-binary');
     report('GLB obsahuje kostru, aktuální pózu a zjednodušené materiály.');
   } catch (error) { report(error.message); }
@@ -1184,20 +1260,23 @@ $('#exportGlb').onclick = async () => {
 
 // Model postavy pro scénu.
 async function createStageCharacter({ sex, character: { shape, groom, colors, drawing, outfit } }) {
-  const model = await loadBody(sex, 0, { wire: false, onCount: () => {} });
+  const target = { ...tris };
+  const model = await loadBody(sex, lodFor(target), { wire: false, onCount: showStageCount });
+  model.setIndices(await model.reduce(target));
+  limitCover(model);
   model.setLook({ shape, groom, colors, drawing }, hairCover(model.shape, headCover(outfit)));
   model.wardrobe.update(outfit);
+  showSurface(model);
   return model;
 }
 
-// --- záložky Scéna a Postava ---
-// Na záložce Postava se upravuje vybraná postava ze scény. Její rozdělaný stav (napsaný popis, historie kroků)
+// --- záložky Scéna, Postava a Hlava ---
+// Na záložkách Postava a Hlava se upravuje vybraná postava ze scény. Její rozdělaný stav (napsaný popis, historie kroků)
 // si aplikace pamatuje, dokud postavu nezmění JSON scény.
 const generator = $('#generator');
 const stageView = $('#stageView');
 const sectionTabs = [.../** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-section]'))];
 const sessions = new WeakMap(); // postava → { look, state, remember }
-let stage3d = null;
 let edited = null;
 
 const newLook = () => ({ sex: 'male', character: newCharacter('male') });
@@ -1231,7 +1310,6 @@ function editPerson(person) {
     remember = historyOf(snapshot(), restore);
   }
   report('');
-  setView('front');
 }
 function finishEditing() {
   if (!edited) return;
@@ -1244,20 +1322,28 @@ function finishEditing() {
   sessions.set(edited, { look: edited.look, state, remember });
   edited = null;
 }
+/** @param {'stage' | 'body' | 'head'} name */
 function showSection(name) {
   const onStage = name === 'stage';
-  if (onStage !== generator.hidden) {
-    if (onStage) finishEditing();
-    else if (!stage3d?.selected) return;
-    else editPerson(stage3d.selected);
+  if (!onStage && !edited && !stage3d?.selected) return;
+  const before = section;
+  section = name;
+  if (onStage) finishEditing();
+  else {
+    if (!edited) editPerson(stage3d.selected);
+    if (name !== before) reply.textContent = '';
+    generator.dataset.section = name;
   }
+  if ((before === 'head') !== (name === 'head')) restartBrain();
+  syncTabs();
+  if (!onStage) resetView(); // i další kliknutí na otevřenou záložku vrátí výchozí pohled
   generator.hidden = onStage;
   stageView.hidden = !onStage;
   $('#editedName').textContent = edited?.name ?? '';
   $('#editedName').hidden = !edited;
   for (const tab of sectionTabs) tab.setAttribute('aria-pressed', String(tab.dataset.section === name));
 }
-for (const tab of sectionTabs) tab.addEventListener('click', () => showSection(tab.dataset.section));
+for (const tab of sectionTabs) tab.addEventListener('click', () => showSection(/** @type {'stage' | 'body' | 'head'} */ (tab.dataset.section)));
 
 async function openStage() {
   const status = $('#stageStatus');
@@ -1267,17 +1353,23 @@ async function openStage() {
     stage3d = createStage(stageView, {
       format,
       createCharacter: createStageCharacter,
-      createPainter: createComicPainter(() => comic.enabled), // stejný styl jako v editoru
+      createPainter: createStagePainter(() => ({ look: $('input[name=look]:checked').value, tone: $('input[name=tone]:checked').value, light: Number($('#light').value) })),
       newLook,
       people: openingPeople(),
+      onLoad: showStageCount,
       onSelect(person) {
-        const tab = sectionTabs.find((t) => t.dataset.section === 'generator');
-        tab.disabled = !person;
-        tab.title = person ? `Upravit postavu ${person.name}` : 'Nejdřív na scéně vyberte nebo přidejte postavu';
+        report('');
+        showStageCount();
+        for (const tab of sectionTabs) {
+          if (tab.dataset.section === 'stage') continue;
+          tab.disabled = !person;
+          tab.title = person ? `${tab.dataset.section === 'head' ? 'Upravit hlavu postavy' : 'Upravit postavu'} ${person.name}` : 'Nejdřív na scéně vyberte nebo přidejte postavu';
+        }
       },
-      onAdd: () => showSection('generator'),
+      onAdd: () => showSection('body'),
     });
     status.textContent = '';
+    showStageCount();
   } catch (error) {
     console.error(error);
     status.textContent = '3D scénu se nepodařilo otevřít.';
@@ -1297,7 +1389,7 @@ function sendCommand(text) {
     lastCommand = { text, at: performance.now() };
     told = true;
   }
-  if (told && manual) showTab(topic);
+  if (told && manual) showTab('Shape');
   const parts = [];
   if (told) parts.push('Rozumím.');
   if (missing.size) parts.push(`${[...missing].join(' a ')} teď není ve scéně.`);
@@ -1318,7 +1410,7 @@ $('#command').addEventListener('click', (e) => {
 
 resize();
 setLight();
-setView('front');
+resetView();
 setTris(tris);
 refresh();
 openStage();
@@ -1373,7 +1465,8 @@ renderer.setAnimationLoop((now) => {
     moveFollow(brain.body.x, brain.body.z);
   }
   // I při ručním pózování musí vlasy reagovat na novou polohu kostí.
-  body?.update(timer.getDelta(), { mind: brain, still: manual, face: brain?.face ?? 0 });
+  body?.update(timer.getDelta(), { mind: brain, still: manual, face: expression() });
+  followFace();
   controls.update();
   aimZoom();
   posing.update();

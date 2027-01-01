@@ -21,15 +21,23 @@ Funkce, kterou za běhu potřebuje víc balíčků, patří do `packages/common`
 
 ## Scéna
 
-Aplikace se otevře na záložce **Scéna**, kde stojí Adam, Barbora, Cyril, David a Eva s náhodným vzhledem, oblečením a chováním. Křížek vedle jména postavu ze scény odebere. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložka Postava vždy upravuje postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
+Aplikace se otevře na záložce **Scéna**, kde stojí Adam, Barbora, Cyril, David a Eva s náhodným vzhledem, oblečením a chováním. Křížek vedle jména postavu ze scény odebere. Tlačítko **Přidat postavu** se zeptá na jméno a přepne na záložku **Postava**, kde se nová postava upravuje. Záložky Postava a **Hlava** vždy upravují postavu vybranou na scéně a změny se po návratu na scéně projeví. Každá postava má vlastní historii kroků zpět.
 
 Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běží. Příkaz „běž“ ji rozběhne rovně, dokud neřeknete „stůj“ nebo nenarazí na překážku. Když za běhu kliknete jinam, bez zastavení zatočí a doběhne tam. Otočí se jedním krokem: hlava jde napřed a stojná noha se protočí na špičce. Před chůzí je otočení součástí vykročení. Chůze i běh vycházejí z veřejných měření skutečných lidí (`packages/character/src/behavior/gait.js`): odvíjení chodidel, ohyb kolen a pohyb pánve se mění s délkou kroku. Při běhu tempo a styl chůze neplatí. Kulhání, belhání, vrávorání a nálada běh zpomalují nebo mění.
 
 Pole **Scéna (JSON)** popisuje celou scénu a jde upravovat. V seznamu `characters` má každá postava jedinečné jméno `name`, místo `position` (`x` a `z` v metrech od středu), natočení `rotation` ve stupních a úplný vzhled `config` ve stejném tvaru jako JSON postavy. Smazáním položky postava ze scény zmizí. Scéna se mezi spuštěními neukládá, zkopírujte si ji z tohoto pole.
 
+V pravém panelu je nahoře JSON scény a pod ním dvě karty. **Postavy** mají seznam postav a tlačítka **Načíst TXT/JSON**, **Uložit JSON** a **Export GLB** pro vybranou postavu. **Nastavení** má počty trojúhelníků, povrch, podání barev, světlo a síť polygonů. Platí pro scénu i pro záložky Postava a Hlava, stejně jako styl obrazu vpravo nahoře na scéně. Nikam se neukládá. Příkazy pro vybranou postavu jsou dole uprostřed.
+
+## Postava a Hlava
+
+Na obou záložkách je vlevo nahoře textový popis celé postavy a vpravo nahoře její přesná konfigurace v JSON, kterou jde upravovat. Záložka **Postava** má tělo, oblečení, chování, kostru a příkazy. Záložka **Hlava** má obličej, vlasy s vousy, barvy a předlohy. Věk a barva kůže mění tělo i obličej, proto jsou na obou. Kliknutí na otevřenou záložku vrátí výchozí pohled.
+
+Na záložce Hlava je vidět hlava zblízka a kamera se jí drží, i když se změní výška postavy. Postava tam jen rovně stojí a dýchá: nechodí, nerozhlíží se, nehrbí se ani neplní příkazy (`still` v `brain.js`). Z chování se projeví jen výraz podle nálady. Nastavené chování se tím nemění, na ostatních záložkách platí dál.
+
 ## Hlášení problémů
 
-Při `npm run dev` je na záložce Postava vpravo nahoře tlačítko **Nahlásit problém**. Vyfotí postavu z aktuálního pohledu, obličej a celou postavu zepředu a z boku, zeptá se, co je špatně, a uloží hlášení jako složku do `chyby/nahlášeno`. Je v ní popis, JSON postavy, snímky a přesný stav (póza, kamera, styl, verze kódu).
+Při `npm run dev` je na záložkách Postava a Hlava vpravo nahoře tlačítko **Nahlásit problém**. Vyfotí postavu z aktuálního pohledu, obličej a celou postavu zepředu a z boku, zeptá se, co je špatně, a uloží hlášení jako složku do `chyby/nahlášeno`. Je v ní popis, JSON postavy, snímky a přesný stav (póza, kamera, styl, verze kódu).
 
 Claude Code pak na „oprav nahlášené chyby“ hlášení vyřídí podle `.claude/skills/oprav-chyby`. Opravená přesune do `chyby/opraveno` se snímky před a po (`porovnání.png`), nejasná do `chyby/k rozhodnutí` s otázkou v `popis.md`. Když oprava nesedí nebo na otázku odpovíte, dopište poznámku do `popis.md` a složku vraťte do `chyby/nahlášeno`. Složka `chyby` není v gitu.
 
@@ -52,16 +60,16 @@ Popis uvádí věk v letech a ostatní vlastnosti slovy. Hodnoty posuvníků a v
 **Stavba těla** určuje všechny rozměry postavy. Výška, nohy, paže, ramena, hrudník, břicho a boky jsou modifikátory: přičtou se k ní, takže dlouhé ruce jsou u každé stavby jinak dlouhé a po změně stavby zůstanou dlouhé. Stejně se čte i text („svalnatý muž, úzká ramena“). V JSON a na posuvnících vpravo jsou výsledné rozměry.
 
 - **Zpět a Znovu** procházejí až 80 stavů vzhledu. Mimo vstupní pole fungují také Ctrl/Cmd+Z a Ctrl/Cmd+Shift+Z.
-- **Náhodná postava** vytvoří celou novou postavu i s oblečením a chováním. V poli zůstane krátký popis, ze kterého vznikla. Stejně vznikají i postavy na úvodní scéně.
-- **Náhodně generovat** na kartě **Obličej** vybere jeden hlavní rys a nejvýše dva doplňkové. Věk, tělo, účes, barvy a oblečení zůstanou stejné.
+- **Náhodná postava** hned pod popisem vytvoří celou novou postavu i s oblečením a chováním. V poli zůstane krátký popis, ze kterého vznikla. Stejně vznikají i postavy na úvodní scéně.
+- **Náhodně generovat** na kartě **Hlava → Obličej** vybere jeden hlavní rys a nejvýše dva doplňkové. Věk, tělo, účes, barvy a oblečení zůstanou stejné.
 - **Špičatost uší** má rozsah od −100 (zaoblené) do +100 (mírně špičaté). Nula zachovává původní tvar. Při načtení staršího JSON se hodnota +40 převede na +100 a vyšší hodnoty se omezí na stejné maximum.
 - **Uložit TXT** uloží český popis. Po načtení se mohou odstíny a jemné proporce mírně lišit.
-- **Uložit JSON** v panelu Model zachová přesné hodnoty. **Načíst TXT/JSON** otevře konfiguraci i popis začínající slovem „Muž.“ nebo „Žena.“. Editor rozumí i starším souborům s čísly.
+- **Uložit JSON** na záložce Scéna zachová přesné hodnoty. **Načíst TXT/JSON** otevře konfiguraci i popis začínající slovem „Muž.“ nebo „Žena.“. Editor rozumí i starším souborům s čísly.
 - **Export GLB** uloží aktuální síť, kostru a pózu. Oči a vlasy používají barvy vrcholů. Vlastní shadery pokožky a pramenů, simulace vlasů, animace a editor se nepřenášejí.
 
 ## Počet trojúhelníků
 
-V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Vedle něj je počet, který se právě zobrazuje. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo nejvýš 1 500, obličej 1 500, vlasy s vousy 4 000 a oblečení 4 000 trojúhelníků.
+Na kartě **Scéna → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vlastní nejvyšší počet trojúhelníků. Platí pro každou postavu zvlášť. Vedle něj je počet, který se právě zobrazuje u vybrané postavy. Tlačítka **Základ**, **1**, **2** a **Plný** nastaví všechny čtyři části najednou. Po spuštění má tělo nejvýš 1 500, obličej 1 500, vlasy s vousy 4 000 a oblečení 4 000 trojúhelníků.
 
 - **Tělo** platí pro kůži, která je vidět. Kůže zakrytá oděvem se nekreslí a do počtu se nepočítá, její trojúhelníky dostane viditelná kůže. Oblečená postava má proto kůži stejně jemnou nebo jemnější než neoblečená.
 - **Obličej** je celá hlava včetně očí.
@@ -70,7 +78,7 @@ V **Detaily → Nastavení** má tělo, obličej, vlasy s vousy a oblečení vla
 - **Vrstvy k sobě:** kůže a oděvy se zjednodušují s ohledem na sebe i na ohnuté pózy. Kde by se po zjednodušení protnuly, zůstane původní společná síť. Od úrovně **Základ** výš to stačí, při cíli kolem 3 000 trojúhelníků pro celé oblečení už mohou vrstvy místy prosvítat.
 - Prázdné pole u vlasů a oblečení znamená plný detail.
 
-Nastavení platí pro záložku Postava a pro export GLB. Neukládá se do JSON a postavy na záložce Scéna ho nepoužívají.
+Nastavení platí pro všechny záložky i pro export GLB. Do JSON se neukládá.
 
 ## Realistický styl
 
@@ -84,15 +92,15 @@ Kusy oblečení kromě spodního prádla mají stav: nové, nebo obnošené. Zá
 
 ## Styl 2D
 
-Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stageComic.js`): linky se tam ztenčují s dálkou a mřížku nahrazuje tmavší plocha podlahy. Čím menší je postava na obrazovce, tím jednodušší má kresbu: obrys zůstává, oči, obočí, nos a ústa se zvýrazní silnějšími tahy (`farFace` v `face/skin.js`), šrafy a drobné linky přejdou do čistých ploch a barvy se zesvětlí, aby se oddělily od podlahy. Obraz se kreslí o něco větší a zmenší se, hrany jsou proto hladké. Při realistickém nebo kresleném stylu má Scéna své původní světlo.
+Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stagePainter.js`): linky se tam ztenčují s dálkou a mřížku nahrazuje tmavší plocha podlahy. Čím menší je postava na obrazovce, tím jednodušší má kresbu: obrys zůstává, oči, obočí, nos a ústa se zvýrazní silnějšími tahy (`farFace` v `face/skin.js`), šrafy a drobné linky přejdou do čistých ploch a barvy se zesvětlí, aby se oddělily od podlahy. Obraz se kreslí o něco větší a zmenší se, hrany jsou proto hladké. Při realistickém nebo kresleném stylu má Scéna své původní světlo. Styl přepíná volba vpravo nahoře na scéně, platí pro všechny záložky.
 
 Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Oči mají čisté bělmo, sytou duhovku s černým okrajem, odlesk a silnou linku horního víčka, a stín je jen lehce přitlumí (`face/eyes.js`). Linky víček a okraj duhovky mají nejmenší tloušťku danou v bodech obrazu, aby oči nezanikly ani u celé postavy. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří volba `--2d`, například `node tools/compare_faces.mjs --2d --hair="mikádo|dredy"`.
 
-Tvář má ve stylu 2D navíc kresbu: tahy a stíny z 92 kreslených portrétů, uložené jako poměr k barvě pleti (`face/drawn.js`, atlas `face/drawn.png`). Má šest dílů: obočí, oči, nos, tváře, čelo a okolí úst. Díly z různých předloh jdou míchat, drží se tvaru obličeje i mimiky a sedí na každou pleť. Náhoda je vybírá podle pohlaví a věku, ručně se volí na kartě **Obličej** výběry **Textura …** u čela, očí, nosu, úst a lící. Popisky (`face/looks.js`) říkají, jak kresba vypadá („Tázavé obočí“, „Kočičí řasy“). Popis kresbu nejmenuje, v JSON je v objektu `drawing` (chybějící díl = bez kresby). Starší soubory zůstanou bez ní. Ostatní styly ani GLB ji nepoužívají. Kontrolní snímky vytvoří `node tools/compare_faces.mjs --drawn`.
+Tvář má ve stylu 2D navíc kresbu: tahy a stíny z 92 kreslených portrétů, uložené jako poměr k barvě pleti (`face/drawn.js`, atlas `face/drawn.png`). Má šest dílů: obočí, oči, nos, tváře, čelo a okolí úst. Díly z různých předloh jdou míchat, drží se tvaru obličeje i mimiky a sedí na každou pleť. Náhoda je vybírá podle pohlaví a věku, ručně se volí na kartě **Hlava → Obličej** výběry **Textura …** u čela, očí, nosu, úst a lící. Popisky (`face/looks.js`) říkají, jak kresba vypadá („Tázavé obočí“, „Kočičí řasy“). Popis kresbu nejmenuje, v JSON je v objektu `drawing` (chybějící díl = bez kresby). Nakreslené obočí zakryje to nastavené, proto změna obočí na kartě **Vlasy** Texturu obočí vypne. Starší soubory zůstanou bez ní. Ostatní styly ani GLB ji nepoužívají. Kontrolní snímky vytvoří `node tools/compare_faces.mjs --drawn`.
 
 ## Postavy podle předloh
 
-Výběr **Vzhled → Předloha** nabízí 92 postav vymodelovaných podle kreslených portrétů (`generators/portraits.js`). Nastaví tvář, vlasy, vousy, barvy i kresbu, oblečení a chování nechá. Náhodné generátory z těchto postav vycházejí: vezmou jednu, přimíchají podobnou a pozmění ji (`generators/blend.js`). Část postav vzniká dál jen ze slov. Postup výpočtu z portrétů popisuje `tools/portraits/README.md`.
+Výběr **Hlava → Obličej → Předloha** nabízí 92 postav vymodelovaných podle kreslených portrétů (`generators/portraits.js`). Nastaví tvář, vlasy, vousy, barvy i kresbu, oblečení a chování nechá. Náhodné generátory z těchto postav vycházejí: vezmou jednu, přimíchají podobnou a pozmění ji (`generators/blend.js`). Část postav vzniká dál jen ze slov. Postup výpočtu z portrétů popisuje `tools/portraits/README.md`.
 
 Kvůli předlohám přibyl **Sklon profilu** („ustupující profil“, „předsunutý profil“) a **Podbradek** („dvojitá brada“). U vlasů přibyl cop přes rameno, vlasy za ušima a volné pramínky. Culík, cop a drdol může mít i muž, dva culíky a cop kolem hlavy jen žena. Šediny začínají na spáncích.
 
@@ -100,7 +108,7 @@ Vrásky a strniště se ve stylu 2D kreslí tahy podle postavy (`face/strokes.js
 
 ## Kreslený styl
 
-V panelu **Detaily → Model** přepíná volba **Styl obrazu** mezi realistickým, kresleným a 2D vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
+Přepínač vpravo nahoře na záložce **Scéna** volí mezi realistickým, kresleným a 2D vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
 
 ## Oblečení
 

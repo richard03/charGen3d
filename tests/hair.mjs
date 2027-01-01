@@ -11,6 +11,7 @@ import { hairCover } from '../packages/clothes/src/gear.js';
 import { beardDistance } from '../packages/character/src/hair/areas.js';
 import { PAINTED } from '../packages/character/src/hair/painted.js';
 import { readDescription } from '../packages/character/src/text/describe.js';
+import { GROOM_ROWS } from '../packages/character/src/text/numbers.js';
 import { BodyField } from '../packages/character/src/hair/collide.js';
 
 const attribute = (values) => new BufferAttribute(new Float32Array(values), 3);
@@ -122,3 +123,14 @@ for (const params of [{}, { profile: 0.48, chinForward: 0.44, lowerLip: -0.26 }]
   assert.ok(rim > 5, `okraj vousů má jen ${rim} bodů`);
 }
 console.log('Vlasy a vousy v pořádku');
+
+// Posuvníky, které na účesu nemají co měnit, panel vypne.
+const working = (text) => {
+  const { groom } = readDescription(`Žena. ${text}`, 'female').character;
+  return GROOM_ROWS.hair.filter(([, , , , works]) => works(groom)).map(([label]) => label);
+};
+assert.deepEqual(working('Holá hlava.'), ['Délka']);
+assert.deepEqual(working('Copánky u hlavy.'), ['Délka']);
+assert.ok(working('Dlouhé rozpuštěné vlasy.').length === GROOM_ROWS.hair.length);
+assert.ok(!working('Ježek.').includes('Objem'));
+assert.ok(!working('Drdol.').includes('Za ušima'));

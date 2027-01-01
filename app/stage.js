@@ -3,14 +3,24 @@ import { createWorld } from '@chargen/scene';
 // Záložka Scéna: seznam postav, jmenovky, pole s JSON, příkazy a dialog kolem 3D scény.
 // format, createCharacter, createPainter: viz createWorld. newLook vrátí vzhled nové postavy,
 // people jsou postavy [{ name, look }], které na scéně stojí od začátku.
-// onSelect dostane vybranou postavu nebo null, onAdd postavu právě přidanou dialogem.
-export function createStage(view, { format, createCharacter, createPainter, newLook, people = [], onSelect, onAdd }) {
+// onSelect dostane vybranou postavu nebo null, onAdd postavu právě přidanou dialogem, onLoad postavu s novým modelem.
+export function createStage(view, { format, createCharacter, createPainter, newLook, people = [], onSelect, onAdd, onLoad }) {
   const $ = (selector) => view.querySelector(selector);
   const list = $('#stageCharacters');
   const labels = $('#stageLabels');
   const command = $('#stageCommand');
   const commandText = $('#stageCommandText');
+  const files = $('#personFiles');
   const reply = $('#stageReply');
+  // Stejná tlačítka příkazů jako na záložce Postava.
+  command.querySelector('.chips').append(.../** @type {Element} */ (document.querySelector('#command .chips').cloneNode(true)).children);
+  const tabs = [...view.querySelectorAll('.stage-panel > [role=tablist] > button')];
+  for (const tab of tabs) tab.addEventListener('click', () => {
+    for (const t of tabs) {
+      t.setAttribute('aria-selected', String(t === tab));
+      $(`#${t.getAttribute('aria-controls')}`).hidden = t !== tab;
+    }
+  });
   const rows = new Map(); // postava → { button, remove, label, item }
 
   const world = createWorld($('#stageCanvas'), {
@@ -44,14 +54,17 @@ export function createStage(view, { format, createCharacter, createPainter, newL
         button.setAttribute('aria-pressed', character === person);
         label.classList.toggle('selected', character === person);
       }
-      command.hidden = !person;
-      $('#stageRecipient').textContent = person ? `Příkaz pro postavu ${person.name}` : '';
+      command.hidden = files.hidden = !person;
+      files.querySelector('legend').textContent = person ? `Postava ${person.name}` : '';
+      commandText.placeholder = person ? `Příkaz pro postavu ${person.name}, např. 3 kroky a pak mávni` : '';
+      commandText.setAttribute('aria-label', `Příkaz pro postavu ${person?.name ?? ''}`);
       commandText.value = '';
       reply.textContent = '';
       onSelect(person);
     },
     onLoad(person, error) {
       $('#stageStatus').textContent = error ? `Model postavy ${person.name} se nepodařilo načíst.` : '';
+      onLoad(person);
     },
     onFrame(now) {
       if (now - sceneSynced > 500) followScene(now);
@@ -207,7 +220,9 @@ export function createStage(view, { format, createCharacter, createPainter, newL
 
   return {
     get selected() { return world.selected; },
-    // Vzhled upravený na záložce Postava.
+    get bodies() { return world.characters.map(({ body }) => body).filter(Boolean); },
+    rebuild: world.rebuild,
+    // Vzhled upravený na záložce Postava nebo Hlava.
     update(person, look) {
       if (!world.characters.includes(person)) return;
       world.setLook(person, look);

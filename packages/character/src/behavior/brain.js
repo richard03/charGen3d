@@ -104,8 +104,10 @@ export class Brain {
    * @param {number} [options.yaw] natočení v radiánech
    * @param {(x: number, z: number, fromX: number, fromZ: number) => boolean} [options.isBlocked] stojí v cestě něco jiného?
    * @param {Partial<import('../types.js').Behavior>} [options.behavior]
+   * @param {boolean} [options.still] bez příkazu jen klidně stojí a dýchá: nerozhlíží se, nepřešlapuje ani se neošívá
    */
-  constructor({ x = 0, z = 0, yaw = 0, isBlocked = () => false, behavior } = {}) {
+  constructor({ x = 0, z = 0, yaw = 0, isBlocked = () => false, behavior, still = false } = {}) {
+    this.still = still;
     this.behavior = { ...DEFAULT_BEHAVIOR, ...behavior };
     this.manner = mannerOf(this.behavior);
     this.own = false; // právě dělá něco z vlastní vůle, ne na příkaz
@@ -1175,7 +1177,7 @@ export class Brain {
     const i = this.idle;
     const { rate } = this.manner.nerves;
     i.since = this.busy ? 0 : i.since + dt;
-    if ((i.nextLook -= dt * rate) < 0) {
+    if (!this.still && (i.nextLook -= dt * rate) < 0) {
       // Pohled občas zabloudí stranou a pak se vrací dopředu.
       const away = Math.random() < 0.55;
       i.turn = away ? rand(12, 42) * (Math.random() < 0.5 ? -1 : 1) : rand(-5, 5);
@@ -1183,7 +1185,7 @@ export class Brain {
       i.nextLook = away ? rand(1.2, 3.5) : rand(2, 6);
     }
     if (this.busy) return;
-    if ((i.nextShift -= dt * rate) < 0) {
+    if (!this.still && (i.nextShift -= dt * rate) < 0) {
       const side = i.load ? -Math.sign(i.load) : Math.random() < 0.5 ? -1 : 1;
       i.load = Math.random() < 0.2 ? 0 : side * rand(0.6, 1);
       if (this.sore) i.load = -sign(this.sore) * rand(0.5, 1); // bolavou nohu šetří
@@ -1192,7 +1194,7 @@ export class Brain {
     if (this.move || i.since < 1.2) return;
     if (this.stance !== IDLE_STANCE) {
       this.startMove(this.restance(IDLE_STANCE));
-    } else if ((i.nextFoot -= dt * rate) < 0) {
+    } else if (!this.still && (i.nextFoot -= dt * rate) < 0) {
       // Odlehčená noha si občas přešlápne. Místo se měří od stojné nohy.
       const f = this.load.x > 0 ? 'r' : 'l';
       const stand = this.feet[other(f)];
@@ -1211,7 +1213,7 @@ export class Brain {
     for (const hand of Object.values(this.hands)) {
       if (hand.fidget) {
         if ((hand.t += dt) >= hand.time) hand.fidget = null;
-      } else if (!this.busy && (hand.next -= dt * rate) < 0) {
+      } else if (!this.still && !this.busy && (hand.next -= dt * rate) < 0) {
         const choices = FIDGETS.filter((f) => f !== hand.last);
         hand.fidget = hand.last = choices[Math.floor(Math.random() * choices.length)];
         hand.t = 0;

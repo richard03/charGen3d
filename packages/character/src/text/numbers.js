@@ -1,7 +1,7 @@
 // Číselné hodnoty postavy: posuvníky, interní nastavení a čtení starších popisů s čísly.
 import { FACE } from '../face/face.js';
 import { normalize } from '@chargen/common';
-import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardLengthOf, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';
+import { BEARD, HAIR, NO_BEARD, NO_HAIR, beardLengthOf, hairLength, hasBeard, hasHair, resizeBeard } from '../hair/styles.js';
 import { PARAMS, COLOR_PARAMS, HAIR_PARAMS, SCAR_PARAMS } from '../body/shape.js';
 
 const limit = (v, min = -1) => Math.min(1, Math.max(min, v));
@@ -11,26 +11,32 @@ const withHair = (g) => (hasHair(g.hair) ? g.hair : { ...NO_HAIR, ...HAIR.short 
 const withBeard = (g) => (hasBeard(g.beard) ? g.beard : { ...NO_BEARD, ...BEARD.short });
 /** @returns {[(g: any) => number, (g: any, v: number) => any]} */
 const inside = (part, key) => [(g) => g[part][key] ?? 0, (g, v) => ({ ...g, [part]: { ...g[part], [key]: v } })];
+// Které vlastnosti jdou na účesu vidět: holá hlava nemá žádné, ježek nemá objem, copánky u hlavy drží jen délku.
+const buzzed = ({ comb, tie, curl, length }) => comb === 'up' && tie === 'none' && curl < 0.5 && hairLength(length) < 0.03;
+const styled = ({ hair }) => hasHair(hair) && hair.tie !== 'cornrows';
+const shell = ({ hair }) => styled({ hair }) && hair.crown !== 'mohawk' && !(hair.comb === 'up' && hair.curl > 0.5 && hair.tie === 'none') && !buzzed(hair); // ne číro, afro ani ježek
+const hanging = (g) => shell(g) && ['none', 'half'].includes(g.hair.tie) && hairLength(g.hair.length) > 0.105;
+const browed = ({ brow }) => brow.thick > 0.01;
 /**
- * Posuvníky vlasů, vousů a obočí: [popisek, jméno v popisu, čtení, zápis].
- * @type {Record<string, [string, string, (groom: import('../types.js').Groom) => number, (groom: import('../types.js').Groom, value: number) => import('../types.js').Groom][]>}
+ * Posuvníky vlasů, vousů a obočí: [popisek, jméno v popisu, čtení, zápis, má na této postavě vliv?].
+ * @type {Record<string, [string, string, (groom: import('../types.js').Groom) => number, (groom: import('../types.js').Groom, value: number) => import('../types.js').Groom, (groom: import('../types.js').Groom) => boolean][]>}
  */
 export const GROOM_ROWS = {
   hair: [
-    ['Délka', 'délka vlasů', (g) => g.hair.length, (g, v) => ({ ...g, hair: v < 0.03 ? { ...NO_HAIR } : { ...withHair(g), length: v } })],
-    ['Objem', 'objem vlasů', ...inside('hair', 'volume')],
-    ['Vlny a kudrny', 'kudrnatost vlasů', ...inside('hair', 'curl')],
-    ['Rozcuchání', 'rozcuchanost vlasů', ...inside('hair', 'messy')],
-    ['Za ušima', 'zastrčení vlasů za uši', ...inside('hair', 'behind')],
-    ['Volné pramínky', 'množství volných pramínků', ...inside('hair', 'wisps')],
+    ['Délka', 'délka vlasů', (g) => g.hair.length, (g, v) => ({ ...g, hair: v < 0.03 ? { ...NO_HAIR } : { ...withHair(g), length: v } }), () => true],
+    ['Objem', 'objem vlasů', ...inside('hair', 'volume'), (g) => styled(g) && !buzzed(g.hair)],
+    ['Vlny a kudrny', 'kudrnatost vlasů', ...inside('hair', 'curl'), (g) => styled(g) && !g.hair.dreads],
+    ['Rozcuchání', 'rozcuchanost vlasů', ...inside('hair', 'messy'), styled],
+    ['Za ušima', 'zastrčení vlasů za uši', ...inside('hair', 'behind'), hanging],
+    ['Volné pramínky', 'množství volných pramínků', ...inside('hair', 'wisps'), (g) => shell(g) && !g.hair.dreads && hairLength(g.hair.length) > 0.044],
   ],
   beard: [
-    ['Délka', 'délka vousů', (g) => beardLengthOf(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) })],
-    ['Hustota', 'hustota vousů', ...inside('beard', 'density')],
+    ['Délka', 'délka vousů', (g) => beardLengthOf(g.beard), (g, v) => ({ ...g, beard: v < 0.03 ? { ...NO_BEARD } : resizeBeard(withBeard(g), v) }), () => true],
+    ['Hustota', 'hustota vousů', ...inside('beard', 'density'), (g) => hasBeard(g.beard)],
   ],
   brow: [
-    ['Tloušťka', 'tloušťka obočí', ...inside('brow', 'thick')], ['Hustota', 'hustota obočí', ...inside('brow', 'density')],
-    ['Délka', 'délka obočí', ...inside('brow', 'length')], ['Klenutí', 'klenutí obočí', ...inside('brow', 'arch')],
+    ['Tloušťka', 'tloušťka obočí', ...inside('brow', 'thick'), () => true], ['Hustota', 'hustota obočí', ...inside('brow', 'density'), browed],
+    ['Délka', 'délka obočí', ...inside('brow', 'length'), browed], ['Klenutí', 'klenutí obočí', ...inside('brow', 'arch'), browed],
   ],
 };
 // Hodnoty, které v panelu posuvník nemají a vznikají jen skládáním slov.

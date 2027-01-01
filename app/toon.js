@@ -43,7 +43,7 @@ void main() {
 
 // Maska vzniká na obou stranách skoku. V každém směru porovnáme protilehlé
 // sousedy. Osamělý pixel v průsvitných vlasech nevytvoří samostatný obrys.
-// FAR: scéna viděná z dálky (stageComic.js). Obrys nemizí, jen ho nemá podlaha.
+// FAR: scéna viděná z dálky (stagePainter.js). Obrys nemizí, jen ho nemá podlaha.
 export const maskShader = /* glsl */`${common}
 #ifdef FAR
 uniform mat4 unproject;
@@ -214,6 +214,13 @@ export class Toon {
     this.size = new THREE.Vector2();
   }
 
+  // Scéna viděná z dálky: obrys s dálkou nemizí a podlaha ho nemá.
+  seeFar() {
+    this.uniforms.unproject ??= { value: new THREE.Matrix4() };
+    this.maskPass = this.pass(maskShader, { ...this.uniforms, tSurface: { value: this.ink.texture } });
+    this.maskPass.defines = { FAR: '' };
+  }
+
   // Linka asi 2–3 CSS pixely, na velké obrazovce o něco silnější.
   lineWidth(h, ratio) { return ratio * THREE.MathUtils.clamp(h / ratio / 350, 2.6, 3.0); }
 
@@ -250,6 +257,7 @@ export class Toon {
     this.prepare(camera);
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
+    this.uniforms.unproject?.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
     this.outline();
     this.draw(this.finishPass, null);
   }

@@ -189,10 +189,13 @@ export function createWorld(canvas, {
     const sameBody = person.body && sameModel(person.look, look);
     person.look = look;
     person.brain.setBehavior(look.character.behavior);
-    if (sameBody) return; // změnilo se jen chování
+    if (!sameBody) await build(person); // jinak se změnilo jen chování
+  }
+
+  async function build(person) {
     const build = ++person.build;
     try {
-      const body = await createCharacter(look);
+      const body = await createCharacter(person.look);
       if (build !== person.build) { discard(body); return; }
       discard(person.body);
       person.body = body;
@@ -204,6 +207,11 @@ export function createWorld(canvas, {
       console.error(error);
       if (build === person.build) onLoad(person, error);
     }
+  }
+
+  /** Načte všechny modely znovu, třeba s jiným počtem trojúhelníků. */
+  function rebuild() {
+    for (const person of characters) build(person);
   }
 
   /**
@@ -356,5 +364,5 @@ export function createWorld(canvas, {
     onFrame(now);
   });
 
-  return { characters, get selected() { return selected; }, select, spawnPoint, add, remove, setLook, text, apply, command, above };
+  return { characters, get selected() { return selected; }, select, spawnPoint, add, remove, setLook, rebuild, text, apply, command, above };
 }
