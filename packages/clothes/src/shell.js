@@ -1,3 +1,4 @@
+import { FAR, RING } from './trims.js';
 import * as THREE from 'three';
 
 // Slupka těla (technika A z návrhu) a trubice sukně. Střih je funkce na vrcholech těla v klidovém tvaru:
@@ -227,6 +228,29 @@ export function fieldOf(shape, item, options = {}) {
   return result;
 }
 
+// Okraje pro tkaný lem (trims.js): vzdálenost každého vrcholu kůže od spodního okraje, výstřihu, manžety a přednice.
+// U krku a na rukávech je lem užší, proto tam vzdálenost roste rychleji. Na stojatý límec se vejde celý.
+// Rozparek a průramky lem nemají. Spodní okraj živůtku se šosy je schovaný, lem je až na nich.
+const NARROWER = 0.7;
+export function edgesOf(shape, g) {
+  const map = cuttingMap(shape), { position0: pos } = shape.skin, { L } = map, n = pos.length / 3, out = new Float32Array(4 * n);
+  const coat = g.item === 'coat', stand = g.collar === 'stand';
+  const hem = SHELLS[g.item].tube?.(L, g) ? null : coat ? L.hip - 0.055 : g.item === 'tunic' ? L.hip - 0.09 : { crop: lerp(L.waist, L.chest, 0.4), waist: L.waist - 0.01, hip: L.crotch }[g.length];
+  const end = coat ? L.wrist - 0.012 : sleeveEnd(L, g.sleeves), drop = coat ? 0.022 : g.item === 'tunic' ? 0.03 : 0.045;
+  const v = { share: null, x: 0, y: 0, z: 0 };
+  for (let i = 0; i < n; i++) {
+    v.share = map.share.subarray(4 * i, 4 * i + 4);
+    v.x = pos[3 * i]; v.y = pos[3 * i + 1]; v.z = pos[3 * i + 2];
+    const part = by(v, { trunk: 1, arm: 2, leg: 3, head: 4 });
+    out[4 * i] = part === 2 || hem == null ? FAR : v.y - hem;
+    out[4 * i + 1] = part === 3 ? FAR : stand ? (STAND.height - standLevel(v, L)) * 2.7 : neckline(v, L, drop) / NARROWER;
+    // V podpaží vrcholy patří víc k trupu. Lem na něj nesmí přetéct ani mít na přechodu zuby.
+    out[4 * i + 2] = v.share[LIMB_ARM] && g.sleeves !== 'none' ? Math.max(0, (end - map.arm[i]) / NARROWER) + 0.25 * Math.max(0, v.share[TRUNK] - v.share[LIMB_ARM]) : FAR;
+    out[4 * i + 3] = coat && g.closure === 'open' && v.z > L.neckZ + FRONT ? Math.abs(v.x) - 0.046 - Math.max(0, L.waist - v.y) * 0.2 : FAR;
+  }
+  return out;
+}
+
 const SIZES = { position: 3, restPosition: 3, uv: 2, skinIndex: 4, skinWeight: 4, joint: 4, jointAxis: 3, flesh: 3 };
 
 // Tělo má na švech textury zdvojené vrcholy a lem má tři na jednom místě. Korekce kloubů vytlačuje látku po normále,
@@ -267,11 +291,11 @@ function finish(data, triangles) {
 
 // Vyřízne kus z povrchu těla podél nulové hladiny střihu a odsadí ho o gaps[vrchol] (m).
 // lift: kolik z odsazení (m) vede vodorovně od osy těla místo po normále. binding převezme váhy kostí a korekce kloubů z průsečíku hrany.
-export function cutShell(shape, field, gaps, smooth, index, binding, last = false, drapes = [], thickness = 0.0015, shoe = false, stiff = null, radiusUnder = null, lift = null) {
+export function cutShell(shape, field, gaps, smooth, index, binding, last = false, drapes = [], thickness = 0.0015, shoe = false, stiff = null, radiusUnder = null, lift = null, edges = null) {
   const { mesh, position0, position, normal } = shape.skin;
   const { share, arm, L } = cuttingMap(shape);
   const owner = [], nearest = [], part = [], under = []; // under: část těla kůže pod látkou (konec hrany uvnitř střihu)
-  const attrs = mesh.geometry.attributes;
+  const attrs = mesh.geometry.attributes, trims = []; // trims: viz sewTrims
   const data = Object.fromEntries(Object.keys(SIZES).map((k) => [k, []]));
   const triangles = [], cache = new Map(), lining = new Map(), normals = [], soft = []; // soft: jak moc se smí uhladit
   const scale = shape.metrics.size, { centerZ } = landmarks(shape, true);
@@ -307,6 +331,10 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
     nearest.push(near);
     part.push(bodyPart(share, near));
     under.push(bodyPart(share, field[a] >= field[b] ? a : b));
+    if (edges) {
+      const [hemAt, neckAt, cuffAt, frontAt] = [0, 1, 2, 3].map((k) => Math.max(0, lerp(edges[4 * a + k], edges[4 * b + k], t))), cuff = rest.x > 0 ? RING.cuff : RING.otherCuff;
+      trims.push(Math.min(hemAt, cuffAt), hemAt <= cuffAt ? RING.hem : cuff, frontAt, neckAt);
+    }
     data.restPosition.push(...rest.toArray());
     data.position.push(...p.toArray());
     data.uv.push(rest.x + rest.z * 0.6, edge);
@@ -401,6 +429,7 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
       values.push(...(name === 'position' ? p.toArray() : values.slice(v * size, (v + 1) * size)));
     }
     under.push(under[v], under[v]);
+    if (edges) trims.push(...trims.slice(4 * v, 4 * v + 4), ...trims.slice(4 * v, 4 * v + 4));
     owner.push(owner[v], owner[v]); // lem patří ke stejnému vrcholu kůže
     nearest.push(nearest[v], nearest[v]);
   }
@@ -411,6 +440,7 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
   }
   const geometry = sewNormals(finish(data, triangles), outerCount, nodes.length, surfaceCount);
   geometry.userData.part = under;
+  geometry.userData.edges = trims;
   return { geometry, offset, owner, nearest };
 }
 

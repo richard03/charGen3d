@@ -45,14 +45,12 @@ export function printUniforms(look) {
   };
 }
 
-// Vzor se promítá zepředu a zezadu, na bocích ze strany. Plášť je rovný kus látky: svislé pruhy jdou podél jeho předního okraje.
-export const printShader = (cape) => `
+// Vzor se promítá zepředu a zezadu, na bocích ze strany.
+export const printShader = `
   if (printScale.x > 0.0) {
-    vec2 at = ${cape ? 'vec2(fabricUV.x, texturePoint.y - 0.6 * length(texturePoint.xz))'
-    : 'surfaceWeights.z >= surfaceWeights.x ? texturePoint.xy : texturePoint.zy'};
-    vec3 du = dFdx(texturePoint), dv = dFdy(texturePoint);
     bool facing = surfaceWeights.z >= surfaceWeights.x;
-    vec2 dx = ${cape ? 'dFdx(at)' : 'facing ? du.xy : du.zy'}, dy = ${cape ? 'dFdy(at)' : 'facing ? dv.xy : dv.zy'};
+    vec3 du = dFdx(texturePoint), dv = dFdy(texturePoint);
+    vec2 at = facing ? texturePoint.xy : texturePoint.zy, dx = facing ? du.xy : du.zy, dy = facing ? dv.xy : dv.zy;
     float root = textureGrad(printMap, at / printScale.x, dx / printScale.x, dy / printScale.x).r;
     float tone = ${STRONGEST.toFixed(1)} * root * root;
     diffuseColor.rgb *= tone;

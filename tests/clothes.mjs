@@ -12,9 +12,10 @@ import { Flesh } from '../packages/character/src/body/flesh.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { bodyPart, cuttingMap, fieldOf, hullOf, landmarks, seamRadii, waistRadii } from '../packages/clothes/src/shell.js';
 import { tuckAt } from '../packages/clothes/src/tuck.js';
-import { GARMENTS, WEARABLE, garmentWords, groupOf, underwear, piece } from '../packages/clothes/src/outfit.js';
+import { GARMENTS, loadOutfit, WEARABLE, garmentWords, groupOf, underwear, piece } from '../packages/clothes/src/outfit.js';
 import { hasFaulds } from '../packages/clothes/src/armor.js';
 import { hairCover } from '../packages/clothes/src/gear.js';
+import { RING, TRIMMED, TRIMS, TRIM_WIDTH, trimOf } from '../packages/clothes/src/trims.js';
 import { PRINTS, printOf } from '../packages/clothes/src/prints.js';
 import { recolorOutfit } from '../generators/clothes-colors.js';
 import { randomOutfit } from '../generators/clothes.js';
@@ -90,6 +91,39 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
       }
       return { low, tip };
     };
+    // Lem: spodní okraj všech kusů, manžety i výstřih mají nulovou vzdálenost a kruh se správnou délkou, šířka lemu se vejde.
+    for (const g of [piece('tunic'), piece('tunic', undefined, { length: 'hip', sleeves: 'short' }), piece('shirt'), piece('coat', undefined, { length: 'knee', closure: 'open' }), piece('cape')]) {
+      wardrobe.update([...underwear(sex), g]);
+      const key = g.item, shell = wardrobe.parts.get(key), skirt = wardrobe.parts.get(key + ':tube');
+      for (const mesh of [shell, skirt].filter(Boolean)) {
+        const { trimEdge: e, trimRing: r, trimLoop: l, position } = mesh.geometry.attributes;
+        assert.ok([e, r, l].every((a) => a.count === position.count) && [...e.array, ...r.array, ...l.array].every(Number.isFinite), `${sex} ${key}: lem`);
+        for (let i = 0; i < r.count; i++) assert.ok(Math.abs(Math.hypot(r.getX(i), r.getY(i)) - 1) < 1e-4 && Math.abs(Math.hypot(r.getZ(i), r.getW(i)) - 1) < 1e-4);
+      }
+      const { trimEdge: hem, trimLoop } = (skirt ?? shell).geometry.attributes, near = [...Array(hem.count).keys()].filter((i) => hem.getX(i) < 0.003);
+      assert.ok(near.length > 20 && near.some((i) => trimLoop.getX(i) > 0.7), `${sex} ${key}: spodní lem`);
+      if (shell) {
+        const edges = shell.geometry.userData.edges;
+        for (const ring of [RING.cuff, RING.otherCuff]) assert.ok(edges.some((id, i) => i % 4 === 1 && id === ring && edges[i - 1] < 0.003), `${sex} ${key}: okraj ${ring}`);
+        assert.ok(edges.some((d, i) => i % 4 === 3 && d < 0.003), `${sex} ${key}: výstřih`);
+      }
+      // Vzdálenost od okraje roste po síti plynule, jinak by měl lem zuby.
+      if (g.sleeves === 'short') {
+        const e = shell.geometry.attributes.trimEdge, { edges } = shell.geometry.userData, rest = shell.geometry.attributes.restPosition, idx = shell.fullIndex.array;
+        const { L, share, arm } = cuttingMap(shape), { nearest } = shell.envelope;
+        for (let t = 0; t < idx.length; t += 3) {
+          const d = [0, 1, 2].map((c) => e.getX(idx[t + c])), cuff = [0, 1, 2].every((c) => edges[4 * idx[t + c] + 1] !== RING.hem);
+          if (cuff) assert.ok(Math.min(...d) > 0.02 || Math.max(...d) < 0.15, `${sex}: lem rukávu má zub ${d}`);
+        }
+        // Na trup pod podpažím lem nepřeteče a výstřih má svou vzdálenost i na rukávu.
+        for (let i = 0; i < nearest.length; i++) if (nearest[i] >= 0 && share[4 * nearest[i]] > 0.75) assert.ok(e.getX(i) > 0.09 || rest.getY(i) < L.hip, `${sex}: lem rukávu na trupu, ${arm[nearest[i]]}`);
+        for (let i = 0; i < e.count; i++) assert.ok(e.getX(i) > 0.003 || edges[4 * i + 1] === RING.hem || e.getW(i) > 0.05, `${sex}: manžeta a výstřih splynuly`);
+      }
+      const before = (skirt ?? shell).geometry;
+      wardrobe.update([...underwear(sex), { ...g, trim: 'wide', motif: 'vine' }]);
+      assert.equal((skirt ?? shell).geometry, before, 'lem nesmí kus znovu stříhat');
+      assert.equal((skirt ?? shell).material.look.trim.width, TRIM_WIDTH.wide);
+    }
     const bare = measure([]), over = measure([piece('skirt', undefined, { length: 'floor' })]), size = shape.metrics.size;
     const spike = Math.max(...[...over.tip].map(([k, d]) => d - (bare.tip.get(k) ?? 0))) / size;
     assert.ok(spike < 0.027, `${sex}: z tuniky přes sukni trčí hrot ${(spike * 100).toFixed(1)} cm`);
@@ -699,6 +733,18 @@ assert.throws(()=>loadText('Žena. Ocelová košile.'));
     const g = loadText(`Muž. ${text}.`).character.outfit.at(-1);
     assert.deepEqual([g.item, g.pattern], [item, pattern], text);
   }
+  // Lem má šířku a motiv, samotný motiv stačí. Plášť nemá pruhy, starší soubor i popis se přečte bez nich.
+  for (const [text, item, trim, motif] of [['Zelený plášť se širokým lemem', 'cape', 'wide', 'braid'], ['Bílá košile s úzkým tkaným lemem s kosočtverci', 'shirt', 'narrow', 'diamonds'], ['Modrý kabát s úponky', 'coat', 'medium', 'vine'], ['Tunika', 'tunic', 'none', 'braid']]) {
+    const g = loadText(`Muž. ${text}.`).character.outfit.at(-1);
+    assert.deepEqual([g.item, g.trim, g.motif], [item, trim, motif], text);
+    assert.equal(!!trimOf(g), trim !== 'none');
+    const again = loadText(`Muž. ${garmentWords(g)}`).character.outfit.at(-1);
+    assert.deepEqual(again, g, garmentWords(g));
+  }
+  assert.equal(loadOutfit([{ ...piece('cape'), pattern: 'stripes' }], 'male')[0].pattern, 'none');
+  assert.equal(loadText('Muž. Modrý pruhovaný plášť.').character.outfit.at(-1).pattern, 'none');
+  for (const item of Object.keys(GARMENTS)) assert.equal(!!GARMENTS[item].options.trim, TRIMMED.includes(item), item);
+  for (const name of Object.keys(GARMENTS.cape.options.motif.values)) assert.ok(TRIMS[name] && fs.existsSync(new URL(`../packages/clothes/src/prints/trim-${name}.png`, import.meta.url)), name);
   assert.equal(loadText('Muž. Prošívanice.').character.outfit.at(-1).item, 'gambeson');
   assert.equal(garmentWords(piece('cape', '#536646', { pattern: 'check' })), 'Zelený kostkovaný plášť.');
   // Každý vzor má svůj obrázek a v průměru nemění barvu kusu. Náhodný oděv má nejvýš jeden.

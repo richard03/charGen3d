@@ -1,5 +1,6 @@
 import { finish, surfaceLook } from './finish.js';
 import { loadPrints, printOf } from './prints.js';
+import { TRIMMED, loadTrims, sewTrims, trimOf, tubeEdges } from './trims.js';
 import * as THREE from 'three';
 import { Loose, SkinSource, breathe, correctiveShader } from '@chargen/character';
 import { bent, countRegions, latest, reduceCover, swapIndex } from '@chargen/common';
@@ -10,7 +11,7 @@ import { hasFaulds, mailCoif, plateArmor } from './armor.js';
 import { GARMENTS, garments, SURFACE } from './outfit.js';
 import { clearPriority, priorityVertex, setPriority } from './priority.js';
 import { clearTuck, computeTuck } from './tuck.js';
-import { SHELLS, STAND, cutShell, fieldOf, landmarks, sewNormals, skirtTube } from './shell.js';
+import { SHELLS, STAND, cutShell, edgesOf, fieldOf, landmarks, sewNormals, skirtTube } from './shell.js';
 
 const { smoothstep, lerp } = THREE.MathUtils;
 
@@ -192,7 +193,9 @@ function fabric(body, height, item, material) {
   /** @type {any} */
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
-  mat.look = { value: [0, 0], print: '' };
+  mat.look = { value: [0, 0], print: '', trim: null };
+  // Bez vlastního klíče by three.js dal všem látkám program té, která se přeložila první.
+  mat.customProgramCacheKey = () => (TRIMMED.includes(item) ? 'fabric-trimmed' : 'fabric');
   mat.standCollar = { value: false };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.motion = body.life.motion;
@@ -285,7 +288,7 @@ function fabric(body, height, item, material) {
       `).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       // Přehnutý lem má normálu vnější látky, aby se od ní v ohybu neoddělil. Stínuje se podle skutečné plochy.
       if (hem < 0.00001) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));`);
-    finish(shader, material, mat.look, item === 'cape');
+    finish(shader, material, mat.look, TRIMMED.includes(item));
     shader.vertexShader = priorityVertex(shader.vertexShader);
   };
   return mat;
@@ -296,7 +299,7 @@ const cutOf = ({ color, ...cut }) => { for (const key of SURFACE) delete cut[key
 function dye(mesh, g) {
   if (!mesh) return;
   mesh.material.color.set(g.color);
-  if (mesh.material.look) Object.assign(mesh.material.look, { value: surfaceLook(g), print: printOf(g, g.material ?? GARMENTS[g.item].material) });
+  if (mesh.material.look) Object.assign(mesh.material.look, { value: surfaceLook(g), print: printOf(g, g.material ?? GARMENTS[g.item].material), trim: trimOf(g) });
   if (mesh.material.standCollar) mesh.material.standCollar.value = g.collar === 'stand';
 }
 
@@ -564,7 +567,7 @@ const SKIN = 100; // číslo vrstvy kůže, oděvy jsou číslované od nuly
  * @returns {import('@chargen/character').Body & { wardrobe: Wardrobe }} tentýž model
  */
 export function addWardrobe(body, onCount) {
-  loadPrints().catch((error) => console.error('Vzory látek se nenačetly.', error)); // bez nich je oblečení hladké
+  Promise.all([loadPrints(), loadTrims()]).catch((error) => console.error('Vzory látek se nenačetly.', error)); // bez nich je oblečení hladké
   const wardrobe = new Wardrobe(body, body.simplify, onCount);
   body.attachments.push(wardrobe);
   return Object.assign(body, { wardrobe });
@@ -887,6 +890,7 @@ export class Wardrobe {
       // Šosy začínají pod živůtkem, spodní vrstvy jsou u jejich horního okraje schované: mačkají se celé.
       const pressed = under.map((u, i) => solid[i] + (u - solid[i]) * (1 - (PRESS[item] ?? 0)));
       const { geometry, thickness, grid, radius } = skirtTube(shape, SHELLS[item].tube, pressed, { ...g, segments, rowStep }, binding, this.parts.get(item)?.geometry, supports);
+      if (TRIMMED.includes(item)) sewTrims(geometry, tubeEdges(geometry, grid));
       // Splývavé šosy padají i přes spodní okraj vlastního živůtku.
       const bodice = this.parts.get(item)?.thickness;
       // Volný lem to, co je pod ním, nezmáčkne: od boků dolů počítá s celým objemem kalhot.
@@ -918,8 +922,10 @@ export class Wardrobe {
       // Volná sukně je od těla vzdálená vodorovně. Po normále by ji kus v rozkroku obcházel dolů a z lemu by visel cíp.
       const lift = supports.some((m) => m.cloth?.full) && gaps.map((g, i) => Math.max(0, g - gapOver(squeeze(Math.max(still[i], Math.min(solid[i], 0.004)), i), i)));
       // Uhlazení látku odtáhne od těla víc než samotné odsazení, proto rezerva podle síly uhlazení.
+      const edges = TRIMMED.includes(item) ? edgesOf(shape, g) : null;
       const { geometry, offset, owner, nearest } = cutShell(shape, field, gaps, smooth, index, binding, last, drape?.(landmarks(shape, true), g) ?? [], hem, item === 'shoes', stiff,
-        supports.find((m) => m === this.parts.get('shirt:tube'))?.radius, lift || null);
+        supports.find((m) => m === this.parts.get('shirt:tube'))?.radius, lift || null, edges);
+      if (edges) sewTrims(geometry, geometry.userData.edges);
       const thickness = Float32Array.from(field, (f, i) => (Math.max(gaps[i] + 0.004 * smooth, offset[i] * 1.15 + 0.002) + 0.0015) * smoothstep(f, -0.03, 0));
       // Co z kusu zbude, když ho smáčkne další vrstva. Vycpaná prošívanice nebo kroužková zbroj se skoro nesmáčknou.
       const firm = Float32Array.from(field, (f, i) => {

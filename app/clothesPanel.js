@@ -43,7 +43,7 @@ export function createClothesPanel({ get, change, replace }) {
       line.append(Object.assign(document.createElement('span'), { textContent: label }), select);
       group.append(line);
       selects[key] = select;
-      select.addEventListener('change', () => wearChange(item, (g) => g && select.value !== 'custom' ? { ...g, [key]: select.value } : g, true));
+      select.addEventListener('change', () => wearChange(item, (g) => g && select.value !== 'custom' ? { ...g, [key]: select.value, ...(key === 'motif' && g.trim === 'none' && { trim: 'medium' }), ...(key === 'trim' && select.value === 'none' && { motif: 'braid' }) } : g, true)); // vzor lemu bez lemu by nic neudělal
     };
     const custom = new Option('vlastní odstín', 'custom');
     custom.disabled = true;

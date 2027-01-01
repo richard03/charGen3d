@@ -1,3 +1,4 @@
+import { TRIMMED } from './trims.js';
 import { normalize } from '@chargen/common';
 
 // Katalog oblečení. Každý druh je podstatné jméno („kalhoty“) s vlastnostmi, které se vybírají zvlášť.
@@ -139,8 +140,9 @@ export const GARMENTS = {
         calf: ['polovysoké', 'polovysok\\w*', 'before'], knee: ['vysoké', 'vysok\\w*|holink\\w*|cizm\\w*', 'before'] } },
     } },
 };
-// Vzor, stav a nýty mění jen povrch, střih zůstává stejný. Spodní prádlo je bez nich.
-export const SURFACE = ['pattern', 'wear', 'studs'];
+// Vzor, lem, stav a nýty mění jen povrch, střih zůstává stejný. Spodní prádlo je bez nich.
+export const SURFACE = ['pattern', 'trim', 'motif', 'wear', 'studs'];
+const WOVEN = '(?:(?:tkan|zdoben|vysivan|zlat)\\w* )?';
 const PATTERNED = ['trousers', 'shirt', 'skirt', 'tunic', 'coat', 'cape'];
 const ending = { plural: 'é', fem: 'á', masc: 'ý' };
 for (const [item, g] of Object.entries(GARMENTS)) {
@@ -151,6 +153,15 @@ for (const [item, g] of Object.entries(GARMENTS)) {
     check: [`kostkovan${end}`, 'kostkovan\\w*|karovan\\w*', 'before', 'kostka'],
     stripes: [`pruhovan${end}`, 'pruhovan\\w*|prouzkovan\\w*', 'before', 'pruhy'],
     ornament: [`vzorovan${end}`, 'vzorovan\\w*|ornamentaln\\w*|damaskov\\w*|brokatov\\w*', 'before', 'ornament'] } };
+  if (item === 'cape') delete g.options.pattern.values.stripes; // pruhovaný plášť se nelíbil
+  if (TRIMMED.includes(item)) {
+    g.options.trim = { label: 'Lem', default: 'none', values: {
+      none: ['bez lemu', 'bez lemu', 'after', 'bez lemu'], narrow: ['s úzkým lemem', `s (?:uzk|tenk)\\w* ${WOVEN}lemem`, 'after', 'úzký'],
+      medium: ['s lemem', `s ${WOVEN}lemem`, 'after', 'střední'], wide: ['se širokým lemem', `se? sirok\\w* ${WOVEN}lemem`, 'after', 'široký'] } };
+    g.options.motif = { label: 'Vzor lemu', default: 'braid', values: {
+      braid: ['s propletencem', 's propletencem', 'after', 'propletenec'], diamonds: ['s kosočtverci', 's kosoctverci', 'after', 'kosočtverce'],
+      vine: ['s úponky', 's uponk(?:y|ami)', 'after', 'úponky'] } };
+  }
   if (item === 'vest') g.options.pattern = { label: 'Vzor', default: 'none', values: { none: [`hladk${end}`, 'hladk\\w*', 'before'],
     quilted: [`prošívan${end}`, 'prosivan(?!ic)\\w*', 'before', 'prošívaná'] } };
   if (['vest', 'gloves'].includes(item)) g.options.studs = { label: 'Nýty', default: 'no', values: {
@@ -185,6 +196,8 @@ export function colorWord(item, [, plural, masc], form = GARMENTS[item].form) {
   return form === 'plural' ? plural : form === 'fem' ? masc.replace(/ý$/, 'á') : masc;
 }
 
+// Kus bez lemu má výchozí vzor lemu, v popisu by se jiný ztratil.
+const plainTrim = (g) => (g.trim === 'none' ? { ...g, motif: GARMENTS[g.item].options.motif.default } : g);
 const defaults = (item) => Object.fromEntries(Object.entries(GARMENTS[item]?.options ?? {}).map(([key, o]) => [key, o.default]));
 /**
  * Nový kus oblečení. Co není zadané, je výchozí.
@@ -194,7 +207,7 @@ const defaults = (item) => Object.fromEntries(Object.entries(GARMENTS[item]?.opt
  * @returns {import('./types.js').Piece}
  */
 export const piece = (item, color = GARMENTS[item]?.color ?? linen[0][0], options = {}) =>
-  ({ item, color, ...defaults(item), ...options });
+  plainTrim({ item, color, ...defaults(item), ...options });
 /**
  * Spodky; u ženy k nim patří i prsní ovin ve stejné látce.
  * @param {import('./types.js').Sex} sex
@@ -224,6 +237,7 @@ export function loadOutfit(value, sex) {
     if (g && Object.hasOwn(OLD, g.item)) g = { ...g, ...OLD[g.item] };
     if (g?.item === 'coat' && g.collar === 'fur') g = { ...g, collar: 'stand' }; // kožešinový límec nahradil stojatý
     if (['coat', 'shoes'].includes(g?.item) && 'studs' in g) { g = { ...g }; delete g.studs; } // kabát a boty dřív mohly mít nýty
+    if (g?.item === 'cape' && g.pattern === 'stripes') g = { ...g, pattern: 'none' };
     if (g?.wear === 'patched') g = { ...g, wear: 'worn' }; // záplaty už nejsou, vypadaly jako potisk
     if (g?.item === 'helmet' && g.type === 'open') g = { ...g, type: 'nasal' }; // dřívější přilba bez krempy a nánosníku
     if (g?.item === 'armor' && 'shoulders' in g) { g = { ...g }; delete g.shoulders; } // nárameníky teď určuje rozsah
@@ -303,6 +317,7 @@ function optionsIn(item, front, back) {
       if (new RegExp(`(?:^|[^a-z])(?:${re})(?![a-z])`).test(place === 'before' ? front : back)) found[key] = value;
     }
   }
+  if (found.motif && !found.trim) found.trim = 'medium'; // „plášť s úponky“ má lem
   return found;
 }
 
@@ -333,6 +348,11 @@ export function clothesIn(text) {
       const plain = after.replace(STUDS, '');
       if (plain !== after) ignored.push(chars.slice(match.index + prefix.length, match.index + all.length).join('').trim());
       after = plain;
+    }
+    if (item === 'cape') { // pruhy na plášti už nejsou, starší popis se přečte bez nich
+      const plain = before.replace(/(?:pruhovan|prouzkovan)\w* */g, '');
+      if (plain !== before && !without) ignored.push(chars.slice(match.index + prefix.length, match.index + all.length).join('').trim());
+      before = plain;
     }
     if (item && !GARMENTS[item].under) {
       const mended = before.replace(new RegExp(PATCHED), 'obnosena');
@@ -396,7 +416,7 @@ export function garmentWords(g) {
   const form = Object.keys(spec.names ?? {}).map((key) => spec.nameForm?.[g[key]]).find(Boolean);
   for (const [key, option] of Object.entries(spec.options)) {
     if (g[key] === option.default) continue;
-    if (spec.names?.[key]?.[g[key]]) continue;
+    if (spec.names?.[key]?.[g[key]] || (key === 'motif' && g.trim === 'none')) continue;
     let [words, , place] = option.values[g[key]];
     if (form === 'masc') words = words.replace(/á$/, 'ý');
     (place === 'before' ? before : after).push(words);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FAR } from './trims.js';
 import { Surface, thin, slot } from './drape.js';
 import { bodyPart, cuttingMap, landmarks } from './shell.js';
 
@@ -333,6 +334,17 @@ export class Cape {
       if (k < N - 1 && j < M - 1) indices.push(i, i + M, i + 1, i + 1, i + M, i + M + 1);
     }
     geometry.setIndex(indices);
+    // Lem vede po přednicích a dole. Dolní okraj není uzavřený: kruh má na otvor malou mezeru.
+    const edge = new Float32Array(4 * n), ring = new Float32Array(4 * n), loop = new Float32Array(2 * n), around = (this.around / SECTOR + tether[(N - 1) * M + (M >> 1)]) * SECTOR;
+    for (let i = 0; i < n; i++) {
+      const j = i % M, u = j / COLUMNS, angle = (u - 0.5) * 2 * Math.PI * 0.98;
+      edge.set([tether[(N - 1) * M + j] - tether[i], Math.min(u, 1 - u) * (this.around / SECTOR + tether[i]) * SECTOR, tether[i], FAR], 4 * i);
+      ring.set([Math.cos(angle), Math.sin(angle), 1, 0], 4 * i);
+      loop.set([around / 0.98, 1], 2 * i);
+    }
+    geometry.setAttribute('trimEdge', new THREE.BufferAttribute(edge, 4));
+    geometry.setAttribute('trimRing', new THREE.BufferAttribute(ring, 4));
+    geometry.setAttribute('trimLoop', new THREE.BufferAttribute(loop, 2));
     bind(geometry, bone);
     // Spona sedí na límci a s látkou pod sebou se nehýbe.
     const pin = new THREE.Vector3().fromArray(x, 0).add(new THREE.Vector3().fromArray(x, 3 * (M - 1))).divideScalar(2);

@@ -1,5 +1,6 @@
 import { patchSurface } from '@chargen/common';
 import { printShader, printUniforms } from './prints.js';
+import { trimFragment, trimShader, trimUniforms, trimVertex } from './trims.js';
 
 // Rozměr opakování v metrech, váhy jednotlivých kanálů pro mikroreliéf.
 const finishes = {
@@ -66,25 +67,25 @@ const wearShader = `
     }
   }`;
 
-// look: { value: surfaceLook(g), print: printOf(g) }, dá se měnit i na hotovém materiálu. cape = vzor sleduje plochu pláště.
-export function finish(shader, material, look, cape = false) {
+// look: { value: surfaceLook(g), print: printOf(g), trim: trimOf(g) }, dá se měnit i na hotovém materiálu.
+// trimmed = střih má okraje pro lem. Mění kód shaderu, materiál proto potřebuje vlastní customProgramCacheKey.
+export function finish(shader, material, look, trimmed = false) {
   const [size, weights] = finishes[material];
   shader.uniforms.tileSize = { value: size };
   shader.uniforms.grainWeights = { value: weights };
   shader.uniforms.wearLook = look;
-  const print = printUniforms(look);
-  for (const key of Object.keys(print)) shader.uniforms[key] = print[key];
+  for (const set of [printUniforms(look), ...(trimmed ? [trimUniforms(look)] : [])]) for (const key of Object.keys(set)) shader.uniforms[key] = set[key];
   shader.vertexShader = `attribute vec3 cutPoint;
     varying vec3 texturePoint;
-    ${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-    texturePoint = cutPoint;`);
+    ${trimmed ? trimVertex : ''}${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+    texturePoint = cutPoint;${trimmed ? '\n    vTrimEdge = trimEdge; vTrimRing = trimRing; vTrimLoop = trimLoop;' : ''}`);
   shader.fragmentShader = `varying vec3 texturePoint;
     uniform float tileSize;
     uniform vec4 grainWeights;
     uniform vec2 wearLook;
     uniform sampler2D printMap;
     uniform vec2 printScale;
-    ${shader.fragmentShader}`
+    ${trimmed ? trimFragment : ''}    ${shader.fragmentShader}`
     .replace('#include <color_fragment>', `#include <color_fragment>
       float tooth = dot(texelDetail, grainWeights);
       float patina = surfaceAt(2.17 * texturePoint + 0.37).r;
@@ -92,7 +93,8 @@ export function finish(shader, material, look, cape = false) {
       diffuseColor.rgb *= 1.0 + (0.41 - 0.20 * metal) * texelDetail.r
         + vec3(0.33,0.40,0.47) * patina + 0.42 * tooth;
       float relief = tooth * (0.00052 - metal * 0.00042);
-      ${printShader(cape)}
+      ${printShader}
+      ${trimmed ? trimShader : ''}
       ${wearShader}`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = clamp(roughnessFactor + 0.28 * tooth - 0.22 * patina, 0.16, 1.0);`)

@@ -18,7 +18,8 @@ const LEANINGS = {
 };
 // Stav a nýty u všech kusů: většina oblečení je v pořádku.
 const USUAL = { wear: { new: [6, 6], worn: [3, 3] }, studs: { no: [4, 4], yes: [1, 1] },
-  pattern: { none: [6, 6], check: [1, 1], stripes: [1, 1], ornament: [0.7, 0.7], quilted: [2.5, 2.5] } };
+  pattern: { none: [6, 6], check: [1, 1], stripes: [1, 1], ornament: [0.7, 0.7], quilted: [2.5, 2.5] },
+  trim: { none: [9, 9], narrow: [1, 1], medium: [1, 1], wide: [0.7, 0.7] } };
 const weigh = (entries, sex, random) => weighted(entries.filter(([item]) => !GARMENTS[item]?.off), sex, random);
 const anyOptions = (item, sex, random) => Object.fromEntries(Object.entries(GARMENTS[item].options).map(([key, o]) =>
   [key, weigh(Object.keys(o.values).map((value) => [value, (LEANINGS[item]?.[key] ?? USUAL[key])?.[value] ?? [1, 1]]), sex, random)]));
