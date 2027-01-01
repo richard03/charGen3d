@@ -3,6 +3,10 @@ const fingers = (a, b, c) => Object.fromEntries(['index', 'middle', 'ring', 'pin
   [`${f}_01`, { flex: a }], [`${f}_02`, { flex: b }], [`${f}_03`, { flex: c }],
 ]));
 
+/**
+ * Hotové pózy: jméno → kost → pohyb → úhel ve stupních. Kost bez _l a _r platí pro obě strany.
+ * @type {Record<string, Record<string, Record<string, number>>>}
+ */
 export const POSES = {
   'Klid': {},
   'T': { upperarm: { abduct: 90 }, lowerarm: { flex: 0 }, hand: { flex: 0, deviate: 0 } },
@@ -29,11 +33,15 @@ export const POSES = {
 };
 
 const FINGERS = { thumb: 'Palec', index: 'Ukazovák', middle: 'Prostředník', ring: 'Prsteník', pinky: 'Malík' };
+/**
+ * Klouby po skupinách pro ruční pózování: [skupina, [kost, popisek][]].
+ * @type {[string, string[][]][]}
+ */
 export const JOINT_GROUPS = [
   ['Trup', [['pelvis', 'Celé tělo (pánev)'], ['spine_01', 'Bedra'], ['spine_02', 'Pas'], ['spine_03', 'Hrudník'], ['neck_01', 'Krk'], ['head', 'Hlava']]],
-  ...[['l', 'Levá'], ['r', 'Pravá']].flatMap(([s, side]) => [
+  ...[['l', 'Levá'], ['r', 'Pravá']].flatMap(([s, side]) => /** @type {[string, string[][]][]} */ ([
     [`${side} paže`, [['clavicle', 'Klíček'], ['upperarm', 'Rameno'], ['lowerarm', 'Loket'], ['hand', 'Zápěstí a předloktí']].map(([b, n]) => [`${b}_${s}`, `${n} (${side[0]})`])],
     [`${side} noha`, [['thigh', 'Kyčel'], ['calf', 'Koleno'], ['foot', 'Kotník'], ['ball', 'Prsty u nohy']].map(([b, n]) => [`${b}_${s}`, `${n} (${side[0]})`])],
     [`${side} ruka – prsty`, Object.entries(FINGERS).flatMap(([f, n]) => [1, 2, 3].map((k) => [`${f}_0${k}_${s}`, `${n}, ${k}. kloub (${side[0]})`]))],
-  ]),
+  ])),
 ];

@@ -58,7 +58,7 @@ export function prepareCorrectives(mesh) {
   geo.setAttribute('joint', attribute);
   geo.setAttribute('jointAxis', new THREE.BufferAttribute(axis, 3));
   // Všechny úrovně detailu sdílejí atribut. Vždy vycházej z původního poloměru.
-  return ({ fat, muscle, hips, shoulders }) => {
+  return (/** @type {import('../types.js').Shape} */ { fat, muscle, hips, shoulders }) => {
     const thickness = 1 + 0.17 * fat + 0.12 * muscle;
     for (const { i, radius, leg } of limbs) {
       attribute.setW(i, radius * (thickness + 0.06 * (leg ? hips : shoulders)));
@@ -67,7 +67,11 @@ export function prepareCorrectives(mesh) {
   };
 }
 
-// Vloží korekci do vertex shaderu materiálu (po skinningu, v souřadnicích sítě).
+/**
+ * Vloží korekci do vertex shaderu materiálu (po skinningu, v souřadnicích sítě).
+ * @param {string} vertexShader
+ * @returns {string}
+ */
 export function correctiveShader(vertexShader) {
   return `attribute vec4 joint;\nattribute vec3 jointAxis;\n${vertexShader}`
     .replace('#include <skinning_vertex>', `#include <skinning_vertex>

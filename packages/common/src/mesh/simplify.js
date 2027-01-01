@@ -27,6 +27,7 @@ function seamLocks(position, uv) {
 function simplifySkin({ index, position, attributes, weights, uv, triangles, border, region, targets }, pinned) {
   const seams = seamLocks(position, uv);
   if (pinned) pinned.forEach((on, i) => { if (on) seams[i] |= LOCK; });
+  /** @type {import('meshoptimizer/simplifier').Flags[]} */
   const flags = border ? ['Permissive', 'LockBorder'] : ['Permissive'];
   const run = (source, lock, count) => simplifier.simplifyWithAttributes(
     source, position, 3, attributes, weights.length, weights, lock, Math.max(0, Math.round(count)) * 3, 1, flags)[0];

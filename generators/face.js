@@ -16,9 +16,9 @@ const NARROW = { noseHump: 0.08, foreheadSlope: 0.1 };
  * Náhodný obličej. Častěji tvář smíchaná z kreslených předloh podobného věku, jinak jeden hlavní rys a nanejvýš
  * dva slabší z jiných oblastí. Uši mohou tvář jen doplnit, samy o sobě by ji příliš nezměnily.
  * @param {Sex} sex
- * @param {object} [current] dosavadní tvar postavy; všechno mimo obličej z něj zůstane
+ * @param {import('@chargen/character').Shape} [current] dosavadní tvar postavy; všechno mimo obličej z něj zůstane
  * @param {Random} [random]
- * @returns {object} celý tvar postavy s novým obličejem
+ * @returns {import('@chargen/character').Shape} celý tvar postavy s novým obličejem
  */
 export function randomFace(sex, current = {}, random = Math.random) {
   const shape = Object.fromEntries(Object.entries(current).filter(([key]) => !FACE_KEYS.includes(key)));
@@ -55,10 +55,10 @@ export function randomFace(sex, current = {}, random = Math.random) {
  * Doplní, co o obličeji neříká popis: tvář smíchanou z předloh a drobné odchylky.
  * Na věku předloha nezávisí, jinak by jeho změna v textu vyměnila celou tvář.
  * @param {Sex} sex
- * @param {object} shape parametry tvaru z popisu
+ * @param {import('@chargen/character').Shape} shape parametry tvaru z popisu
  * @param {import('./character.js').Described} described
  * @param {number} seed
- * @returns {object} shape
+ * @returns {import('@chargen/character').Shape}
  */
 export function completeFace(sex, shape, { keys }, seed) {
   const face = { ...slightVariation(VARIED, seed, NARROW), ...blendFace(sex, undefined, seeded(seed, 'portrait'), 0.8) };

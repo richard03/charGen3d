@@ -15,9 +15,9 @@ export const paddingColor = (random) => choose(['#e8e0cf', '#e8e0cf', '#78533e',
 
 /**
  * Obarví celý oděv znovu, kusy a střihy zůstanou. Prsní ovin ladí se spodky.
- * @param {object[]} outfit kusy oblečení
+ * @param {import('@chargen/clothes').Piece[]} outfit kusy oblečení
  * @param {Random} [random]
- * @returns {object[]} nový oděv
+ * @returns {import('@chargen/clothes').Piece[]} nový oděv
  */
 export function recolorOutfit(outfit, random = Math.random) {
   const result = outfit.map((g) => {

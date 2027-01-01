@@ -2,16 +2,18 @@ import { DEFAULT_HAIR } from '../colors.js';
 
 // Účesy a vousy popsané parametry. Nový střih = nový řádek v HAIR nebo BEARD a slovo ve words.js.
 
-// length: délka 0–1 (viz hairLength), sides: délka po stranách a vzadu vůči vršku, nape: vlasy na zátylku (0–1, 0 = jako ostatní)
-// volume: objem, curl: 0 rovné – 1 drobné kudrny, messy: rozcuchání, fringe: ofina (0–1)
-// comb: side | forward | back | up, part: none | left | right | center
-// behind: vlasy zastrčené za ušima, wisps: volné pramínky u spánků (obojí 0–1)
-// tie: none | ponytail | low | twintails | bun | braid | sidebraid (cop přes rameno) | braids | half (horní část stažená) | topknot (drdol na temeni)
-//   | crownbraid (cop kolem hlavy) | cornrows (copánky u hlavy) | viking (vršek do copu), crown: full | receding | balding | tonsure | mohawk
+/**
+ * Holá hlava a výchozí hodnoty účesu. Hodnoty popisuje typ HairStyle.
+ * @type {import('../types.js').HairStyle}
+ */
 export const NO_HAIR = {
   length: 0, sides: 1, nape: 0, volume: 0.35, curl: 0, messy: 0.2, fringe: 0, comb: 'side', part: 'none', tie: 'none', crown: 'full', dreads: false, behind: 0, wisps: 0,
 };
 
+/**
+ * Střihy: čím se liší od NO_HAIR.
+ * @type {Record<string, Partial<import('../types.js').HairStyle>>}
+ */
 export const HAIR = {
   bald: {},
   shaved: { length: 0.04 },
@@ -51,10 +53,16 @@ export const HAIR = {
   loose: { length: 0.74, part: 'center' },
 };
 
-// Délky 0–1 podle části obličeje: mustache knír, chin brada, jaw tváře a čelist, burns kotlety, soul pod rtem.
-// 0 = oholeno, do 0.1 = strniště. tip: none | curled (nakroucený knír) | drooping (mroží) | horseshoe (podkova kolem úst) | thin (tenký knírek), strap: jen pás po čelisti, braid: spletená brada, join: knír spojený s bradkou
+/**
+ * Hladká tvář a výchozí hodnoty vousů. Hodnoty popisuje typ BeardStyle.
+ * @type {import('../types.js').BeardStyle}
+ */
 export const NO_BEARD = { mustache: 0, chin: 0, jaw: 0, burns: 0, soul: 0, curl: 0.15, density: 0.8, tip: 'none', braid: false, join: false, strap: false };
 
+/**
+ * Vousy: čím se liší od NO_BEARD.
+ * @type {Record<string, Partial<import('../types.js').BeardStyle>>}
+ */
 export const BEARD = {
   none: {},
   stubble: { mustache: 0.08, chin: 0.08, jaw: 0.08, burns: 0.08, soul: 0.08 },
@@ -77,6 +85,10 @@ export const BEARD = {
 
 // Obočí: length délka, thick výška, density hustota, arch klenutí, angle 0 oblé – 1 zalomené, join srostlé nad nosem.
 const BROW = { length: 0.6, thick: 0.4, density: 0.6, arch: 0.45, angle: 0.2, join: 0 };
+/**
+ * Tvary obočí.
+ * @type {Record<string, import('../types.js').BrowStyle>}
+ */
 export const BROWS = {
   natural: BROW,
   straight: { ...BROW, arch: 0.05, angle: 0 },
@@ -91,25 +103,47 @@ export const BROWS = {
 export const hairLength = (v) => 0.1 * v + 0.55 * v ** 3.2;
 export const beardLength = (v) => 0.05 * v + 0.27 * v ** 3;
 
+/**
+ * Obyčejné vlasy, o kterých nikdo nic neřekl: krátký sestřih bez vousů.
+ * @returns {import('../types.js').Groom}
+ */
 export const emptyGroom = () => ({ hair: { ...NO_HAIR, ...HAIR.short }, beard: { ...NO_BEARD }, brow: { ...BROWS.natural }, color: DEFAULT_HAIR }); // vlasy a vousy mají společnou barvu
 
 export const hasHair = (hair) => hair.length > 0.005;
 const BEARD_PARTS = ['mustache', 'chin', 'jaw', 'burns', 'soul'];
+/**
+ * Roste na tváři něco, třeba jen strniště?
+ * @param {import('../types.js').BeardStyle} beard
+ * @returns {boolean}
+ */
 export const hasBeard = (beard) => BEARD_PARTS.some((k) => beard[k] > 0);
 
 // Co smí mít jen jedno pohlaví: muž vousy a pleš, žena dva culíky a cop kolem hlavy. Druhé postavě se to vždy odebere,
 // místo cizího účesu dostane obyčejný: krátký sestřih, nebo rozpuštěné vlasy. Culík, cop i drdol mohou mít oba.
 const MALE_CROWNS = new Set(['receding', 'balding', 'tonsure']);
 const FEMALE_TIES = new Set(['twintails', 'crownbraid']);
+/** @type {{ sex: import('../types.js').Sex, has: (g: any) => boolean, strip: (g: any) => any, note: string }[]} */
 const ONLY = [
   { sex: 'male', has: (g) => hasBeard(g.beard), strip: (g) => ({ ...g, beard: { ...NO_BEARD } }), note: 'Vousy má jen muž.' },
   { sex: 'male', has: (g) => MALE_CROWNS.has(g.hair.crown), strip: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR.short, curl: g.hair.curl } }), note: 'Kouty, pleš a tonzuru má jen muž.' },
   { sex: 'female', has: (g) => FEMALE_TIES.has(g.hair.tie), strip: (g) => ({ ...g, hair: { ...NO_HAIR, ...HAIR.loose, curl: g.hair.curl } }), note: 'Dva culíky a cop kolem hlavy má jen žena.' },
 ];
 const foreign = (sex, groom) => ONLY.filter((o) => o.sex !== sex && o.has(groom));
+/**
+ * Odebere účes a vousy, které dané pohlaví mít nesmí, a dá místo nich obyčejné.
+ * @param {import('../types.js').Sex} sex
+ * @param {import('../types.js').Groom} groom
+ * @returns {import('../types.js').Groom}
+ */
 export const groomFor = (sex, groom) => foreign(sex, groom).reduce((g, o) => o.strip(g), groom);
-// Účes po přepnutí pohlaví: co dává smysl pro obě, se převezme; co druhé pohlaví mít nesmí, nahradí to, co
-// si cílová postava pamatuje. Vousy zdrojová žena mít nemohla, takže se muži vrátí jeho původní.
+/**
+ * Účes po přepnutí pohlaví: co dává smysl pro obě, se převezme; co druhé pohlaví mít nesmí, nahradí to, co
+ * si cílová postava pamatuje. Vousy zdrojová žena mít nemohla, takže se muži vrátí jeho původní.
+ * @param {import('../types.js').Sex} to nové pohlaví
+ * @param {import('../types.js').Groom} groom dosavadní účes
+ * @param {import('../types.js').Groom} kept účes, který si cílová postava pamatuje
+ * @returns {import('../types.js').Groom}
+ */
 export function carryGroom(to, groom, kept) {
   const g = { ...groom };
   if (to === 'male' && !hasBeard(g.beard)) g.beard = kept.beard;
@@ -192,8 +226,10 @@ export const beardSizes = (beard) => {
   return BEARD_SIZES[style === 'none' ? mustacheStyle(beard) : style] ?? [0.28, 0.8];
 };
 
-// Nabídka v panelu. Podstatné jméno určuje tvar, přídavné jméno míru některé vlastnosti.
-// more = další tvary, které umí použít popis postavy.
+/**
+ * Nabídka v panelu. Podstatné jméno určuje tvar, přídavné jméno míru některé vlastnosti.
+ * more = další tvary, které umí použít popis postavy.
+ */
 export const GROOM_MENU = [
   { key: 'hair', title: 'Účes', noun: 'vlasy',
     shapes: ['holá hlava', 'vyholená hlava', 'ježek', 'sestřih', 'sestřih do ztracena', 'krátce dopředu', 'sčesané na stranu', 'patka', 'ulízané dozadu', 'podhol', 'pixie', 'shag', 'mikádo', 'rozpuštěné vlasy', 'vlasy s ofinou', 'culík', 'dva culíky', 'cop', 'cop přes rameno', 'dva copy', 'cop kolem hlavy', 'copánky u hlavy', 'drdol', 'drdol na temeni', 'napůl stažené vlasy', 'vikingský účes', 'afro', 'dredy', 'číro', 'mulet', 'kouty', 'věnec', 'tonzura'],

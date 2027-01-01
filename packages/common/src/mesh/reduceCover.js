@@ -1,12 +1,27 @@
 import * as THREE from 'three';
 
+/**
+ * Jeden kus ke zjednodušení.
+ * @typedef {object} CoverPiece
+ * @property {THREE.BufferGeometry} geometry
+ * @property {THREE.BufferAttribute} full úplný index
+ * @property {Float32Array} position klidový tvar
+ * @property {() => THREE.BufferAttribute} current úplný index, který má kus teď; když se mezitím přešil, výsledek se zahodí
+ * @property {Float32Array[]} [bends] u oděvů vrcholy v ohnutých pózách
+ * @property {number} [layer] u oděvů číslo vrstvy, −1 = volná látka bez kontroly
+ */
+
 // Zjednodušení vlasů a oděvů. Vrcholy zůstávají, mění se jen indexy, takže simulace, kostra i shadery běží dál beze změny.
 
 // Atributy, které je na síti vidět, a jejich váha proti odchylce tvaru.
 const WEIGHTS = { normal: 0.3, uv: 0.3, card: 0.15, color: 0.3 };
 
-// Během práce se další požadavky slijí do jednoho, takže tažení posuvníku nezahltí frontu.
-// Vrácený slib se splní, až není co dělat.
+/**
+ * Během práce se další požadavky slijí do jednoho, takže tažení posuvníku nezahltí frontu.
+ * Vrácený slib se splní, až není co dělat.
+ * @param {() => Promise<void>} task
+ * @returns {() => Promise<void>} spustí práci, nebo si vyžádá další kolo, když už běží
+ */
 export function latest(task) {
   let running = null;
   let again = false;
@@ -28,13 +43,24 @@ export function latest(task) {
   };
 }
 
+/**
+ * Vymění síti indexy. Staré uvolní z grafické karty, stejné nechá být.
+ * @param {THREE.BufferGeometry} geometry
+ * @param {THREE.BufferAttribute} index
+ */
 export function swapIndex(geometry, index) {
   if (geometry.index === index) return;
   geometry.dispose();
   geometry.setIndex(index);
 }
 
-// Vrcholy ohnuté podle matic kostí (rig.matricesIn).
+/**
+ * Vrcholy ohnuté podle matic kostí (rig.matricesIn).
+ * @param {Record<string, { array: ArrayLike<number> }>} attributes atributy sítě, použijí se skinIndex a skinWeight
+ * @param {ArrayLike<number>} position souřadnice x, y, z za sebou
+ * @param {ArrayLike<number>} matrices matice kostí za sebou, každá 16 čísel
+ * @returns {Float32Array}
+ */
 export function bent({ skinIndex, skinWeight }, position, matrices) {
   const out = new Float32Array(position.length);
   const bones = skinIndex.array, weights = skinWeight.array;
@@ -50,12 +76,20 @@ export function bent({ skinIndex, skinWeight }, position, matrices) {
   }
   return out;
 }
-export const BENT = 0.4; // váha polohy v ohnuté póze (m) proti poloze v klidu
+/** Váha polohy v ohnuté póze (m) proti poloze v klidu. */
+export const BENT = 0.4;
 
-// Oděvy mají navíc bends (vrcholy v ohnutých pózách) a layer (číslo vrstvy, −1 = volná látka bez kontroly).
-// obstacles: kůže, se kterou se nesmějí protnout.
-// keep: u vlasů (prune) vrcholy, které musí zůstat, 1 = ano.
-// pieces: [{ geometry, full, position }], full je úplný index a position klidový tvar. Vrátí, zda se síť změnila.
+/**
+ * Zjednoduší vlasy nebo oděvy na společný počet trojúhelníků. Když se vejdou, vrátí jim plnou síť.
+ * @param {?import('./simplifyClient.js').Simplify} simplify null = nezjednodušovat
+ * @param {CoverPiece[]} pieces
+ * @param {number} budget nejvyšší počet trojúhelníků všech kusů dohromady
+ * @param {object} [options]
+ * @param {boolean} [options.prune] vlasy: smí zmizet celé prameny
+ * @param {?Uint8Array} [options.keep] u vlasů vrcholy, které musí zůstat, 1 = ano
+ * @param {?object} [options.obstacles] kůže, se kterou se oděvy nesmějí protnout: { index, layer, poses }
+ * @returns {Promise<void>}
+ */
 export async function reduceCover(simplify, pieces, budget, { prune = false, keep = null, obstacles = null } = {}) {
   const total = pieces.reduce((sum, { full }) => sum + full.count / 3, 0);
   if (!simplify || total <= budget) {

@@ -14,7 +14,7 @@ export function studioEnvironment(renderer) {
     const a = THREE.MathUtils.degToRad(azimuth), e = THREE.MathUtils.degToRad(elevation);
     mesh.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(5.5);
     mesh.lookAt(0, 0, 0);
-    mesh.scale.set(...size, 0.05);
+    mesh.scale.set(size[0], size[1], 0.05);
     room.add(mesh);
   };
   room.add(wall);
@@ -26,7 +26,7 @@ export function studioEnvironment(renderer) {
   const generator = new THREE.PMREMGenerator(renderer);
   const { texture } = generator.fromScene(room, 0.03);
   generator.dispose();
-  room.traverse((o) => o.material?.dispose());
+  room.traverse((/** @type {any} */ o) => o.material?.dispose());
   box.dispose();
   return texture;
 }
@@ -143,7 +143,7 @@ export class Realistic {
     this.shade.updateGtaoMaterial({ radius, thickness: radius * 1.5, distanceExponent: 1.4, scale: 1.25 });
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
-    this.shade.render(renderer, null, null);
+    /** @type {any} */ (this.shade).render(renderer, null, null);
     renderer.setRenderTarget(null);
     renderer.render(this.quad, this.camera);
   }

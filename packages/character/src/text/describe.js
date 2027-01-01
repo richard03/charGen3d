@@ -73,7 +73,12 @@ const setOf = (text) => Object.assign({}, ...readOps(text).ops.map(opValues));
 const gap = (a, b) => Math.max(0, ...Object.keys({ ...a, ...b }).map((k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0))));
 const sameSet = (a, b) => gap(a, b) < 1e-3;
 const ladders = new Map();
-// [{ text, factor }] seřazené od samotného slova. Každý tvar se ověří čtením; nesedí-li, zůstane obecná předpona.
+/**
+ * Stupně slova („orlí nos“, „výrazně orlí nos“), seřazené od samotného slova.
+ * Každý tvar se ověří čtením; nesedí-li, zůstane obecná předpona.
+ * @param {string} text
+ * @returns {{ text: string, factor: number, degree?: string, synonyms?: string[] }[]} factor: kolikrát je silnější než samotné slovo
+ */
 export function ladder(text) {
   if (ladders.has(text)) return ladders.get(text);
   // Slovo, které samo je krajností, silnější stupně nemá: „velmi obrovská postava“ nedává smysl.
@@ -108,7 +113,7 @@ const grade = (list) => list.flatMap(({ text, adjective, noun, ...rest }) => {
   });
 });
 
-// Parametry, které popis nezmiňuje. Text je při čtení nezmění, aplikace jim nechá dosavadní hodnotu.
+/** Parametry, které popis nezmiňuje. Text je při čtení nezmění, aplikace jim nechá dosavadní hodnotu. */
 export const HIDDEN = ['asymmetry'];
 
 // Části popisu: co porovnávat (view) a jakými slovy a čísly se dá rozdíl popsat.
@@ -205,7 +210,7 @@ function solve({ view, words, numbers }, character, verbal) {
   // Výraz za podstatným jménem („oči dál od sebe“) jde za přídavnými jmény, aby šly spojit.
   // Slova o celém obličeji jdou k sobě a charakter rysů až těsně k podstatnému jménu: „oválný androgynní obličej“.
   const place = (p) => (p.noun !== 'obličej' ? 2 : p.character ? 1 : 0);
-  const sorted = out.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0) || place(a) - place(b) || Boolean(a.tail) - Boolean(b.tail));
+  const sorted = out.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0) || place(a) - place(b) || Number(Boolean(a.tail)) - Number(Boolean(b.tail)));
   return works(sorted) ? sorted : out;
 }
 
@@ -229,6 +234,7 @@ const phrases = (character, verbal = false) => rememberedPhrases(character, verb
 const rememberedPhrases = remembered(findPhrases);
 function findPhrases(character, verbal) {
   const { groom, colors } = character;
+  /** @returns {{ text: string, ops: any[] }[]} */
   const color = (part, noun, value, usual) => {
     if (value === usual) return [];
     const name = colorName(part, value) ?? (verbal ? nearestColorName(part, value) : null);
@@ -313,8 +319,12 @@ function vary(lists) {
     return { ...phrase, text: swap(phrase.text), adjective: swap(phrase.adjective), tail: swap(phrase.tail) };
   }));
 }
-// Bez pohlaví jen podrobnosti. S pohlavím začíná popis úvodní větou o tom nejnápadnějším („Statný muž s holou hlavou.“),
-// která se použije, jen když čtení z celého textu sestaví stejnou postavu jako „Muž.“ a podrobnosti.
+/**
+ * Popíše postavu slovy.
+ * Bez pohlaví jen podrobnosti. S pohlavím začíná popis úvodní větou o tom nejnápadnějším („Statný muž s holou hlavou.“),
+ * která se použije, jen když čtení z celého textu sestaví stejnou postavu jako „Muž.“ a podrobnosti.
+ * @type {(character: import('../types.js').Character, sex?: import('../types.js').Sex) => string}
+ */
 export const describe = remembered(describeAnew);
 function describeAnew(character, sex) {
   // Obličej, jaký má postava svého pohlaví sama od sebe („maskulinní“ u muže), se nepopisuje.
@@ -336,11 +346,15 @@ function describeAnew(character, sex) {
 }
 
 // --- čtení ---
-// Vrátí { sex, character, unknown, unseen, ignored, guessed, clash, dropped, remarks }, viz readOps a person.js. remarks jsou věty o slovech, která nic nemění. clash jsou slova, která si odporují,
-// takže na výslednou postavu nesedí („orlí zdvižený nos“). Pohlaví určí text: nejdřív slova jako „žena“
-// nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky. Když text nic neprozradí, platí sex.
-// dropped jsou věty o tom, co postava jiného pohlaví mít nemůže, a proto se nepoužilo.
-// Doplňky (parts, viz person.js) si z textu nejdřív vyberou svoje věty, poslední doplněk začíná.
+/**
+ * Přečte slovní popis.
+ * Pohlaví určí text: nejdřív slova jako „žena“ nebo „rytíř“, pak rod přídavných jmen („vysoká“), pak vousy a culíky.
+ * Doplňky si z textu nejdřív vyberou svoje věty, poslední doplněk začíná.
+ * @param {string} text
+ * @param {import('../types.js').Sex} sex platí, když text pohlaví neprozradí
+ * @param {import('../types.js').Extra[]} [parts] viz personWith
+ * @returns {import('../types.js').Description}
+ */
 export function readDescription(text, sex, parts = []) {
   text = text.normalize('NFC');
   const extras = new Map();
@@ -350,7 +364,7 @@ export function readDescription(text, sex, parts = []) {
     text = extra.text;
   }
   const endings = (kind) => [...extras.values()].reduce((sum, extra) => sum + (extra.endings?.[kind] ?? 0), 0);
-  const read = (as) => {
+  const read = (/** @type {import('../types.js').Sex} */ as) => {
     const { ops, ...report } = readOps(text, as);
     const character = applyOps(newCharacter(), ops);
     return { ...report, ops, character, clash: clashes(ops, character.shape) };
@@ -359,6 +373,7 @@ export function readDescription(text, sex, parts = []) {
   let report = read(said ?? sex);
   const male = report.male + endings('male');
   const female = report.female + endings('female');
+  /** @type {import('../types.js').Sex} */
   const found = said ?? (male !== female ? (male > female ? 'male' : 'female') : groomSex(report.character.groom)) ?? sex;
   if (found !== (said ?? sex)) report = read(found); // výška v centimetrech se počítá podle pohlaví
   const { character } = report;
@@ -374,13 +389,27 @@ const TAGS = new Map([
   ...Object.values(SECTIONS).flatMap(({ words }) => words.map((p) => [p.text, p])),
   ...COLOR_MENU.flatMap(({ part, noun, words }) => words.map((word) => [`${word} ${noun}`, { text: `${word} ${noun}`, color: part, ops: readOps(`${word} ${noun}`).ops }])),
 ]);
+/**
+ * Barva, kterou značka nastaví.
+ * @param {string} text třeba „hnědé oči“
+ * @returns {string} #rrggbb
+ */
 export const tagColor = (text) => colorOf(TAGS.get(text).color, normalize(text).replace(/ (?:ocni )?\S+$/, ''));
 // Kliknutí na tvar vousů ten předchozí nahradí, v textu se sčítají.
 const press = (tag, character) => applyOps(character, tag.ops.map((op) => (op.alone ? { ...op, groom: op.alone } : op)));
-// Pohlaví, kterému značka patří („culík“ ženě, „knír“ muži), nebo null.
+/**
+ * Pohlaví, kterému značka patří („culík“ ženě, „knír“ muži), nebo null.
+ * @param {string} text
+ * @returns {?import('../types.js').Sex}
+ */
 export const tagSex = (text) => groomSex(press(TAGS.get(text), newCharacter()).groom);
 
-// Klíče, ve kterých se dvě postavy liší. Barvy a hodnoty holé hlavy nebo tváře se porovnávají jen tak, jak jsou vidět.
+/**
+ * Klíče, ve kterých se dvě postavy liší. Barvy a hodnoty holé hlavy nebo tváře se porovnávají jen tak, jak jsou vidět.
+ * @param {import('../types.js').Character} a
+ * @param {import('../types.js').Character} b
+ * @returns {string[]}
+ */
 export function difference(a, b) {
   const flat = ({ shape, groom, colors }) => ({
     ...shape, 'color.skin': colors.skin, 'color.eyes': colors.eyes, 'color.lips': colors.lips ?? 0, 'color.hair': groom.color,

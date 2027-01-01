@@ -82,8 +82,11 @@ export const BODY_KEYS = PARAMS.map(([k]) => k);
 // u vytáhlé postavy delší než u zavalité, „široká ramena“ širší u svalnaté než u hubené.
 export const MODIFIED = new Set(['height', 'legs', 'arms', 'shoulders', 'chest', 'belly', 'hips']);
 
-// Nabídka v panelu. Slova se shodují s podstatným jménem v rodě, aby z nich šla složit věta.
-// more = další tvary, které umí použít popis postavy, ale v panelu by zabíraly místo.
+/**
+ * Nabídka v panelu. Slova se shodují s podstatným jménem v rodě, aby z nich šla složit věta.
+ * more = další tvary, které umí použít popis postavy, ale v panelu by zabíraly místo.
+ * @type {{ title: string, noun?: string, words: string[], more?: string[] }[]}
+ */
 export const SHAPE_MENU = [
   { title: 'Postava', noun: 'postava', words: ['průměrná', 'malá', 'vysoká', 'obrovská', 'hubená', 'štíhlá', 'atletická', 'svalnatá', 'statná', 'mohutná', 'podsaditá', 'zavalitá', 'baculatá', 'tlustá', 'obézní', 'vychrtlá'],
     more: ['drobná', 'nízká', 'velká', 'silná', 'těžká', 'slabá', 'urostlá', 'šlachovitá', 'plnoštíhlá', 'vytáhlá', 'ramenatá', 'břichatá', 'bokatá', 'prsatá', 'hlavatá', 'široká', 'úzká', 'dlouhá'] },

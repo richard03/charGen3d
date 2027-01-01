@@ -81,6 +81,11 @@ function poseAt(t) {
 const PALM = ['index_01', 'pinky_01'];
 
 export class Roll {
+  /** @type {import('../skeleton/rig.js').Rig} */ rig;
+  /** @type {any} */ legs;
+  /** @type {any} */ rest;
+  /** @type {boolean} */ back;
+
   // legs: nohy z mozku, rest: poloha pánve v klidu, masses: podíly hmotnosti částí těla, ahead: o kolik je těžiště před kotníky.
   constructor(rig, { legs, rest, masses, ahead, back = false }) {
     Object.assign(this, { rig, legs, rest, back });
@@ -118,7 +123,7 @@ export class Roll {
     const { rig, size } = this;
     const pad = rig.outerPadding ?? 0;
     const rings = (rig.build.trunk ?? []).map(({ name, back }) => ({ p: at(name), r: (back + pad) * size }));
-    if (!rings.length) for (const [name, back] of [['pelvis', 0.072], ['spine_01', 0.036], ['spine_02', 0.04], ['spine_03', 0.06]]) rings.push({ p: at(name), r: (back + pad) * size });
+    if (!rings.length) for (const [name, back] of /** @type {[string, number][]} */ ([['pelvis', 0.072], ['spine_01', 0.036], ['spine_02', 0.04], ['spine_03', 0.06]])) rings.push({ p: at(name), r: (back + pad) * size });
     const neck = at('neck_01');
     const [low, next] = rings;
     const seat = low.p.clone().sub(next.p).setLength(0.04 * size).add(low.p);

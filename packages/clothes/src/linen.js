@@ -24,7 +24,7 @@ export function patternFor(shape, item, length = 'mid', highLimit = Infinity) {
   for (let i = 0; i < inside.length; i++) {
     let share = 0;
     for (let j = 4*i; j < 4*i+4; j++) if (trunk[bones[j]]) share += weights[j];
-    inside[i] = share > 0.5;
+    inside[i] = Number(share > 0.5);
   }
   // Nejnižší přechod trupu do paže omezí výšku celého pásu, bez vykrojení.
   let high = band ? y('spine_03') + 0.025 : y('spine_01') + 0.022;
@@ -188,6 +188,7 @@ function fabric(body, height, item, material) {
   if (item === 'clasp') return new THREE.MeshStandardMaterial({ color: '#dca854', metalness: 0.55, roughness: 0.32, vertexColors: true, side: THREE.DoubleSide });
   if (GARMENTS[item].rigid) return gearMaterial({material, item});
   const { weave, roughness, sheen, sheenColor } = MATERIALS[material];
+  /** @type {any} */
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness, sheen, sheenColor, metalness: material === 'steel' ? 0.56 : 0 });
   const cutHeight = mat.cutHeight = { value: height };
   mat.look = { value: [0, 0, 0] };
@@ -551,15 +552,26 @@ function coverDrapes(layers, shape, belt) {
 
 const SKIN = 100; // číslo vrstvy kůže, oděvy jsou číslované od nuly
 
-// Oblékne model z @chargen/character: vznikne body.wardrobe, které se dál řídí metodou update(outfit).
-// Model se musí načítat s patchSkin: tuckShader, jinak bude místy vidět kůže, která leží v látce.
+/**
+ * Oblékne model z balíčku character: vznikne body.wardrobe, které se dál řídí metodou update(outfit).
+ * Model se musí načítat s patchSkin: tuckShader, jinak bude místy vidět kůže, která leží v látce.
+ * @param {import('@chargen/character').Body} body
+ * @param {() => void} [onCount] ohlásí změnu počtu trojúhelníků
+ * @returns {import('@chargen/character').Body & { wardrobe: Wardrobe }} tentýž model
+ */
 export function addWardrobe(body, onCount) {
-  body.wardrobe = new Wardrobe(body, body.simplify, onCount);
-  body.attachments.push(body.wardrobe);
-  return body;
+  const wardrobe = new Wardrobe(body, body.simplify, onCount);
+  body.attachments.push(wardrobe);
+  return Object.assign(body, { wardrobe });
 }
 
+/** Oblečení jedné postavy. Vytvoří ho addWardrobe. */
 export class Wardrobe {
+  /**
+   * @param {import('@chargen/character').Body} body
+   * @param {?import('@chargen/common').Simplify} simplify
+   * @param {() => void} [onCount] ohlásí změnu počtu trojúhelníků
+   */
   constructor(body, simplify, onCount) {
     this.simplify = simplify;
     this.onCount = onCount;
@@ -635,6 +647,7 @@ export class Wardrobe {
     return { index: Uint32Array.from(index), layer, poses };
   }
 
+  /** Vrátí kůži původní síť. */
   unmask() {
     if (!this.source) return;
     const skin = this.body.shape.skin.mesh;
@@ -645,6 +658,10 @@ export class Wardrobe {
     this.source = this.bare = null;
   }
 
+  /**
+   * Oblékne postavu. Nezměněné kusy se znovu nestřihají.
+   * @param {import('./types.js').Piece[]} worn
+   */
   update(worn) {
     const outfit = worn.map((g) => ({ ...g, material: GARMENTS[g.item].material }));
     const body = this.body, skin = body.shape.skin.mesh;
@@ -825,7 +842,7 @@ export class Wardrobe {
   // loose = false: volnou látku spočítá loose, až na ni přijde řada.
   animate(dt, loose = true) { this.move(dt, { plates: true, cloth: loose }); }
 
-  move(dt, { plates, cloth, rough = false }) {
+  move(dt, { plates = false, cloth, rough = false }) {
     let updated = false;
     const panels = [];
     for (const mesh of this.moving ?? []) {

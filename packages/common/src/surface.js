@@ -40,8 +40,13 @@ export function surfaceTexture() {
   return tile;
 }
 
-// Vzorkujeme ve třech rovinách před deformací kostrou. Váhy z normály
-// odstraní protažení vzoru na bocích i závislost na rozložení UV švů.
+/**
+ * Přidá materiálu jemnou strukturu povrchu: v shaderu pak je vec4 texelDetail.
+ * Vzorkujeme ve třech rovinách před deformací kostrou. Váhy z normály
+ * odstraní protažení vzoru na bocích i závislost na rozložení UV švů.
+ * @param {{ uniforms: Record<string, any>, vertexShader: string, fragmentShader: string }} shader shader z onBeforeCompile, upraví se na místě
+ * @param {string} point výraz GLSL s místem v textuře (vec3)
+ */
 export function patchSurface(shader, point) {
   shader.uniforms.surfaceTile = { value: surfaceTexture() };
   shader.vertexShader = `varying vec3 surfaceWeights;

@@ -92,6 +92,7 @@ export function createStage(view, { format, createCharacter, createPainter, newL
   const fieldStatus = $('#sceneConfigStatus');
   let shown = '';
   let sceneSynced = 0;
+  /** @type {any} */
   let sceneTimer = 0;
   function tellScene(error) {
     field.setAttribute('aria-invalid', !!error);

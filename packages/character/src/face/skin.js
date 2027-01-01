@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// 1 = styl 2D: obočí, řasy, vrásky a jizvy se kreslí jako tahy tuší. Společné pro všechny postavy.
+/** 1 = styl 2D: obočí, řasy, vrásky a jizvy se kreslí jako tahy tuší. Společné pro všechny postavy. */
 export const inked = { value: 0 };
 
 // Všechny masky používají klidové souřadnice v mm. Šum se pohybuje s kůží.
@@ -238,6 +238,7 @@ export const farFace = `
 
 // Prokrvení po oblastech těla: ruce, chodidla, kolena a lokty jsou u skutečné kůže červenější než trup,
 // protože tam je víc krve blízko povrchu (barva kůže = melanin + hemoglobin). Atribut blood 0–1 z vah kostí.
+/** @type {[RegExp, number][]} */
 const BLOODY = [[/^(hand|thumb|index|middle|ring|pinky)_/, 0.75], [/^(foot|ball)_/, 0.6]];
 export function prepareBlood(mesh) {
   const { skinIndex, skinWeight, joint } = mesh.geometry.attributes;

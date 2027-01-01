@@ -17,6 +17,11 @@ const ORIGIN = vec();
 // falls(q) řekne, kde pramen opouští hlavu a visí, stop(q, u, s) ho ukončí. Vrací body { p, n, q, hang }.
 const q0 = [0, 0, 0];
 const r0 = [0];
+/**
+ * @param {any} h
+ * @param {any} start
+ * @param {any} options
+ */
 function lay(h, start, { flow, gap, length, step, falls, stop, side, guard = false }) {
   const { surface } = h;
   const s = surface.scale;
@@ -266,7 +271,7 @@ function combing(hair, part) {
 
 // Temeno volných vlasů: u víru prameny teprve začínají a leží u kůže, dál se vrší. Bez podložení by hlava
 // za ofinou byla seříznutá. crownFill (0–1) říká, kde na hlavě (klidové souřadnice) objem přibude, crownLift kolik ho tam je.
-export const crownFill = ([, y, z]) => smoothstep(y, 0.035, 0.085) * (1 - smoothstep(z, 0.0, 0.05));
+export const crownFill = (/** @type {number[]} */ [, y, z]) => smoothstep(y, 0.035, 0.085) * (1 - smoothstep(z, 0.0, 0.05));
 export const crownLift = (hair, loose, body) => (loose && hair.tie === 'none' && !['balding', 'tonsure'].includes(hair.crown) ? 0.75 * body : 0);
 
 // Rovné učesané vlasy: prameny leží vedle sebe a končí ve stejné výšce, 0 = vlnité nebo rozcuchané. Jen pro volné vlasy.
@@ -367,7 +372,7 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
     if (free) { soften(points); tuck(h, points, level, length); }
     const moving = free && points.some((point) => point.hang);
     const edgeOf = moving ? points.find((point) => point.hang).u : 0;
-    if (gather && !knot && !ring && !short) lead(leaders, points, { kind: Boolean(free) + 2 * Boolean(fringe), radius: (free ? 0.02 : 0.013) * s, gather, curl: hair.curl, random, s });
+    if (gather && !knot && !ring && !short) lead(leaders, points, { kind: Number(Boolean(free)) + 2 * Number(Boolean(fringe)), radius: (free ? 0.02 : 0.013) * s, gather, curl: hair.curl, random, s });
     else wind(points, hair.curl, random, s);
     ribbon(h, thin(points, moving ? (curls ? 18 : 11) : knot || short ? 6 : fringe || curls ? 8 : 5), {
       width: (knot || ring || short ? 0.0042 : lerp(0.0028, 0.0062, smoothstep(reach, 0.01, 0.12))) * lerp(0.3, 1, left ** 1.5) * (0.7 + 0.6 * random()) * s,

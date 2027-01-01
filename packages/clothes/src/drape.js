@@ -332,6 +332,15 @@ export const slot = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 8349279
 // Ušití: síť nitek (osnova a útek) upevněná v pase. Délky nitek určuje střih, ne tvar těla: lem je širší než obvod boků
 // a přebytek se sám složí do záhybů. Výsledek rest je klidový tvar na stojící postavě.
 class Sewing {
+  /** @type {any} */ mesh;
+  /** @type {any} */ fabric;
+  /** @type {number} */ M;
+  /** @type {number} */ N;
+  /** @type {number} */ pinned;
+  /** @type {number} */ scale;
+  /** @type {boolean} */ open;
+  /** @type {boolean} */ full;
+
   constructor(mesh, { M, N, line, open, width, full, seated }, shape, material, under) {
     Object.assign(this, { mesh, M, N, open, full, pinned: Math.max(PINNED, seated), scale: shape.metrics.size, fabric: FABRICS[width] ?? FABRICS[material] });
     this.surface = new Surface(shape, under);
@@ -488,13 +497,34 @@ const slope = (t) => [0.5*(-1+4*t-3*t*t), 0.5*(-10*t+9*t*t), 0.5*(1+8*t-9*t*t), 
 // Pohyb: svislé prameny visí z pasu jako kyvadla. Počítají se v soustavě pánve, chůze ani běh je tedy samy nerozvlají.
 // full: látka je celá sukně. U tuniky a kabátu naváže šosy na živůtek, který je drží i kus pod švem. open: vpředu rozepnutá.
 export class Drape {
-  constructor(mesh, { M: segments, N, open = false, width, full, seated = 0, still = under }, shape, material, under) {
+  /** @type {any} */ mesh;
+  /** @type {any} */ rest;
+  /** @type {any} */ vertex;
+  /** @type {any} */ lifted;
+  /** @type {any} */ touch;
+  /** @type {any} */ lying;
+  /** @type {any} */ fix;
+  /** @type {any} */ middle;
+  /** @type {any} */ free;
+  /** @type {number} */ M;
+  /** @type {number} */ N;
+  /** @type {number} */ line;
+  /** @type {number} */ seated;
+  /** @type {number} */ held;
+  /** @type {number} */ hidden;
+  /** @type {number} */ segments;
+  /** @type {number} */ scale;
+  /** @type {boolean} */ open;
+  /** @type {boolean} */ full;
+  /** @type {Surface} */ surface;
+
+  constructor(mesh, { M: segments, N, open = false, width, full, seated = 0, still }, shape, material, under) {
     // Zapnutá látka má první a poslední sloupec kreslené sítě společný, rozepnutá ne.
     const M = segments + (open ? 1 : 0), line = segments + 1;
     const scale = shape.metrics.size, sewn = new Sewing(mesh, { M, N, line, open, width, full, seated }, shape, material, under);
     Object.assign(this, { mesh, M, N, line, open, full, seated, held: full ? 0.02 : 0.1, hidden: 0, segments, scale, surface: sewn.surface, rest: sewn.rest, vertex: sewn.vertex });
     // Ušitá je přes všechno, co je pod ní, noha má ale v pohybu jen tloušťku toho, co se hýbe s ní.
-    this.surface.pad(still); this.surface.fit(shape);
+    this.surface.pad(still ?? under); this.surface.fit(shape);
     const G = this.G = STRANDS[width] ?? STRANDS.normal, { rest } = this;
     const length = rest[1] - rest[3 * M * (N - 1) + 1];
     const R = this.R = Math.max(5, Math.round(length / (KNOT * scale)) + 1);

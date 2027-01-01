@@ -12,7 +12,8 @@
     "build": "vite build",
     "preview": "vite preview --open",
     "test": "node tests/run_all.mjs",
-    "test:fast": "node tests/run_all.mjs --fast"
+    "test:fast": "node tests/run_all.mjs --fast",
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
     "@chargen/character": "0.1.0",
@@ -23,6 +24,9 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
     "vite": "^8.4.3"
   }
 }

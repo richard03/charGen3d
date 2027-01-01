@@ -3,11 +3,14 @@ import { oldness, youth } from '../body/age.js';
 
 const { clamp, lerp, smoothstep: step } = THREE.MathUtils;
 export const EAR_POINT_SCALE = 0.4;
-// Zkouška: ženský obličej podle větve Codex. Platí od nejbližšího přepočtu tvaru, přepíná se v Nastavení.
+/** Zkouška: ženský obličej podle větve Codex. Platí od nejbližšího přepočtu tvaru, přepíná se v Nastavení. */
 export const FACE_TRIAL = { codex: false };
 
-// Rysy obličeje po částech: [klíč, popisek, nápověda, minimum, maximum]. Každý parametr je v rozsahu −1 až 1, 0 = původní model.
-// words jsou slova nabízená v panelu, more další tvary, které umí použít popis postavy.
+/**
+ * Rysy obličeje po částech: [klíč, popisek, nápověda, minimum, maximum]. Každý parametr je v rozsahu −1 až 1, 0 = původní model.
+ * words jsou slova nabízená v panelu, more další tvary, které umí použít popis postavy.
+ * @type {{ title: string, words: string[], more?: string[], params: import('../types.js').ParamRow[] }[]}
+ */
 export const FACE = [
   { title: 'Tvar hlavy', words: ['průměrný obličej', 'kulatý obličej', 'oválný obličej', 'protáhlý obličej', 'hranatý obličej', 'srdčitý obličej', 'diamantový obličej', 'hubený obličej', 'baculatý obličej', 'jemný obličej', 'drsný obličej', 'dětský obličej'],
     more: ['ustupující profil', 'předsunutý profil', 'krátký obličej', 'široký obličej', 'úzký obličej', 'ostrý obličej'], params: [
@@ -71,6 +74,7 @@ export const FACE = [
   ] },
 ];
 export const FACE_PARAMS = FACE.flatMap((part) => part.params);
+/** Klíče všech parametrů obličeje. */
 export const FACE_KEYS = FACE_PARAMS.map(([key]) => key);
 
 // Druhá polovina rozsahu přidává víc než první: běžné hodnoty jsou mírné, krajní dosáhnou i na výrazné tváře z kreseb.

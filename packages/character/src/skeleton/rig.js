@@ -25,8 +25,23 @@ function angleAbout(axis, from, to) {
 const q = new THREE.Quaternion();
 const v = new THREE.Vector3();
 
-// Kostra jedné postavy. Osy, rozsahy a klidové úhly kloubů pocházejí z modelu (extras kostí).
+/** Kostra jedné postavy. Osy, rozsahy a klidové úhly kloubů pocházejí z modelu (extras kostí). */
 export class Rig {
+  /** Odtažení paží od těla [levá, pravá] (°). @type {number[]} */ clearance;
+  /** Poloha při kotoulu, nastavuje ji mozek, viz upright. @type {any} */ tumble;
+  // Oblečení, nastavuje ho šatník:
+  /** Má plátovou zbroj, trup se ohýbá jen málo. @type {boolean} */ cuirass;
+  /** O kolik je oblečení silnější než tělo (m). @type {number} */ outerPadding;
+  /** Poloměr volné látky v bocích. @type {number} */ clothRadius;
+  /** O kolik mají nohy stát dál od sebe. @type {number} */ legRoom;
+  /** O kolik mají být paže dál od těla. @type {number} */ armRoom;
+  /** Jak moc se paže za chůze kývají, 1 = běžně. @type {number} */ armSwing;
+  /** 1 = ruce leží na těle (v bok, založené…). @type {number} */ armsResting;
+
+  /**
+   * @param {THREE.Object3D} root
+   * @param {THREE.SkinnedMesh} skin síť, jejíž kostra se ovládá
+   */
   constructor(root, skin) {
     this.root = root;
     this.skin = skin;
@@ -117,6 +132,13 @@ export class Rig {
     return clamp(angle, behind && dof.minBehind !== undefined ? dof.minBehind : dof.min, dof.max);
   }
 
+  /**
+   * Nastaví pózu a odtáhne paže od těla.
+   * @param {import('../types.js').Pose} pose
+   * @param {?number} [dt] čas od minulého snímku (s), null = bez plynulého přechodu
+   * @param {number} [behind] 1 = ruce jsou za zády
+   * @param {?number[]} [raisingArms] plán gesta [levá, pravá], při ručním pózování není
+   */
   apply(pose, dt = null, behind = 0, raisingArms = null) {
     this.raisingArms = raisingArms; // plán gesta [levá, pravá], při ručním pózování není
     this.setBones(pose, behind);
@@ -140,6 +162,11 @@ export class Rig {
     if (adjusted) this.setBones(adjusted, behind);
   }
 
+  /**
+   * Nastaví kostem úhly přesně podle pózy, jen v rozsahu kloubů.
+   * @param {import('../types.js').Pose} pose
+   * @param {number} [behind]
+   */
   setBones(pose, behind = 0) {
     this.appliedPose = pose;
     this.appliedBehind = behind;
@@ -157,8 +184,11 @@ export class Rig {
     this.root.updateMatrixWorld(true);
   }
 
-  // Vlasy a látky se během kotoulu počítají, jako by postava stála zpříma: odstředivá síla je drží u těla stejně jako jindy tíže
-  // a výsledek se s tělem převalí. tumble nastavuje mozek: { yaw, pivot: pánev v klidu, lift: o kolik postavu zvednout }.
+  /**
+   * Vlasy a látky se během kotoulu počítají, jako by postava stála zpříma: odstředivá síla je drží u těla stejně jako jindy tíže
+   * a výsledek se s tělem převalí. tumble nastavuje mozek: { yaw, pivot: pánev v klidu, lift: o kolik postavu zvednout }.
+   * @param {() => void} run
+   */
   upright(run) {
     const { root, tumble } = this;
     if (!tumble) { run(); return; }
@@ -176,7 +206,11 @@ export class Rig {
     this.skin.skeleton.update();
   }
 
-  // Matice kostí v jiné póze, v souřadnicích sítě. Zobrazená póza zůstane, jak byla.
+  /**
+   * Matice kostí v jiné póze, v souřadnicích sítě. Zobrazená póza zůstane, jak byla.
+   * @param {import('../types.js').Pose} pose
+   * @returns {Float32Array} matice za sebou, každá 16 čísel
+   */
   matricesIn(pose) {
     const { skeleton, bindMatrix, matrixWorld } = this.skin;
     const { appliedPose, appliedBehind } = this;
@@ -192,7 +226,10 @@ export class Rig {
     return out;
   }
 
-  // Nejnižší bod povrchu vůči počátku postavy, odhad z rovnoměrného vzorku vrcholů.
+  /**
+   * Nejnižší bod povrchu vůči počátku postavy, odhad z rovnoměrného vzorku vrcholů.
+   * @returns {number}
+   */
   lowest() {
     this.root.updateMatrixWorld(true);
     const { position } = this.skin.geometry.attributes;
@@ -205,6 +242,7 @@ export class Rig {
     return min - this.root.position.y;
   }
 
+  /** Postaví postavu na podlahu. */
   ground() {
     this.root.position.y = this.floor - this.lowest();
     this.root.updateMatrixWorld(true);

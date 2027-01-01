@@ -81,14 +81,39 @@ function withIndex(full, index) {
   return geo;
 }
 
-// Model jedné postavy: tělo, obličej, oči, vlasy a kostra (rig). root se vkládá do scény.
+/** Model jedné postavy: tělo, obličej, oči, vlasy a kostra (rig). root se vkládá do scény. */
 export class Body {
+  /** @type {import('../types.js').Sex} */ sex;
+  /** Vkládá se do scény. @type {THREE.Object3D} */ root;
+  /** @type {null | ((shader: any) => void)} */ patchSkin;
+  /** @type {?import('@chargen/common').Simplify} */ simplify;
+  /** @type {THREE.Material} */ wireMaterial;
+  /** Sítě těla a očí, full je plný detail. @type {{ mesh: any, full: THREE.BufferGeometry }[]} */ meshes;
+  /** Sítě s kůží. @type {any[]} */ skins;
+  /** Zobrazená drátěná síť. @type {any} */ wire;
+  /** @type {any} */ quadWire;
+  /** @type {?THREE.BufferGeometry[]} */ reduced;
+
+  /**
+   * Modely načítá createBodyLoader, přímo není třeba třídu vytvářet.
+   * @param {import('../types.js').Sex} sex
+   * @param {THREE.Object3D} root
+   * @param {object} [options] společné materiály a volby, viz createBodyLoader
+   * @param {?Uint32Array} [options.edges] hrany drátěné sítě
+   * @param {any} [options.surface]
+   * @param {THREE.Material} [options.depth]
+   * @param {THREE.Material} [options.wireMaterial]
+   * @param {null | ((shader: any) => void)} [options.patchSkin]
+   * @param {?import('@chargen/common').Simplify} [options.simplify]
+   * @param {(triangles?: number) => void} [options.onCount]
+   */
   constructor(sex, root, { edges = null, surface, depth, wireMaterial, patchSkin = null, simplify = null, onCount } = {}) {
     Object.assign(this, { sex, root, patchSkin, simplify, wireMaterial, meshes: [], skins: [], wire: null, quadWire: null, reduced: null });
     // Doplňky z jiných modulů, které na postavě leží (třeba šatník): { parts: Map sítí, unmask(), animate(dt), loose }.
     // loose (nemusí být) = Loose, volné části, které se nemusí počítat v každém snímku. unmask vrátí kůži původní síť, než se jí vymění indexy.
+    /** @type {import('../types.js').Attachment[]} */
     this.attachments = [];
-    root.traverse((o) => {
+    root.traverse((/** @type {any} */ o) => {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
       o.frustumCulled = false; // obálka platí jen pro klidovou pózu
@@ -127,7 +152,10 @@ export class Body {
     return new SkinnedLines(geo, this.wireMaterial, mesh);
   }
 
-  // Tvar těla a obličeje. Vlasy se potom musí postavit znovu.
+  /**
+   * Tvar těla a obličeje. Vlasy se potom musí postavit znovu.
+   * @param {import('../types.js').Shape} shape
+   */
   applyShape(shape) {
     this.shape.apply({ ...shape, ...appearance(shape, this.sex) });
     this.life.fitLids(this.shape);
@@ -136,7 +164,10 @@ export class Body {
     this.shapeUsed = shape;
   }
 
-  // Barvy a povrch kůže, očí a rtů. Barva vlasů je součást účesu.
+  /**
+   * Barvy a povrch kůže, očí a rtů. Barva vlasů je součást účesu.
+   * @param {Pick<import('../types.js').Character, 'shape' | 'colors' | 'drawing'>} look
+   */
   paint({ shape, colors, drawing }) {
     const { params } = this.shape;
     this.hair.detail.value.set(shape.freckles ?? 0, params.creases, oldness(params.age), params.character);
@@ -149,7 +180,11 @@ export class Body {
     this.hair.setDrawing(drawing);
   }
 
-  // Celý vzhled postavy najednou. cover: pokrývka hlavy, viz Hair.build.
+  /**
+   * Celý vzhled postavy najednou.
+   * @param {import('../types.js').Character} character
+   * @param {?import('../types.js').HairCover} [cover] pokrývka hlavy
+   */
   setLook({ shape, groom, colors, drawing }, cover = null) {
     this.applyShape(shape);
     this.hair.build(groom, this.shape.params, cover);
@@ -157,7 +192,11 @@ export class Body {
     for (const mesh of this.skins) mesh.material = this.hair.skinMaterial;
   }
 
-  // Nové indexy sítí pro nejvyšší počet trojúhelníků těla a hlavy i s očima: { body, face }. Použije je setIndices.
+  /**
+   * Nové indexy sítí pro nejvyšší počet trojúhelníků. Použije je setIndices.
+   * @param {import('../types.js').BodyTarget} target
+   * @returns {Promise<Uint32Array[]>}
+   */
   reduce(target) {
     const eye = Math.min(EYE_TRIS, Math.round(target.face * EYE_SHARE));
     const targets = [target.body, target.face - 2 * eye];
@@ -169,6 +208,10 @@ export class Body {
     })));
   }
 
+  /**
+   * Vymění indexy sítí těla.
+   * @param {?Uint32Array[]} indices výsledek reduce, null = plný detail
+   */
   setIndices(indices) {
     for (const attachment of this.attachments) attachment.unmask();
     // dispose() uvolní i sdílené vrcholy; three.js je při dalším vykreslení nahraje znovu.
@@ -189,11 +232,20 @@ export class Body {
     if (this.wire === this.quadWire && this.wire) this.skins[0].add(this.wire);
   }
 
-  // Části, které počítá simulace.
+  /**
+   * Části, které počítá simulace.
+   * @returns {import('./loose.js').Loose[]}
+   */
   get loose() { return [this.hair, ...this.attachments].flatMap(({ loose }) => loose ?? []); }
 
-  // Jeden snímek: mimika, vlasy, měkké tkáně a doplňky. mind dodává dech { breath, effort } (třeba Brain z modulu chování),
-  // still = ruční póza bez mrkání, face = výraz tváře (viz FaceMotion.update).
+  /**
+   * Jeden snímek: mimika, vlasy, měkké tkáně a doplňky.
+   * @param {number} dt čas od minulého snímku (s)
+   * @param {object} [options]
+   * @param {{ breath: number, effort: number }} [options.mind] dech, třeba z Brain
+   * @param {boolean} [options.still] ruční póza bez mrkání
+   * @param {any} [options.face] výraz tváře, viz FaceMotion.update
+   */
   update(dt, { mind = STILL, still = false, face = 0 } = {}) {
     this.life.update(dt, mind, still, face);
     this.rig.upright(() => {
@@ -205,9 +257,15 @@ export class Body {
   }
 }
 
-// Načítání modelů. Každé načtení má vlastní kostru i geometrii, i když jde o stejný soubor.
-// simplify: viz createSimplifier z @chargen/common.
-// patchSkin(shader): úprava shaderu kůže zvenku, společná pro všechny postavy.
+/**
+ * Načítání modelů. Každé načtení má vlastní kostru i geometrii, i když jde o stejný soubor.
+ * @param {object} [options]
+ * @param {import('@chargen/common').Simplify} [options.simplify] viz createSimplifier v balíčku common
+ * @param {(shader: any) => void} [options.patchSkin] úprava shaderu kůže zvenku, společná pro všechny postavy
+ * @param {number} [options.anisotropy]
+ * @returns {{ surfaces: any, load: (sex: import('../types.js').Sex, lod?: number, options?: { wire?: boolean, onCount?: (triangles?: number) => void }) => Promise<Body> }}
+ *   lod: 0 hrubší, 1 jemnější; wire: připravit i drátěnou síť; onCount: ohlásí změnu počtu trojúhelníků vlasů
+ */
 export function createBodyLoader({ simplify, patchSkin, anisotropy = 1 } = {}) {
   const gltf = new GLTFLoader();
   const surfaces = createSurfaces(patchSkin, anisotropy);

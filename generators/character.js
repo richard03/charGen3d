@@ -22,14 +22,14 @@ import { degreed, lean, meaning } from './words.js';
  * @typedef {object} Described
  * @property {Set<string>} keys parametry tvaru, které popis nastavil nebo výslovně zrušil
  * @property {Set<string>} painted obarvené části (eyes, skin, lips, shadow…)
- * @property {object[]} groomOps úpravy účesu, vousů a obočí
+ * @property {import('@chargen/character').Op[]} groomOps úpravy účesu, vousů a obočí
  */
 
 /**
  * Náhodná postava se vším všudy.
  * @param {Sex} sex
  * @param {Random} [random]
- * @returns {{ text: string, seed: number, character: object }} text: krátký popis, ze kterého postava vznikla;
+ * @returns {{ text: string, seed: number, character: import('@chargen/character').Character }} text: krátký popis, ze kterého postava vznikla;
  *   seed: rozhoduje o tom, co popis neříká; character: { shape, groom, colors, drawing, outfit, behavior }
  */
 export function randomCharacter(sex, random = Math.random) {
@@ -50,11 +50,11 @@ export function randomCharacter(sex, random = Math.random) {
 /**
  * Doplní postavě z popisu všechno, o čem popis mlčí. Rozhoduje seed: dokud se nezmění, úprava textu změní jen to,
  * co text nově řekne. Jednoznačný popis postavy je až JSON (saveConfig). Oblečení a chování nechá, jak jsou.
- * @param {object} character postava z readDescription
+ * @param {import('@chargen/character').Character} character postava z readDescription
  * @param {Sex} sex
- * @param {object[]} ops úpravy z readDescription
+ * @param {import('@chargen/character').Op[]} ops úpravy z readDescription
  * @param {number} seed viz newSeed
- * @returns {object} celá postava; kresbu obličeje dostane, jen když ji používá (má klíč drawing)
+ * @returns {import('@chargen/character').Character} celá postava; kresbu obličeje dostane, jen když ji používá (má klíč drawing)
  */
 export function completeCharacter(character, sex, ops, seed) {
   /** @type {Described} */

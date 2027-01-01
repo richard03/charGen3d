@@ -31,7 +31,11 @@ const FEMALE = words([
   'mela', 'nosila', 'vypadala',
 ]);
 
-// Vrátí 'male', 'female', nebo null. Platí slovo, které v textu stojí první: „žena, která vypadá jako muž“.
+/**
+ * Pohlaví, které text jmenuje. Platí slovo, které v něm stojí první: „žena, která vypadá jako muž“.
+ * @param {string} text
+ * @returns {?import('../types.js').Sex}
+ */
 export function sexIn(text) {
   const plain = normalize(text);
   const first = (re) => {

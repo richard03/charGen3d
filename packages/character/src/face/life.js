@@ -75,7 +75,7 @@ export class FaceMotion {
     const alive = typeof expression === 'object' && smile > 0;
     m.y = MathUtils.damp(m.y, alive ? smile * this.glow : smile, alive ? 2.5 : 7, dt);
     const feel = this.mood.value;
-    feel.set(...[brow, inner, pinch, wide].map((v, i) => MathUtils.damp(feel.getComponent(i), v, 7, dt)));
+    feel.set(.../** @type {[number, number, number, number]} */ ([brow, inner, pinch, wide].map((v, i) => MathUtils.damp(feel.getComponent(i), v, 7, dt))));
     m.z = (1 - Math.cos(brain.breath * 2 * Math.PI)) * 0.5;
     m.w = m.z * Math.min(1, brain.effort);
   }
@@ -87,7 +87,10 @@ export class FaceMotion {
   }
 }
 
-// Klidové souřadnice udrží masky na obličeji i po změně pózy.
+/**
+ * Část vertex shaderu s dýcháním.
+ * Klidové souřadnice udrží masky na obličeji i po změně pózy.
+ */
 export const breathe = `
   float chest = (1.0-smoothstep(0.06,0.19,abs(vHead.y+0.31))) * (1.0-smoothstep(0.10,0.18,abs(vHead.x)));
   transformed.z += chest * smoothstep(0.005, 0.05, vHead.z) * motion.z * 0.003;

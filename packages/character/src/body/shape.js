@@ -23,7 +23,10 @@ export function detailWeight(x, y, z, eyeX, head, trunk, nz, joint = 0) {
   return 1 + 0.18 * joint - smoothstep(trunk, 0.45, 1) * (0.5 + 0.18 * smoothstep(-nz, 0, 0.8));
 }
 
-// Parametry postavy, každý v rozsahu −1 až 1, 0 = původní model.
+/**
+ * Parametry postavy, každý v rozsahu −1 až 1, 0 = původní model.
+ * @type {import('../types.js').ParamRow[]}
+ */
 export const PARAMS = [
   ['age', 'Věk', '18 – 90 let'],
   ['height', 'Výška', 'Celková velikost'],
@@ -40,21 +43,35 @@ export const PARAMS = [
   ['neckWidth', 'Šířka krku', 'Tenký – silný'],
 ];
 
-// V JSON zůstávají tyto volby v shape kvůli kompatibilitě se staršími postavami.
+/**
+ * Barevné posuvníky. V JSON zůstávají v shape kvůli kompatibilitě se staršími postavami.
+ * @type {import('../types.js').ParamRow[]}
+ */
 export const COLOR_PARAMS = [
   ['silver', 'Šedivění', 'Bez šedin – bílé', 0],
   ['flush', 'Ruměnec', 'Bez ruměnce – rudé tváře', 0],
   ['freckles', 'Hustota pih', 'Bez pih – výrazné', 0],
 ];
-// Jizvy: velikost je výraznost, znaménko strana postavy (+ levá, − pravá).
+/**
+ * Jizvy: velikost je výraznost, znaménko strana postavy (+ levá, − pravá).
+ * @type {import('../types.js').ParamRow[]}
+ */
 export const SCAR_PARAMS = [
   ['scarEye', 'Jizva přes oko', 'Vpravo – vlevo'],
   ['scarCheek', 'Jizva na tváři', 'Vpravo – vlevo'],
   ['scarMouth', 'Jizva přes ústa', 'Vpravo – vlevo'],
 ];
+/**
+ * Posuvníky vlasů, které patří ke tvaru postavy.
+ * @type {import('../types.js').ParamRow[]}
+ */
 export const HAIR_PARAMS = [
   ['thinning', 'Řídnutí vlasů', 'Žádné – silné', 0],
 ];
+/**
+ * Meze všech parametrů tvaru.
+ * @type {Map<string, { min: number, max: number }>}
+ */
 export const SHAPE_RANGES = new Map([...PARAMS, ...FACE_PARAMS, ...COLOR_PARAMS, ...SCAR_PARAMS, ...HAIR_PARAMS]
   .map(([key,,, min = -1, max = 1]) => [key, { min, max }]));
 
@@ -136,6 +153,7 @@ export class BodyShape {
   constructor(rig, meshes, sex) {
     this.rig = rig;
     this.sex = sex;
+    /** Tvar po převodu na anatomické meze, i s vráskami (creases). @type {import('../types.js').Shape} */
     this.params = { ...Object.fromEntries(Array.from(SHAPE_RANGES.keys(), (k) => [k, 0])), creases: 0 };
     const { bones } = rig.skin.skeleton;
     this.index = new Map(bones.map((b, i) => [b, i]));
@@ -319,7 +337,7 @@ export class BodyShape {
     const thigh = get('thigh_l');
     const hipShift = thigh.next.x / size - thigh.pos.x;
     const thighGrowth = 0.08 * (thigh.plan.radius[0] + thigh.plan.radius[1] - 2) / 2;
-    const widths = [['pelvis', 0.17], ['spine_01', 0.15]].map(([n, half]) => half * (get(n).plan.trunk[0] - 1));
+    const widths = /** @type {[string, number][]} */ ([['pelvis', 0.17], ['spine_01', 0.15]]).map(([n, half]) => half * (get(n).plan.trunk[0] - 1));
     const hip = Math.max(...widths, hipShift + thighGrowth);
     const shoulder = get('upperarm_l').next.x / size - get('upperarm_l').pos.x;
     const arm = 0.028 * (get('lowerarm_l').plan.radius[1] - 1) + 0.04 * (get('upperarm_l').plan.radius[1] - 1);

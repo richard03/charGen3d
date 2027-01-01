@@ -26,6 +26,7 @@ const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 // Běh: length = krok v plné rychlosti (m) při délce nohy LEG, time = doba nejkratšího a plného kroku (s),
 // turn = největší změna směru na jeden krok (°) v plné rychlosti a při pomalém kroku, strike = díl měřeného došlapu na patu.
 // Pohyb nohou je v gait.js.
+/** @type {{ length: number, time: [number, number], turn: [number, number], strike: number }} */
 const RUN = { length: 1.4, time: [0.35, 0.325], turn: [18, 42], strike: 0.5 };
 const RUN_POSE = { 'pelvis.flex': 6, 'spine_03.flex': -2, 'neck_01.flex': -2, 'head.flex': -5, 'lowerarm.flex': 84, 'upperarm.flex': -16, 'upperarm.abduct': 5, 'upperarm.rotate': -8,
   ...Object.fromEntries(FINGERS.flatMap((f) => [[`${f}_01.flex`, 34], [`${f}_02.flex`, 40], [`${f}_03.flex`, 22]])) };
@@ -39,6 +40,7 @@ const SOFT = 0.01; // jak dlouhý je plynulý přechod mezi dosahy nohou (m)
 const LEAVE = 0.1; // o jaký díl kroku dřív se odrazí noha, která zůstala vzadu
 const FASTEST = 2; // rychlejší kroky už nohy nestíhají plynule
 const ROLL_BLEND = [0.35, 0.5]; // jak dlouho postava přechází do kotoulu a z něj (s)
+/** @type {[number, number]} */
 const ROLL_FROM = [0.12, 0.3]; // kde v dráze kotoulu začne ten, kdo jde a kdo běží (s): dřep vynechá, tělo jde k zemi rovnou
 const ROLL_JOIN = 0.6; // kdy už se pohyb z chůze a běhu kryje s dráhou kotoulu (s)
 const ROLL_OUT = [2.08, 2.4]; // odkud se dá z kotoulu rovnou vykročit a odkud dělat cokoli jiného (s)
@@ -75,21 +77,34 @@ function makeNoise(rate) {
 }
 
 // Podíly hmotnosti částí těla (Winter) a klouby, mezi kterými leží jejich těžiště.
+/** @type {[number, string, string][]} */
 const MASSES = [
   [0.142, 'pelvis', 'spine_01'], [0.139, 'spine_01', 'spine_03'], [0.216, 'spine_03', 'neck_01'], [0.081, 'head', 'head'],
-  ...SIDES.flatMap((s) => [
+  ...SIDES.flatMap((s) => /** @type {[number, string, string][]} */ ([
     [0.028, `upperarm_${s}`, `lowerarm_${s}`], [0.022, `lowerarm_${s}`, `hand_${s}`],
     [0.1, `thigh_${s}`, `calf_${s}`], [0.0465, `calf_${s}`, `foot_${s}`], [0.0145, `foot_${s}`, `ball_${s}`],
-  ]),
+  ])),
 ];
 
 const speedOf = (channel) => (channel === 'root.drop' || channel === 'root.heel' ? 22
   : /^(look|head|neck)/.test(channel) ? 12 : /^(spine|pelvis)/.test(channel) ? 13 : 16);
 
-// Mozek jedné postavy: fronta úkolů, kroky, rovnováha a klidové chování.
-// Každý snímek z nich složí pózu (úhly kloubů) a polohu těla a předá je kostře.
+/**
+ * Mozek jedné postavy: fronta úkolů, kroky, rovnováha a klidové chování.
+ * Každý snímek z nich složí pózu (úhly kloubů) a polohu těla a předá je kostře.
+ */
 export class Brain {
-  // isBlocked(x, z, odkudX, odkudZ) → stojí v cestě něco jiného?
+  /** Úhly kloubů za odrazem a nohy, připraví je setRig. @type {any} */ legs;
+
+  /**
+   * isBlocked(x, z, odkudX, odkudZ) → stojí v cestě něco jiného?
+   * @param {object} [options]
+   * @param {number} [options.x] místo na podlaze (m)
+   * @param {number} [options.z]
+   * @param {number} [options.yaw] natočení v radiánech
+   * @param {(x: number, z: number, fromX: number, fromZ: number) => boolean} [options.isBlocked] stojí v cestě něco jiného?
+   * @param {Partial<import('../types.js').Behavior>} [options.behavior]
+   */
   constructor({ x = 0, z = 0, yaw = 0, isBlocked = () => false, behavior } = {}) {
     this.behavior = { ...DEFAULT_BEHAVIOR, ...behavior };
     this.manner = mannerOf(this.behavior);
@@ -102,10 +117,12 @@ export class Brain {
     this.isBlocked = isBlocked;
     this.queue = [];
     this.gesture = null;
+    /** Probíhající chůze, viz startMove. @type {any} */
     this.move = null;
     this.roll = null; // probíhající kotoul
     this.pelvis = null; // poloha, rychlost a předklon pánve v posledním snímku
     this.body = { x, z, yaw };
+    /** @type {Record<string, any>} */
     this.feet = Object.fromEntries(SIDES.map((f) => [f, { ...this.footAt(this.body, f, IDLE_STANCE), y: 0, pitch: 0, auto: 0 }]));
     this.stance = IDLE_STANCE;
     this.springs = new Map();
@@ -125,10 +142,15 @@ export class Brain {
     this.effort = 0;
     this.noise = Object.fromEntries(['swayX', 'swayZ', 'head', 'arm_l', 'arm_r', 'hand_l', 'hand_r', 'trunk']
       .map((n) => [n, makeNoise(/sway|hand/.test(n) ? 0.16 : 0.09)]));
+    /** @type {Record<string, any>} */
     this.hands = Object.fromEntries(SIDES.map((f) => [f, { fidget: null, last: null, t: 0, time: 1, next: rand(0.5, 5) }]));
     this.idle = { load: 0, turn: 0, tilt: 0, nextShift: rand(1, 4), nextLook: rand(1, 3), nextFoot: rand(12, 25), since: 0 };
   }
 
+  /**
+   * Připojí kostru, které bude mozek dávat pózy. Zavolejte znovu, když se změní proporce postavy.
+   * @param {import('../skeleton/rig.js').Rig} rig
+   */
   setRig(rig) {
     if (this.rig === rig && this.build === rig.build) return;
     const first = !this.rig;
@@ -166,6 +188,10 @@ export class Brain {
   // Oblečení mění, jak daleko od těla ruce leží.
   get fit() { return `${this.rig.outerPadding ?? 0} ${this.rig.clothRadius ?? 0} ${!!this.rig.cuirass} ${this.rig.legRoom ?? 0}`; }
 
+  /**
+   * Změní chování. Vlastní činnost postavy se přeruší, jen když se změnila činnost.
+   * @param {Partial<import('../types.js').Behavior>} behavior chybějící vlastnosti jsou výchozí
+   */
   setBehavior(behavior) {
     const before = this.behavior;
     const next = { ...DEFAULT_BEHAVIOR, ...behavior };
@@ -185,7 +211,11 @@ export class Brain {
   get sore() { return lame(this.behavior) ? this.behavior.leg[0] : null; }
 
   // --- příkazy ---
-  // Příkaz má přednost před vlastní činností: ta se přeruší a postava se k ní po splnění za chvíli vrátí.
+  /**
+   * Zařadí úkoly do fronty.
+   * Příkaz má přednost před vlastní činností: ta se přeruší a postava se k ní po splnění za chvíli vrátí.
+   * @param {import('../types.js').Task[]} tasks viz parseCommand
+   */
   command(tasks) {
     if (!tasks.length) return;
     this.takeOver();
@@ -209,7 +239,11 @@ export class Brain {
     this.rest = rand(...AFTER_ORDER);
   }
 
-  // Kdo běží, za běhu jen změní směr.
+  /**
+   * Dojde na zadané místo. Kdo běží, za běhu jen změní směr.
+   * @param {number} x
+   * @param {number} z
+   */
   walkTo(x, z) {
     this.takeOver();
     if (this.move?.run && !this.move.stop) {
@@ -229,7 +263,11 @@ export class Brain {
     this.queue.push({ type: 'destination', x, z, goal: { x, z } });
   }
 
-  // Kdo už na stejné místo jde, plynule přejde do běhu.
+  /**
+   * Kdo už na stejné místo jde, plynule přejde do běhu.
+   * @param {number} x
+   * @param {number} z
+   */
   runTo(x, z) {
     const near = (task) => task?.goal && !task.stop && Math.hypot(task.goal.x - x, task.goal.z - z) < SAME_GOAL;
     const task = this.own ? null : [this.move, ...this.queue].find(near);
@@ -263,6 +301,10 @@ export class Brain {
     if (this.move && !this.move.stop) Object.assign(this.move, { stop: true, changed: true });
   }
 
+  /**
+   * Plní právě nějaký úkol?
+   * @returns {boolean}
+   */
   get busy() { return Boolean(this.gesture || this.roll || this.move?.task || this.queue.length); }
 
   // Vlastní činnost bez příkazu. Místo, kde se postava zdržuje, je tam, kde skončil poslední příkaz.
@@ -407,7 +449,7 @@ export class Brain {
     return true;
   }
 
-  wayTo({ x, z, arrive = false, own = false, goal, run }, from) {
+  wayTo({ x, z, arrive = false, own = false, goal = undefined, run = undefined }, from) {
     if (Math.hypot(x - from.x, z - from.z) <= 0.12) return [];
     const quick = arrive && !own; // na kliknutí jde svižně, sama od sebe běžně
     const turn = radToDeg(wrap(Math.atan2(x - from.x, z - from.z) - from.yaw));
@@ -461,7 +503,7 @@ export class Brain {
   // pivot = směr, do kterého se během kroku protočí stojná noha, heading = kam se postava celkem otáčí (hlava a trup jdou napřed).
   // push/strike/pre = náklon chodidla ve ° při odrazu, při došlapu a před odrazem, gain = míra přenesení váhy.
   // on = krok, na který chůze plynule navazuje.
-  *walkSteps({ dir, count, to, arrive, turn = 0, on }) {
+  *walkSteps({ dir, count = undefined, to = undefined, arrive = undefined, turn = 0, on }) {
     const c = on ? { ...on.at } : this.center();
     const { yaw } = c;
     let f = on ? other(on.f) : this.load.x >= 0 ? 'r' : 'l'; // vykročí odlehčená noha
@@ -718,6 +760,10 @@ export class Brain {
 
   tempo(speed) { return Math.min(Math.max(FASTEST, speed), speed * this.manner.speed); }
 
+  /**
+   * @param {any} steps generátor kroků
+   * @param {any} [options] další vlastnosti chůze, viz this.move
+   */
   startMove(steps, { speed = 1, ...opts } = {}) {
     // Z kotoulu vykročí rovnou, váha už se přenáší.
     this.move = { steps, speed: opts.task ? this.tempo(speed) : speed, count: 0, ...opts, from: this.center(), slope: { x: 0, z: 0, yaw: 0 }, t: 0, prep: this.roll ? 0 : PREP };
@@ -1247,7 +1293,7 @@ export class Brain {
     // Do otočky jde první hlava, za ní ramena a pak pánev s nohama.
     const { heading } = this.move?.cur ?? {};
     const ahead = heading === undefined ? null : radToDeg(heading - this.body.yaw);
-    if (ahead !== null) for (const [ch, part] of [['spine_02', 6], ['spine_03', 9]]) add(`${ch}.turn`, clamp(ahead / 45, -1, 1) * part);
+    if (ahead !== null) for (const [ch, part] of /** @type {[string, number][]} */ ([['spine_02', 6], ['spine_03', 9]])) add(`${ch}.turn`, clamp(ahead / 45, -1, 1) * part);
     out['look.turn'] = (ahead !== null ? clamp(ahead, -55, 55) : idle.turn * (1 - 0.6 * walk)) + noise.head(t + 9) * 2;
     out['look.tilt'] = idle.tilt + this.manner.look + noise.head(t + 70) * 1.5;
     out['root.load'] = idle.load;
@@ -1283,8 +1329,8 @@ export class Brain {
     const put = (ch, v) => add(ch, v * k);
     put('pelvis.turn', -turn);
     put('pelvis.side', -side * 0.85);
-    for (const [ch, part] of [['spine_01', 0.3], ['spine_02', 0.5], ['spine_03', 0.8]]) put(`${ch}.turn`, turn * part);
-    for (const [ch, part] of [['spine_01', 0.45], ['spine_02', 0.45], ['spine_03', 0.2]]) put(`${ch}.side`, side * part);
+    for (const [ch, part] of /** @type {[string, number][]} */ ([['spine_01', 0.3], ['spine_02', 0.5], ['spine_03', 0.8]])) put(`${ch}.turn`, turn * part);
+    for (const [ch, part] of /** @type {[string, number][]} */ ([['spine_01', 0.45], ['spine_02', 0.45], ['spine_03', 0.2]])) put(`${ch}.side`, side * part);
     put('neck_01.turn', -turn * 0.25);
     put('head.turn', -turn * 0.35);
     put('head.side', -side * 0.2);
@@ -1331,7 +1377,7 @@ export class Brain {
     if (this.sore) {
       const s = sign(this.sore);
       const on = Math.max(0, load * s) * walk;
-      for (const [ch, part] of [['spine_01', 0.4], ['spine_02', 0.35], ['spine_03', 0.25]]) add(`${ch}.side`, -s * lean * on * part);
+      for (const [ch, part] of /** @type {[string, number][]} */ ([['spine_01', 0.4], ['spine_02', 0.35], ['spine_03', 0.25]])) add(`${ch}.side`, -s * lean * on * part);
       add('head.side', s * lean * on * 0.35);
       add('spine_02.flex', stoop * 0.6 * walk);
       add('spine_03.flex', stoop * 0.4 * walk);
@@ -1421,6 +1467,10 @@ export class Brain {
   }
 
   // --- složení snímku ---
+  /**
+   * Jeden snímek: složí pózu a polohu těla a předá je kostře.
+   * @param {number} dt čas od minulého snímku (s)
+   */
   update(dt) {
     dt = clamp(dt, 0.0001, 0.05);
     this.time += dt;
@@ -1466,8 +1516,8 @@ export class Brain {
     pose.clear();
     for (const [ch, s] of this.springs) pose.set(ch, s.x);
     const add = (ch, v) => pose.set(ch, (pose.get(ch) ?? 0) + v);
-    for (const [ch, part] of [['head', 0.5], ['neck_01', 0.32], ['spine_03', 0.18]]) add(`${ch}.turn`, value('look.turn') * part);
-    for (const [ch, part] of [['head', 0.6], ['neck_01', 0.4]]) add(`${ch}.flex`, value('look.tilt') * part);
+    for (const [ch, part] of /** @type {[string, number][]} */ ([['head', 0.5], ['neck_01', 0.32], ['spine_03', 0.18]])) add(`${ch}.turn`, value('look.turn') * part);
+    for (const [ch, part] of /** @type {[string, number][]} */ ([['head', 0.6], ['neck_01', 0.4]])) add(`${ch}.flex`, value('look.tilt') * part);
 
     this.walkBody(add);
 

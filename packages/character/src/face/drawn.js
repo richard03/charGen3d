@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { LOOKS } from './looks.js';
-import { PORTRAITS } from './portraits.js';
+import { PORTRAITS as TABLE } from './portraits.js';
+
+/** @type {any[][]} */
+const PORTRAITS = TABLE;
 
 // Kresba obličeje pro styl 2D: obočí, tahy a stíny z kreslených portrétů. Díly z různých předloh jdou libovolně míchat,
 // leží v klidových souřadnicích hlavy, takže se hýbou s mimikou a přizpůsobí se tvaru tváře i pleti.
@@ -16,7 +19,15 @@ export const DRAWN = {
 const STERN = /zamrač|svrašt|chmu|rozzloben|přísn|stažen|drav|rozjež|nízké (střap|tmav)/i;
 const values = (part, blocked) => Object.fromEntries(PORTRAITS.map((portrait, i) => [`p${String(i + 1).padStart(2, '0')}`, { label: LOOKS[part][i], cell: i, sex: portrait[0], years: portrait[1], notes: portrait[2], stern: part === 'brows' && STERN.test(LOOKS[part][i]), blocked: [...blocked].some((note) => portrait[2].includes(note)) }]));
 
-// Nabídka dílů: klíč do JSON → { popisek, skupina obličeje, ke které patří (viz FACE), předlohy }. blocked = na předloze ten díl není vidět, náhoda ho nevybere.
+/**
+ * Jedna předloha kresby. cell: číslo předlohy v atlasu, years: věk předlohy, blocked: díl na předloze není vidět.
+ * @typedef {{ label: string, cell: number, sex: any, years: any, notes: any, stern: boolean, blocked: boolean }} DrawnPart
+ */
+
+/**
+ * Nabídka dílů: klíč do JSON → { popisek, skupina obličeje, ke které patří (viz FACE), předlohy }. blocked = na předloze ten díl není vidět, náhoda ho nevybere.
+ * @type {Record<string, { label: string, group: string, values: Record<string, DrawnPart> }>}
+ */
 export const DRAWING = {
   brows: { label: 'Textura obočí', group: 'Čelo', values: values('brows', 'f') },
   eyes: { label: 'Textura kolem očí', group: 'Oči', values: values('eyes', '') },
@@ -34,8 +45,11 @@ const RENAMED = {
   cheeks: { soft: 'p75', hollow: 'p14', lined: 'p26', contoured: 'p45', hatched: 'p80', streaked: 'p61', gaunt: 'p52', craggy: 'p06' },
 };
 
-// Doplněk postavy (viz text/person.js): { brows, eyes, nose, cheeks, forehead, mouth }, chybějící díl = bez kresby.
-// Popis kresbu nejmenuje, vybere ji náhoda (generators/drawing.js) nebo uživatel; přesně ji určuje JSON.
+/**
+ * Doplněk postavy (viz text/person.js): { brows, eyes, nose, cheeks, forehead, mouth }, chybějící díl = bez kresby.
+ * Popis kresbu nejmenuje, vybere ji náhoda (generators/drawing.js) nebo uživatel; přesně ji určuje JSON.
+ * @type {import('../types.js').Extra}
+ */
 export const drawingPart = {
   key: 'drawing',
   empty: () => ({}),
@@ -71,8 +85,10 @@ export function loadDrawn() {
 const { WIDTH, HEIGHT, COLUMNS, ROWS, TOP, SCALE, SKIN } = DRAWN;
 const f = (x) => x.toFixed(4);
 export const drawnUniforms = 'uniform sampler2D drawnMap; uniform float drawnCells[6];\nfloat drawnSoft = 0.0;\n';
-// Poměr k pleti se násobí do barvy, trochu tepleji než šedě. Díly na sebe měkce navazují, takže tvář z jedné předlohy je vcelku.
-// Jemné vrásky si nechají svou barvu: styl 2D by z nich udělal černé čárky a tečky. Značku nese alfa pokožky (SOFT = jen barva).
+/**
+ * Poměr k pleti se násobí do barvy, trochu tepleji než šedě. Díly na sebe měkce navazují, takže tvář z jedné předlohy je vcelku.
+ * Jemné vrásky si nechají svou barvu: styl 2D by z nich udělal černé čárky a tečky. Značku nese alfa pokožky (SOFT = jen barva).
+ */
 export const SOFT_MARK = 0.95;
 export const drawnMark = `gl_FragColor.a = mix(gl_FragColor.a, ${f(SOFT_MARK)}, inked * clamp(drawnSoft, 0.0, 1.0));`;
 export const drawnFace = `

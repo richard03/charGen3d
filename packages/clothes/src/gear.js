@@ -35,7 +35,12 @@ function compressHair(p, fit) {
   p.set(p.x * f, Math.min(p.y, y + h * 0.62), z + (p.z - z) * f);
 }
 
-// Pokrývka hlavy, jak ji potřebuje účes (Hair.build): kind je výsledek headCover.
+/**
+ * Pokrývka hlavy, jak ji potřebuje účes (Body.setLook).
+ * @param {any} shape tvar modelu (body.shape)
+ * @param {string} kind výsledek headCover
+ * @returns {?import('@chargen/character').HairCover}
+ */
 export function hairCover(shape, kind) {
   if (!kind) return null;
   const fit = hatFit(shape);
@@ -45,6 +50,9 @@ export function hairCover(shape, kind) {
 // Samostatné prstence tvoří obruby,
 // pásky a přesahy plátů, barevné detaily přežijí i export do GLB.
 class Rings {
+  /** @type {any} */ center;
+  /** Kost, se kterou se celý kus hýbe. @type {any} */ ride;
+
   constructor(shape) {
     this.bones = shape.skin.mesh.skeleton.bones;
     this.pos = []; this.uv = []; this.ids = []; this.weights = []; this.color = []; this.idx = [];
@@ -69,7 +77,7 @@ class Rings {
   }
   finish() {
     const geo = new THREE.BufferGeometry();
-    for (const [k,v,n] of [['position',this.pos,3],['uv',this.uv,2],['color',this.color,3],['skinWeight',this.weights,4]])
+    for (const [k,v,n] of /** @type {[string, number[], number][]} */ ([['position',this.pos,3],['uv',this.uv,2],['color',this.color,3],['skinWeight',this.weights,4]]))
       geo.setAttribute(k,new THREE.Float32BufferAttribute(v,n));
     geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(this.ids,4));
     geo.setIndex(this.idx);
@@ -221,6 +229,7 @@ function leatherStraps(shader) {
 
 export function gearMaterial(g) {
   const metal = g.material === 'steel';
+  /** @type {any} */
   const mat = new THREE.MeshStandardMaterial({side:THREE.DoubleSide, vertexColors:true,
     metalness:metal?0.64:0, roughness:metal?0.32:0.89});
   if (metal && g.item === 'armor') {

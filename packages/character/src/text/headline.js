@@ -58,7 +58,7 @@ export function headlines(lists, sex) {
   const noun = male ? 'muž' : 'žena';
   // Výška před stavbou („vysoký hubený muž“). Stupeň jen u jediného přídavného jména („velmi vysoký muž“).
   const all = body.filter((p) => p.noun === 'postava' && p.adjective && (p.factor ?? 1) >= 1)
-    .toSorted((a, b) => HEIGHT.test(b.adjective) - HEIGHT.test(a.adjective));
+    .toSorted((a, b) => Number(HEIGHT.test(b.adjective)) - Number(HEIGHT.test(a.adjective)));
   const bare = all.filter((p) => !DEGREE.test(p.adjective));
   const builds = bare.length ? bare.slice(0, 2) : all.slice(0, 1);
   const features = [];

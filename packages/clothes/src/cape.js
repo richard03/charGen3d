@@ -162,6 +162,11 @@ class Body extends Surface {
 // Povrch volné látky pod pláštěm jako body s normálami. Hledá se v něm stejně jako v kůži.
 const WIDE = 2;              // řad a sloupců, ze kterých se bere sklon; jednotlivé záhyby by plášť přehazovaly
 class Under {
+  // Tabulka pro hledání, plní ji Surface.hash.
+  /** @type {any} */ head;
+  /** @type {any} */ next;
+  /** @type {number} */ cell;
+
   constructor(panel, scale) {
     this.panel = panel; this.n = panel.points.length; this.scale = scale;
     this.p = new Float32Array(3 * this.n); this.normal = new Float32Array(3 * this.n); this.offset = new Float32Array(this.n).fill(LAYER * scale);
@@ -204,6 +209,8 @@ class Under {
 }
 
 export class Cape {
+  /** @type {Float32Array} */ free;
+
   constructor(shape, { top, bottom, clasp }, under, material, supports) {
     const scale = this.scale = shape.metrics.size, L = landmarks(shape, true);
     this.rig = shape.rig;

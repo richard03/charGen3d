@@ -41,3 +41,27 @@ export { SHAPE_MENU } from './src/body/adjectives.js';
 export { ladder } from './src/text/describe.js';
 export { applyOps, readOps } from './src/text/read.js';
 export { sexIn } from './src/text/sex.js';
+
+// Typy pro JSDoc
+/** @typedef {import('./src/types.js').Sex} Sex */
+/** @typedef {import('./src/types.js').Shape} Shape */
+/** @typedef {import('./src/types.js').HairStyle} HairStyle */
+/** @typedef {import('./src/types.js').BeardStyle} BeardStyle */
+/** @typedef {import('./src/types.js').BrowStyle} BrowStyle */
+/** @typedef {import('./src/types.js').Groom} Groom */
+/** @typedef {import('./src/types.js').Colors} Colors */
+/** @typedef {import('./src/types.js').Drawing} Drawing */
+/** @typedef {import('./src/types.js').Behavior} Behavior */
+/** @typedef {import('./src/types.js').Character} Character */
+/** @typedef {import('./src/types.js').Op} Op */
+/** @typedef {import('./src/types.js').Description} Description */
+/** @typedef {import('./src/types.js').Extra} Extra */
+/** @typedef {import('./src/types.js').ExtraText} ExtraText */
+/** @typedef {import('./src/types.js').Invalid} Invalid */
+/** @typedef {import('./src/types.js').ParamRow} ParamRow */
+/** @typedef {import('./src/types.js').MenuRow} MenuRow */
+/** @typedef {import('./src/types.js').Pose} Pose */
+/** @typedef {import('./src/types.js').Task} Task */
+/** @typedef {import('./src/types.js').BodyTarget} BodyTarget */
+/** @typedef {import('./src/types.js').HairCover} HairCover */
+/** @typedef {import('./src/types.js').Attachment} Attachment */

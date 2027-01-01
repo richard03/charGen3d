@@ -4,8 +4,13 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
-// GLB obsahuje kostru a současnou pózu. Procedurální shadery nahrazují přenosné materiály.
-// S postavou se uloží i sítě připojených doplňků (body.attachments), třeba oblečení.
+/**
+ * GLB obsahuje kostru a současnou pózu. Procedurální shadery nahrazují přenosné materiály.
+ * S postavou se uloží i sítě připojených doplňků (body.attachments), třeba oblečení.
+ * @param {import('./body/body.js').Body} body
+ * @param {import('./types.js').Colors & { hair?: string }} colors
+ * @returns {Promise<any>} obsah souboru GLB
+ */
 export async function exportBody(body, colors) {
   // Pomocná drátěná síť sdílí kostru, sama se nekopíruje.
   const parent = body.wire?.parent;

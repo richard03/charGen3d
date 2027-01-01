@@ -1,7 +1,10 @@
 // Popis scény v JSON. Zatím obsahuje jen postavy, každou s místem na podlaze (metry od středu), natočením
 // (stupně, 0 = čelem k výchozímu pohledu) a úplnou konfigurací vzhledu ve stejném tvaru jako na záložce Postava.
+/** Strana čtvercové podlahy (m). */
 export const SIDE = 18;
+/** Nejdál od středu, kam postava smí (m). */
 export const WALK_LIMIT = SIDE / 2 - 0.6;
+/** Nejdelší jméno postavy. */
 export const NAME_LENGTH = 60;
 
 const rounded = (v, scale) => Math.round(v * scale) / scale || 0; // || 0 odstraní zápornou nulu
@@ -10,10 +13,16 @@ const degrees = (yaw) => {
   return angle > 180 ? angle - 360 : angle <= -180 ? angle + 360 : angle;
 };
 
-// Čtení a zápis scény. person čte a zapisuje jednu postavu: { loadConfig(text) → { sex, character }, saveConfig(sex, character) },
-// viz personWith z @chargen/character. Scéna tak nemusí vědět, z čeho se postava skládá.
+/**
+ * Čtení a zápis scény. Scéna tak nemusí vědět, z čeho se postava skládá.
+ * @param {import('./types.js').LookFormat} person čte a zapisuje jednu postavu, viz personWith z balíčku character
+ */
 export function sceneFormat({ loadConfig, saveConfig }) {
-  // people: [{ name, x, z, yaw, look: { sex, character } }], yaw v radiánech
+  /**
+   * Zapíše scénu jako JSON.
+   * @param {import('./types.js').SceneEntry[]} people
+   * @returns {string}
+   */
   function saveScene(people) {
     return JSON.stringify({
       version: 1,
@@ -26,7 +35,11 @@ export function sceneFormat({ loadConfig, saveConfig }) {
     }, null, 2);
   }
 
-  // Postavě bez pozice zůstane x a z null: místo jí najde scéna.
+  /**
+   * Přečte scénu z JSON. Neplatná vyhodí chybu. Postavě bez pozice zůstane x a z null: místo jí najde scéna.
+   * @param {string} text
+   * @returns {import('./types.js').SceneEntry[]}
+   */
   function loadScene(text) {
     const invalid = (where) => { throw new Error(`Neplatná scéna: ${where}.`); };
     const data = JSON.parse(text);
@@ -54,17 +67,32 @@ export function sceneFormat({ loadConfig, saveConfig }) {
     });
   }
 
+  /**
+   * Vypadají i chovají se stejně?
+   * @param {import('./types.js').Look} a
+   * @param {import('./types.js').Look} b
+   * @returns {boolean}
+   */
   const sameLook = (a, b) => saveConfig(a.sex, a.character) === saveConfig(b.sex, b.character);
 
-  // Stejný model: postavy se liší nejvýš chováním.
+  /**
+   * Stejný model: postavy se liší nejvýš chováním.
+   * @param {import('./types.js').Look} a
+   * @param {import('./types.js').Look} b
+   * @returns {boolean}
+   */
   const sameModel = (a, b) => {
-    const body = ({ sex, character: { behavior, ...rest } }) => ({ sex, character: rest });
+    const body = (/** @type {import('./types.js').Look} */ { sex, character: { behavior, ...rest } }) => ({ sex, character: rest });
     return sameLook(body(a), body(b));
   };
 
-  // Porovná upravenou scénu s tou, která byla v poli: [{ entry, from, moved, changed }], from je index původní postavy,
-  // nebo -1 u nové. Postava se pozná podle jména, přejmenovaná podle pořadí. Pozice se tak vrací jen u té,
-  // které ji někdo opravdu přepsal; ostatní mezitím mohly popojít.
+  /**
+   * Porovná upravenou scénu s tou, která byla v poli. Postava se pozná podle jména, přejmenovaná podle pořadí.
+   * Pozice se tak vrací jen u té, které ji někdo opravdu přepsal; ostatní mezitím mohly popojít.
+   * @param {import('./types.js').SceneEntry[]} before
+   * @param {import('./types.js').SceneEntry[]} after
+   * @returns {import('./types.js').SceneChange[]}
+   */
   function compareScenes(before, after) {
     const kept = new Set(after.map((e) => e.name));
     return after.map((entry, i) => {

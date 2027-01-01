@@ -1,7 +1,11 @@
 import { normalize } from '@chargen/common';
 
-// Barvy postavy: kůže, vlasy (s vousy a obočím), oči a rty. Text čte text/read.js, bez závislosti na scéně.
+/**
+ * Výchozí barvy těla, stejné pro muže i ženu. Text čte text/read.js, bez závislosti na scéně.
+ * @type {import('./types.js').Colors}
+ */
 export const DEFAULT_COLORS = { skin: '#b98a70', eyes: '#5d3a1d', lips: null, shadow: null, shadowStrength: 65 }; // stejné pro obě postavy
+/** Výchozí barva vlasů, vousů a obočí. */
 export const DEFAULT_HAIR = '#4a3020';
 
 // Řádek: [kmeny slova, barva, odstíny pro „světle“ a „tmavě“]. Bez odstínů se barva jen zesvětlí nebo ztmaví.
@@ -10,13 +14,21 @@ const LIGHT = 'svetl(?:a|e|ou|y|ych|ym|yma|ymi|ejsi\\w*)|nejsvetlejsi\\w*|svetlo
 const DARK = 'tmav(?:a|e|ou|y|ych|ym|yma|ymi|si\\w*|ejsi\\w*)|nejtmavsi\\w*|temn\\w*|tmavouck\\w*';
 const GRAY = 'sediv\\w*|sed(?:y|a|e|ou|ej|ym|ych|yma|ymi)|sedav\\w*|popelav\\w*|popelov\\w*|ocelov\\w*|kourov\\w*|myson\\w*';
 const RED = 'cerven\\w*|rud(?:a|e|ou|y|ej|ych|ym|yma|ymi)|krvav\\w*|karminov\\w*|sarlatov\\w*|rubinov\\w*|ohniv\\w*';
+/** Přirozený odstín očních stínů. */
 export const NATURAL_SHADOW = '#694237';
-// Nulová intenzita líčení vypne. Samotný posuvník zapne přirozený odstín.
+/**
+ * Obarví jednu část.
+ * Nulová intenzita líčení vypne. Samotný posuvník zapne přirozený odstín.
+ * @param {import('./types.js').Colors} colors
+ * @param {string} part skin, eyes, lips, shadow nebo shadowStrength
+ * @param {?(string | number)} value barva #rrggbb nebo síla stínů v procentech, null = výchozí
+ * @returns {import('./types.js').Colors} nové barvy, původní nezmění
+ */
 export function paintedColors(colors, part, value) {
   if ((part === 'shadow' && !value) || (part === 'shadowStrength' && !value)) {
     return { ...colors, shadow: null, shadowStrength: DEFAULT_COLORS.shadowStrength };
   }
-  if (part === 'shadowStrength') return { ...colors, shadow: colors.shadow ?? NATURAL_SHADOW, shadowStrength: value };
+  if (part === 'shadowStrength') return { ...colors, shadow: colors.shadow ?? NATURAL_SHADOW, shadowStrength: Number(value) };
   return { ...colors, [part]: value ?? DEFAULT_COLORS[part] };
 }
 
@@ -93,6 +105,7 @@ export function colorOf(part, text) {
 }
 
 // Slova, která část prozradí sama: „blond“, „opálený muž“.
+/** @type {[string, RegExp][]} */
 const IMPLIED = [
   ['hair', /^(blond|plav|zrz|rezav|rezat|rysav|ryzi|brunet|kastan|platin|prosediv|prosed|melir|psenic|havran|rusov|sedivejic|sediv(?!on))/],
   ['skin', /^(opalen|sned|bled|pobledl|sezloutl|nazloutl|porcelan|alabastr|bronz|osmahl|ebenov|olivov|pocern|mulat|zarudl|ruzolic|albin|zsin|cokolad|neopal|brunatn|zardel)/],
@@ -108,7 +121,11 @@ export function shade(hex, amount) {
   return `#${parts.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Rty bez vlastní barvy vycházejí z barvy kůže. Jsou prokrvené, proto tmavší a červenější.
+/**
+ * Rty bez vlastní barvy vycházejí z barvy kůže. Jsou prokrvené, proto tmavší a červenější.
+ * @param {string} skin barva kůže #rrggbb
+ * @returns {string} #rrggbb
+ */
 export function naturalLips(skin) {
   const at = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const red = [0.86, 0.45, 0.46];
@@ -118,7 +135,7 @@ export function naturalLips(skin) {
 // Okolí očí bez líčení: tenčí a prokrvenější kůže víček je o něco tmavší než tvář.
 export const naturalLids = (skin) => shade(skin, -0.55);
 
-// Nabídka v panelu. Význam slovu dá podstatné jméno. more = další barvy, které umí použít popis postavy.
+/** Nabídka v panelu. Význam slovu dá podstatné jméno. more = další barvy, které umí použít popis postavy. */
 export const COLOR_MENU = [
   { part: 'skin', title: 'Kůže', noun: 'kůže', words: ['tělová', 'porcelánová', 'bledá', 'růžová', 'opálená', 'olivová', 'snědá', 'hnědá', 'tmavá', 'černá', 'šedá', 'zelená', 'modrá', 'červená'], more: ['bílá', 'fialová', 'zlatá'] },
   { part: 'hair', title: 'Vlasy, vousy a obočí', noun: 'vlasy', words: ['blond', 'světlé', 'hnědé', 'tmavě hnědé', 'tmavé', 'kaštanové', 'rezavé', 'černé', 'prošedivělé', 'šedivé', 'stříbrné', 'bílé', 'červené', 'oranžové', 'růžové', 'fialové', 'modré', 'zelené'], more: [] },

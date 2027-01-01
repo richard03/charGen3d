@@ -110,6 +110,7 @@ export function solveArms(rig, place) {
   // O kolik je kulička pod povrchem těla nebo oblečení. Mezi body sítě se povrch prokládá rovinami nejbližších tří.
   const sunk = (point, r) => {
     if (!surface) return obstacles.overlap(point, r);
+    /** @type {any[][]} */
     const near = [[Infinity], [Infinity], [Infinity]];
     for (const entry of surface) {
       const d = entry[0].distanceToSquared(point);

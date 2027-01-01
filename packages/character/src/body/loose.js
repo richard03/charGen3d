@@ -2,19 +2,48 @@
 // se nese s kostrou a její tvar vůči kostem plynule přechází z minulého výsledku do nového.
 const blend = (out, from, to, t) => { for (let i = 0; i < out.length; i++) out[i] = from[i] + (to[i] - from[i]) * t; };
 
+/**
+ * Volná část postavy (vlasy, nebo oblečení), jejíž tvar počítá simulace. Nemusí se počítat v každém snímku: mezi výpočty
+ * se nese s kostrou a její tvar vůči kostem plynule přechází z minulého výsledku do nového.
+ */
 export class Loose {
-  // meshes() vrátí sítě, které simulace právě hýbe. compute(čas, snímky) je přepočítá.
-  // growth: o jakou část výpočet zdraží, když najednou počítá dva snímky místo jednoho.
-  // harm: jak moc je řidší výpočet vidět proti ostatním částem.
+  /** @type {() => any[]} */ meshes;
+  /** @type {(time: number, frames: number) => void} */ compute;
+  /** @type {number} */ growth;
+  /** @type {number} */ harm;
+  /** Na kolik snímků má další výpočet vystačit, 0 = teď nepočítat. @type {number} */ due;
+  /** Na kolik snímků vystačí poslední výpočet. @type {number} */ frames;
+  /** Kolik snímků je starý. @type {number} */ age;
+  /** Čas od posledního výpočtu (s). @type {number} */ time;
+  /** Změřená cena výpočtu (ms). @type {number} */ rate;
+  /** @type {any[]} */ shapes;
+
+  /**
+   * meshes() vrátí sítě, které simulace právě hýbe. compute(čas, snímky) je přepočítá.
+   * growth: o jakou část výpočet zdraží, když najednou počítá dva snímky místo jednoho.
+   * harm: jak moc je řidší výpočet vidět proti ostatním částem.
+   * @param {object} options
+   * @param {() => any[]} options.meshes vrátí sítě, které simulace právě hýbe
+   * @param {(time: number, frames: number) => void} options.compute přepočítá je
+   * @param {number} [options.growth] o jakou část výpočet zdraží, když najednou počítá dva snímky místo jednoho
+   * @param {number} [options.harm] jak moc je řidší výpočet vidět proti ostatním částem
+   */
   constructor({ meshes, compute, growth = 0, harm = 1 }) {
     Object.assign(this, { meshes, compute, growth, harm, due: 1, frames: 1, age: Infinity, time: 0, rate: 0, shapes: [] });
   }
 
-  // Kolik má výpočet stát (ms), když najednou počítá span šedesátin sekundy. Simulace víc než tři nepočítá.
+  /**
+   * Kolik má výpočet stát, když najednou počítá span šedesátin sekundy. Simulace víc než tři nepočítá.
+   * @param {number} span
+   * @returns {number} ms
+   */
   cost(span) { return this.rate * this.load(span); }
   load(span) { return 1 + this.growth * (Math.min(Math.max(span, 1), 3) - 1); }
 
-  // Jeden snímek. due = na kolik snímků má výpočet vystačit, 0 = teď nepočítat. Kdo due nenastavuje, počítá v každém.
+  /**
+   * Jeden snímek. due = na kolik snímků má výpočet vystačit, 0 = teď nepočítat. Kdo due nenastavuje, počítá v každém.
+   * @param {number} dt čas od minulého snímku (s)
+   */
   update(dt) {
     const { due } = this, meshes = this.meshes();
     this.due = 1;

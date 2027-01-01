@@ -176,6 +176,8 @@ void main() {
 }`;
 
 export class Toon {
+  /** Kolikrát jemněji se kreslí, než je vidět. @type {number} */ oversample;
+
   // plain: čím se kreslí, když je kreslený styl vypnutý.
   constructor(renderer, plain = renderer) {
     this.renderer = renderer;

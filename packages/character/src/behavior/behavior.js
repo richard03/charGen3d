@@ -2,7 +2,10 @@
 // samotný pohyb řídí brain.js. První hodnota každé vlastnosti je výchozí a v popisu se nezmiňuje.
 import { normalize } from '@chargen/common';
 
-// values: hodnota → [popisek v panelu, věta v popisu]
+/**
+ * Vlastnosti chování. values: hodnota → [popisek v panelu, věta v popisu], první hodnota je výchozí.
+ * @type {Record<string, { label: string, group: string, values: Record<string, string[]> }>}
+ */
 export const BEHAVIOR = {
   mood: { label: 'Nálada', group: 'Naladění', values: { neutral: ['neutrální'], happy: ['veselá', 'Veselá nálada.'], sad: ['smutná', 'Smutná nálada.'], tired: ['unavená', 'Unavená nálada.'],
     angry: ['naštvaná', 'Naštvaná nálada.'], scared: ['vystrašená', 'Vystrašená nálada.'] } },
@@ -18,11 +21,24 @@ export const BEHAVIOR = {
     wander: ['toulá se', 'Toulá se.'] } },
 };
 const KEYS = Object.keys(BEHAVIOR);
+/**
+ * Výchozí chování: první hodnota každé vlastnosti.
+ * @type {Readonly<import('../types.js').Behavior>}
+ */
 export const DEFAULT_BEHAVIOR = Object.freeze(Object.fromEntries(KEYS.map((k) => [k, Object.keys(BEHAVIOR[k].values)[0]])));
-// Bolavá noha má smysl jen u kulhání a belhání.
+/**
+ * Kulhá nebo se belhá? Jen pak má smysl bolavá noha.
+ * @param {import('../types.js').Behavior} behavior
+ * @returns {boolean}
+ */
 export const lame = ({ trouble }) => trouble === 'limp' || trouble === 'hobble';
 
-// Vrátí úplné chování; chybějící vlastnosti jsou výchozí. Neplatnou vlastnost ohlásí přes invalid(cesta).
+/**
+ * Ověří chování z JSON.
+ * @param {any} value chybějící vlastnosti jsou výchozí
+ * @param {import('../types.js').Invalid} invalid
+ * @returns {import('../types.js').Behavior} úplné chování
+ */
 export function loadBehavior(value, invalid) {
   if (value === undefined) return { ...DEFAULT_BEHAVIOR };
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('behavior');
@@ -35,6 +51,11 @@ export function loadBehavior(value, invalid) {
   return Object.fromEntries(KEYS.map((k) => [k, value[k] ?? DEFAULT_BEHAVIOR[k]]));
 }
 
+/**
+ * Chování jako věty do popisu. Výchozí hodnoty nezmiňuje.
+ * @param {import('../types.js').Behavior} behavior
+ * @returns {string}
+ */
 export function behaviorWords(behavior) {
   const words = (key) => BEHAVIOR[key].values[behavior[key]][1];
   return KEYS.filter((k) => k !== 'leg' && words(k)).map((k) => (k === 'trouble' && lame(behavior) ? `${words(k)} ${words('leg')}` : words(k))).join(' ');
@@ -76,9 +97,14 @@ const RULES = [
   ['activity', 'wander', '(?:se (?:toula|potuluje)|(?:toula|potuluje) se)(?: (?:kolem|okolo))?'],
 ].flatMap(([key, value, pattern]) => ({ key, value, re: new RegExp(`(?<![a-z])(?:(?:ma|s|se|stale|porad|casto|obcas) )*(?:${pattern})(?![a-z])`, 'g') }))
   // Založené ruce „za zády“ nejsou založené na prsou.
-  .sort((a, b) => (b.value === 'behind') - (a.value === 'behind'));
+  .sort((a, b) => Number(b.value === 'behind') - Number(a.value === 'behind'));
 
-// Vrátí text bez vět o chování a vlastnosti, které jmenoval (nebo null, když žádnou).
+/**
+ * Najde v textu věty o chování.
+ * @param {string} text
+ * @returns {{ text: string, endings: { male: number, female: number }, behavior: ?Partial<import('../types.js').Behavior> }} text: zbytek textu,
+ *   endings: kolik přídavných jmen má který rod, behavior: jmenované vlastnosti, nebo null
+ */
 export function behaviorIn(text) {
   const chars = text.normalize('NFC').split('');
   const found = {};
@@ -97,7 +123,10 @@ export function behaviorIn(text) {
   return { text: chars.join(''), endings, behavior: Object.keys(found).length ? found : null };
 }
 
-// Doplněk postavy pro personWith z @chargen/character: chování v popisu a v JSON.
+/**
+ * Doplněk postavy pro personWith z balíčku character: chování v popisu a v JSON.
+ * @type {import('../types.js').Extra}
+ */
 export const behaviorPart = {
   key: 'behavior',
   empty: () => ({ ...DEFAULT_BEHAVIOR }),

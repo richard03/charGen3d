@@ -17,6 +17,11 @@ export const ARM_POINTS = [[0, 1], [0.33, 0.95], [0.67, 0.82], [1, 0.66]];
 export const PALM = { along: 0.07, radius: 0.5 };
 
 // O kolik kulička s poloměrem r zasahuje do kapsle.
+/**
+ * @param {Vector3} point
+ * @param {number} r
+ * @param {any[]} capsule [začátek, konec, poloměr]
+ */
 export function capsuleOverlap(point, r, [a, b, radius]) {
   axis.subVectors(b, a);
   offset.subVectors(point, a);
@@ -48,6 +53,7 @@ export class Obstacles {
     // Sukně: kolem boků potřebuje místo do stran i dopředu (zvednuté stehno ji vytlačí), vzadu přiléhá ke kříži.
     if (rig.clothRadius) {
       const r = (rig.clothRadius + 0.026) * size;
+      /** @type {{ capsule: any[], squash: number }} */
       this.skirt = { capsule: [at('pelvis'), at('thigh_l').lerp(at('thigh_r'), 0.5), r], squash: r / (low.back + 0.03 * size) - 1 };
       this.up = new Vector3().subVectors(high.at, low.at).normalize();
       this.ahead = new Vector3().crossVectors(this.hips, this.up).normalize();
@@ -109,7 +115,7 @@ export function armContacts(rig, backward = 0) {
   const angles = arms.map(({ points }, side) => {
     const other = arms[1 - side];
     let angle = 0;
-    for (const [point, r, t] of points) {
+    for (const [point, r, t] of /** @type {[Vector3, number, number][]} */ (points)) {
       const overlap = Math.max(obstacles.overlap(point, r, backward), capsuleOverlap(point, r, [other.elbow, other.wrist, radius * 0.75]));
       if (overlap > 0) angle = Math.max(angle, Math.atan2(overlap, (0.27 + t * 0.25) * size));
     }

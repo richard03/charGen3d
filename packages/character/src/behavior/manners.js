@@ -65,7 +65,10 @@ export const AFTER_STOP = 15; // „stůj“ platí déle
 
 const mix = (key, ...parts) => parts.reduce((product, part) => product * (part[key] ?? 1), 1);
 
-// Složí všechny vlastnosti do jednoho nastavení pro mozek.
+/**
+ * Složí všechny vlastnosti do jednoho nastavení pro mozek.
+ * @param {import('../types.js').Behavior} behavior úplné chování
+ */
 export function mannerOf({ pace, trouble, style, posture, restlessness, mood }) {
   const [p, t, s, m] = [PACES[pace], TROUBLES[trouble], STYLES[style], MOODS[mood]];
   const tempo = pace === 'normal' ? m : {}; // výslovné tempo má přednost před naladěním

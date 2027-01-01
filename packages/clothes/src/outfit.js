@@ -31,6 +31,10 @@ const closure = (fem) => ({ label: 'Zapínání', default: 'closed', values: {
   closed: [fem ? 'zapnutá' : 'zapnutý', 'zapnut\\w*', 'before'],
   open: [fem ? 'rozepnutá' : 'rozepnutý', 'rozepnut\\w*|rozevren\\w*', 'before'],
 } });
+/**
+ * Všechny druhy oblečení.
+ * @type {Record<string, import('./types.js').Garment>}
+ */
 export const GARMENTS = {
   braies: { label: 'Spodky', name: 'spodky', form: 'plural', material: 'linen', color: '#e8e0cf', under: true,
     nouns: ['spodk(?:y|u|ach|ami)', 'bracky'], options: {
@@ -151,28 +155,59 @@ for (const [item, g] of Object.entries(GARMENTS)) {
   } };
 }
 
-// Kusy, které se dají obléct.
+/** Kusy, které se dají obléct. */
 export const WEARABLE = Object.keys(GARMENTS).filter((item) => !GARMENTS[item].off);
 export const garments = Object.fromEntries(Object.entries(GARMENTS).map(([item, g]) => [item, g.label]));
 
-// Odstíny látek a kůže: [barva, množné číslo, rod mužský]. Ženský tvar se odvodí.
+/**
+ * Odstíny látek a kůže: [barva, množné číslo, rod mužský]. Ženský tvar se odvodí.
+ * @type {[color: string, plural: string, masculine: string][]}
+ */
 export const linen = [
   ['#e8e0cf', 'režné', 'režný'], ['#faf9f3', 'bílé', 'bílý'], ['#292728', 'černé', 'černý'],
   ['#8d3932', 'červené', 'červený'], ['#47688a', 'modré', 'modrý'], ['#536646', 'zelené', 'zelený'],
   ['#78533e', 'hnědé', 'hnědý'], ['#3b2a20', 'tmavě hnědé', 'tmavě hnědý'], ['#878585', 'šedé', 'šedý'],
 ];
-// Barevné slovo ve tvaru, který kus potřebuje („bílá košile“, „bílé kalhoty“).
+/**
+ * Barevné slovo ve tvaru, který kus potřebuje („bílá košile“, „bílé kalhoty“).
+ * @param {string} item
+ * @param {string[]} entry řádek z linen
+ * @param {string} [form] plural, fem nebo masc
+ * @returns {string}
+ */
 export function colorWord(item, [, plural, masc], form = GARMENTS[item].form) {
   return form === 'plural' ? plural : form === 'fem' ? masc.replace(/ý$/, 'á') : masc;
 }
 
 const defaults = (item) => Object.fromEntries(Object.entries(GARMENTS[item]?.options ?? {}).map(([key, o]) => [key, o.default]));
+/**
+ * Nový kus oblečení. Co není zadané, je výchozí.
+ * @param {string} item klíč z GARMENTS
+ * @param {string} [color] #rrggbb
+ * @param {Record<string, string>} [options]
+ * @returns {import('./types.js').Piece}
+ */
 export const piece = (item, color = GARMENTS[item]?.color ?? linen[0][0], options = {}) =>
   ({ item, color, ...defaults(item), ...options });
-// Spodky; u ženy k nim patří i prsní ovin ve stejné látce.
+/**
+ * Spodky; u ženy k nim patří i prsní ovin ve stejné látce.
+ * @param {import('./types.js').Sex} sex
+ * @returns {import('./types.js').Piece[]}
+ */
 export const underwear = (sex) => sex === 'female' ? [piece('braies'), piece('bandeau')] : [piece('braies')];
+/**
+ * Kusy v pořadí, v jakém se oblékají a popisují.
+ * @param {Map<string, import('./types.js').Piece>} items item → kus
+ * @returns {import('./types.js').Piece[]}
+ */
 export const ordered = (items) => Object.keys(GARMENTS).filter((k) => items.has(k)).map((k) => items.get(k));
 
+/**
+ * Ověří oblečení z JSON, i staršího. Neplatné vyhodí chybu.
+ * @param {any} value undefined = jen spodní prádlo
+ * @param {import('./types.js').Sex} sex
+ * @returns {import('./types.js').Piece[]}
+ */
 export function loadOutfit(value, sex) {
   if (value === undefined) return underwear(sex);
   if (!Array.isArray(value)) throw new Error('Oblečení musí být seznam.');
@@ -229,7 +264,11 @@ const implied = { shirt: [['trick', { sleeves: 'short' }]], armor: [['kyr[ayi]s'
   helmet: [['(?:krouzkov\\w* )?kukl', { type: 'coif' }]] };
 const NOUNS = Object.entries(GARMENTS).filter(([, g]) => !g.off).flatMap(([item, g]) => g.nouns.map((re) => [item, re]));
 const pattern = new RegExp(`(^|[^a-z])(?:(bez) +)?(?:ve? +)?((?:(?:${BEFORE}) +)*)(${[...NOUNS.map(([, re]) => re), 'spodni(?:m|ho)? pradl[oaeu]', 'obleceni', 'nahy', 'naha'].join('|')})((?: +(?:a +)?(?:${AFTER}))*)(?![a-z])`, 'g');
-// Co má postava na hlavě: '' nic, 'hat' klobouk nebo přilbu, 'coif' kuklu, která schová všechny vlasy.
+/**
+ * Co má postava na hlavě.
+ * @param {import('./types.js').Piece[]} outfit
+ * @returns {'' | 'hat' | 'coif'} nic, klobouk nebo přilba, kukla, která schová všechny vlasy
+ */
 export const headCover = (outfit) => {
   const head = outfit.find((g) => GARMENTS[g.item].head);
   return !head ? '' : head.type === 'coif' ? 'coif' : 'hat';
@@ -258,6 +297,11 @@ function optionsIn(item, front, back) {
   return found;
 }
 
+/**
+ * Najde v textu věty o oblečení.
+ * @param {string} text
+ * @returns {{ text: string, unsupported: string[], ignored: string[], outfit: (sex: import('./types.js').Sex) => import('./types.js').Piece[] }} text: zbytek textu
+ */
 export function clothesIn(text) {
   const items = new Map();
   const unsupported = [];
@@ -331,7 +375,7 @@ export function clothesIn(text) {
 const rgb = (hex) => hex.slice(1).match(/../g).map((v) => parseInt(v, 16));
 const closest = (color) => {
   const target = rgb(color);
-  const distance = ([hex]) => rgb(hex).reduce((d, v, i) => d + (v - target[i]) ** 2, 0);
+  const distance = (/** @type {string[]} */ [hex]) => rgb(hex).reduce((d, v, i) => d + (v - target[i]) ** 2, 0);
   return linen.reduce((a, b) => distance(a) <= distance(b) ? a : b);
 };
 const sentence = (text) => text[0].toUpperCase() + text.slice(1) + '.';
@@ -355,6 +399,12 @@ export function garmentWords(g) {
   return sentence([...(bare ? [] : [colorWord(g.item, closest(g.color), own ? spec.nameForm : undefined)]), ...before, name, ...after].join(' '));
 }
 
+/**
+ * Oblečení jako věty do popisu.
+ * @param {import('./types.js').Piece[]} outfit
+ * @param {import('./types.js').Sex} [sex]
+ * @returns {string}
+ */
 export function outfitWords(outfit, sex) {
   if (!outfit.length) return 'Bez oblečení.';
   const under = outfit.filter((g) => GARMENTS[g.item].under);
@@ -375,7 +425,10 @@ export function outfitWords(outfit, sex) {
   return words.join(' ');
 }
 
-// Doplněk postavy pro personWith z @chargen/character: oblečení v popisu a v JSON.
+/**
+ * Doplněk postavy pro personWith z balíčku character: oblečení v popisu a v JSON.
+ * @type {import('@chargen/character').Extra}
+ */
 export const outfitPart = {
   key: 'outfit',
   empty: underwear,
@@ -392,16 +445,31 @@ export const outfitPart = {
 const UNDER = ['braies', 'bandeau'];
 const ARMOR = ['gambeson', 'mail', 'armor', 'helmet'];
 const EXTRA = ['cape', 'hat', 'gloves', 'belt', 'shoes'];
+/**
+ * Kusy oblečení po skupinách.
+ * @type {Record<import('./types.js').ClothesGroup, string[]>}
+ */
 export const CLOTHES_GROUPS = {
   over: WEARABLE.filter((k) => ![...UNDER, ...ARMOR, ...EXTRA].includes(k)),
   armor: ARMOR.filter((k) => WEARABLE.includes(k)),
   extra: EXTRA.filter((k) => WEARABLE.includes(k)),
   under: UNDER.filter((k) => WEARABLE.includes(k)),
 };
-export const groupOf = (item) => Object.keys(CLOTHES_GROUPS).find((group) => CLOTHES_GROUPS[group].includes(item));
+/**
+ * Skupina, do které kus patří.
+ * @param {string} item
+ * @returns {import('./types.js').ClothesGroup | undefined}
+ */
+export const groupOf = (item) => /** @type {import('./types.js').ClothesGroup[]} */ (Object.keys(CLOTHES_GROUPS)).find((group) => CLOTHES_GROUPS[group].includes(item));
 
-// Oděv, v němž skupinu nahradí nové kusy (prázdný seznam skupinu svlékne). Ostatní kusy zůstanou.
-// Pokrývka hlavy, kterou postava už má z jiné skupiny, má přednost před novou.
+/**
+ * Oděv, v němž skupinu nahradí nové kusy (prázdný seznam skupinu svlékne). Ostatní kusy zůstanou.
+ * Pokrývka hlavy, kterou postava už má z jiné skupiny, má přednost před novou.
+ * @param {import('./types.js').Piece[]} outfit
+ * @param {import('./types.js').ClothesGroup} group
+ * @param {import('./types.js').Piece[]} fresh
+ * @returns {import('./types.js').Piece[]}
+ */
 export function dressGroup(outfit, group, fresh) {
   const items = new Map(outfit.filter((g) => groupOf(g.item) !== group).map((g) => [g.item, g]));
   const covered = [...items.keys()].some((k) => GARMENTS[k].head);

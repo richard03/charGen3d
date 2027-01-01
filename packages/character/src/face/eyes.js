@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { inked } from './skin.js';
 
-// Směr k hlavnímu světlu ve scéně, nastavuje ho aplikace. Podle něj se kreslí kaustika v duhovce.
+/** Směr k hlavnímu světlu ve scéně, nastavuje ho aplikace. Podle něj se kreslí kaustika v duhovce. */
 export const KEY_LIGHT = { value: new THREE.Vector3(0, 1, 1).normalize() };
 
 export const IRIS = 0.60; // úhlový poloměr duhovky v radiánech
 
-// Styl 2D podle toho v obrazu barev pozná oko a nenechá ho zapadnout do stínu. Běžné plochy mají průhlednost nejvýš 1.
-// Okraj duhovky a zornice mají o 1 víc: styl je vytáhne stejnou tuší jako linky víček.
+/**
+ * Styl 2D podle toho v obrazu barev pozná oko a nenechá ho zapadnout do stínu. Běžné plochy mají průhlednost nejvýš 1.
+ * Okraj duhovky a zornice mají o 1 víc: styl je vytáhne stejnou tuší jako linky víček.
+ */
 export const EYE_MARK = 2;
 
 // Oko kreslené přímo v shaderu: bělmo, duhovka s vlákny a tmavým okrajem a zornice. Nepotřebuje texturu ani trojúhelníky navíc.

@@ -1,0 +1,16 @@
+{
+  // Jen kontrola: kód je v JavaScriptu a TypeScript ověří, že odpovídá JSDoc. Nic nepřekládá.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "skipLibCheck": true
+  },
+  "include": ["app", "generators", "packages/*/*.js", "packages/*/src"]
+}

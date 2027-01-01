@@ -15,6 +15,7 @@ const MADE = '(?:splet|zaplet|uplet|plet|sveza|svaza|stazen|stah|sepn|sepj|sepnu
 const INTO = `(?:${MADE} )?(?:(?:dozadu|nahoru|vzadu|pevne|volne) )?(?:do|v|ve) (?:(?:jednoho|dlouheho|silneho|tlusteho|tesneho|volneho|maleho|jednom|uhledneho) )?`;
 const TWO = '(?:dva|dve|dvou|dvema|dvojit\\w*|par)';
 const BEARDED = '(?:vous\\w*|fous\\w*|brad(?:a|y|e|u|ou)|plnovous\\w*)';
+/** @type {any[]} */
 const STYLES = [
   ['hair', '(?:strih )?pixie(?: cut)?', 'pixie'],
   ['hair', '(?:strih )?shag(?: cut)?', 'shag'],

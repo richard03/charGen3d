@@ -8,6 +8,7 @@ import { SHAPE_RANGES } from '../body/shape.js';
 export const LITTLE = 2 / 3;
 export const QUITE = 4 / 3; // třetina cesty od hodnoty slova k dorazu
 export const VERY = 5 / 3; // dvě třetiny
+/** @type {[RegExp, number][]} */
 const GRADES = [
   [/^(nepatrne|lehce|lehounce)$/, 1 / 3],
   [/^(trochu|trosicku|trosku|trosinku|mirne|malinko|ponekud|drobet|spise?|vic|vice|snad|priblizne)$/, LITTLE],

@@ -7,6 +7,7 @@ import { choose, seeded, weighted } from './random.js';
 /** @typedef {import('./random.js').Sex} Sex */
 
 // Váhy [muž, žena]. Účesy jen pro jedno pohlaví (dva culíky, kouty) mají u druhého nulu, protože by je čtení stejně odebralo.
+/** @type {Record<string, import('./random.js').Weights>} */
 const CUTS = {
   'sestřih': [8, 1], 'sestřih do ztracena': [5, 0.3], 'krátce dopředu': [3, 0.3], 'sčesané na stranu': [4, 0.5], 'ulízané dozadu': [2, 0.3], 'ježek': [6, 0.3], 'podhol': [5, 0.7], 'patka': [4, 1], 'kouty': [4, 0], 'holá hlava': [4, 0],
   'dlouhé vlasy': [2, 6], 'rozpuštěné vlasy': [1, 6], 'vlasy s ofinou': [1, 4], 'mikádo': [0.3, 4], 'pixie': [0.2, 2],
@@ -14,11 +15,14 @@ const CUTS = {
   'drdol na temeni': [1.5, 2], 'napůl stažené vlasy': [1, 4], 'vikingský účes': [0.8, 0.4], 'copánky u hlavy': [0.7, 0.7],
   'culík': [1.5, 5], 'nízký culík': [1.5, 2], 'dva culíky': [0, 1.5], 'cop': [0.5, 4], 'cop přes rameno': [0.2, 3], 'dva copy': [0.3, 3], 'drdol': [0.5, 4], 'vlasy za ušima': [1, 3], 'cop kolem hlavy': [0, 2],
 };
+/** @type {Record<string, import('./random.js').Weights>} */
 const BEARDS = {
   'dvoudenní strniště': [5, 0], 'plnovous': [4, 0], 'kruhová bradka': [3, 0], 'kozí bradka': [2, 0], 'knír': [2, 0],
   'mroží knír': [1, 0], 'licousy': [1, 0], 'kotlety': [1, 0], 'řídítka': [0.5, 0], 'vousy do copu': [0.5, 0], 'vousy po čelisti': [1, 0], 'podkovovitý knír': [0.7, 0], 'tenký knírek': [0.7, 0],
 };
+/** @type {Record<string, import('./random.js').Weights>} */
 const BROWS = { 'přirozené obočí': [3, 3], 'rovné obočí': [3, 1], 'obloukové obočí': [1, 4], 'zalomené obočí': [1.5, 1.5], 'srostlé obočí': [1, 0.2] };
+/** @type {Record<string, import('./random.js').Weights>} */
 const BROW_TRAITS = { 'husté': [3, 1], 'řídké': [1, 1], 'tlusté': [2, 0.5], 'tenké': [0.5, 3], 'klenuté': [1, 3] };
 const TEXTURES = ['vlnité', 'kudrnaté', 'rovné', 'rozcuchané', 'husté', 'řídké'];
 // Běžné účesy, když text střih nejmenuje (holá hlava, číro nebo dredy by si pod „muž“ nikdo nepředstavil).
@@ -49,7 +53,7 @@ export function hairWords(sex, random) {
  * Náhodný účes, vousy a obočí: častěji podle kreslených předloh, jinak ze slov.
  * @param {Sex} sex
  * @param {Random} [random]
- * @returns {{ groom: object, shape: object }} groom: účes, vousy a obočí ve výchozí barvě; shape: řídnutí vlasů
+ * @returns {{ groom: import('@chargen/character').Groom, shape: import('@chargen/character').Shape }} groom: účes, vousy a obočí ve výchozí barvě; shape: řídnutí vlasů
  */
 export function randomHair(sex, random = Math.random) {
   if (random() < 0.6) return { groom: { ...blendGroom(sex, undefined, random), color: DEFAULT_HAIR }, shape: {} };
@@ -68,10 +72,10 @@ const shaves = (op) => [NO_BEARD, { ...NO_BEARD, mustache: 0.3, chin: 0.3, jaw: 
 /**
  * Doplní, co o účesu a vousech neříká popis. Barvu vlasů nechá.
  * @param {Sex} sex
- * @param {object} character postava přečtená z popisu
+ * @param {import('@chargen/character').Character} character postava přečtená z popisu
  * @param {import('./character.js').Described} described
  * @param {number} seed
- * @returns {object} groom
+ * @returns {import('@chargen/character').Groom}
  */
 export function completeHair(sex, character, { groomOps }, seed) {
   const random = (key) => seeded(seed, key);

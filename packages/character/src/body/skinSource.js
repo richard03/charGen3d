@@ -6,13 +6,17 @@ const POSES = [
   { 'thigh_l.flex': 60, 'thigh_r.flex': -14, 'calf_l.flex': 25, 'calf_r.flex': 70, 'upperarm_l.abduct': 80, 'upperarm_r.abduct': 80 },
 ];
 
-// Podklady pro zjednodušení sítě jedné postavy.
+/** Podklady pro zjednodušení sítě jedné postavy. */
 export class SkinSource {
+  /** @param {import('./body.js').Body} body */
   constructor(body) {
     this.body = body;
   }
 
-  // Matice kostí ve zkušebních pózách. Závisí jen na tvaru postavy.
+  /**
+   * Matice kostí ve zkušebních pózách. Závisí jen na tvaru postavy.
+   * @returns {Float32Array[]}
+   */
   bends() {
     const { shape, shapeUsed } = this.body;
     if (!this.bending || this.bending.shape !== shapeUsed) {
@@ -21,7 +25,12 @@ export class SkinSource {
     return this.bending.matrices;
   }
 
-  // Podklad kůže a očí pro zjednodušení: tvar, normály a u kůže i poloha v ohnutých pózách.
+  /**
+   * Podklad kůže a očí pro zjednodušení: tvar, normály a u kůže i poloha v ohnutých pózách.
+   * @param {any} mesh
+   * @param {number} budget
+   * @returns {{ position: Float32Array, attributes: Float32Array, weights: number[] }}
+   */
   of(mesh, budget) {
     const { shape } = this.body;
     const { position, normal } = shape.detailSource(mesh, budget);

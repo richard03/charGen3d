@@ -14,7 +14,12 @@ import { takeNumbers } from './numbers.js';
 import { inside } from './regions.js';
 import { FILLER, MEANINGS, NEUTRAL, REWRITES, THINGS, TRAITS, anyOf } from './phrases.js';
 
-// parts: doplňky postavy z jiných modulů, viz person.js.
+/**
+ * Postava, o které nikdo nic neřekl.
+ * @param {import('../types.js').Sex} [sex] potřebují ho jen doplňky
+ * @param {import('../types.js').Extra[]} [parts] viz personWith
+ * @returns {import('../types.js').Character}
+ */
 export const newCharacter = (sex, parts = []) => ({
   shape: {}, groom: emptyGroom(), colors: { ...DEFAULT_COLORS }, ...Object.fromEntries(parts.map((part) => [part.key, part.empty(sex)])),
 });
@@ -22,6 +27,12 @@ export const newCharacter = (sex, parts = []) => ({
 // Slovo s oblastí (like, is): pevné hodnoty set platí vždy, typické hodnoty like jen u parametrů, které jsou
 // zatím výchozí, a co by slovo vylučovalo, se vrátí do jeho oblasti. „Malý orlí nos“ tak zůstane malý.
 // Modifikátor (add) se přičte k hodnotě ze stavby těla. Drží ji base: ze dvou slov o tomtéž platí jen pozdější.
+/**
+ * @param {import('../types.js').Character} c
+ * @param {import('../types.js').Op} op
+ * @param {Map<string, number>} base
+ * @returns {import('../types.js').Character}
+ */
 function applyOp(c, { set, like, is, groom, paint, unset, add }, base) {
   if (add) {
     const shape = { ...c.shape };
@@ -47,6 +58,12 @@ function applyOp(c, { set, like, is, groom, paint, unset, add }, base) {
   if (groom) return { ...c, groom: groom(c.groom) };
   return { ...c, colors: paintedColors(c.colors, paint.part, paint.color) };
 }
+/**
+ * Provede na postavě úpravy v pořadí podle rank. Původní postavu nezmění.
+ * @param {import('../types.js').Character} character
+ * @param {import('../types.js').Op[]} ops
+ * @returns {import('../types.js').Character}
+ */
 export function applyOps(character, ops) {
   const base = new Map();
   return ops.toSorted((a, b) => a.rank - b.rank).reduce((c, op) => applyOp(c, op, base), character);
@@ -57,6 +74,7 @@ const TOPICS = { ...SHAPE_TOPICS, ...FACE_TOPICS };
 const overTopics = (read) => Object.fromEntries(Object.entries(TOPICS).map(([topic, [nouns, rows]]) => [topic, read(rows, nouns)]));
 const TABLES = overTopics((rows) => wordTable(rows));
 const KEYS = { ...overTopics((rows) => [...new Set(rows.flatMap((r) => Object.keys({ ...r[2], ...r[3]?.like })))]), body: BODY_KEYS, head: FACE_KEYS.filter((key) => !AUTOMATIC.includes(key)) };
+/** @type {[string, RegExp][]} */
 const NOUNS = Object.entries({ ...overTopics((rows, nouns) => nouns), ...GROOM_NOUNS, ...COLOR_NOUNS }).map(([topic, nouns]) => [topic, new RegExp(`^(?:${nouns})$`)]);
 const COLORED = { shadow: 'shadow', skin: 'skin', eyes: 'eyes', lips: 'lips', mouth: 'lips' };
 const GROOMED = new Set(['hair', 'beard', 'eyebrow']);
@@ -291,13 +309,13 @@ function tokenize(text, sex, report) {
   plain = plain
     .replace(/\bzjizven\w*(?: (?:oblicej|tvar)\w*)?/g, () => exact([{ rank: 1, set: ALL_SCARS }]))
     .replace(/\b(bez )?(?:(dlouh\w*|velk\w*|hlubok\w*|star\w*|osklive?\w*) )?jiz(v\w*|ev)\b(?: (?:pres|na|pod|u|nad|v|ve) (?:(lev|prav)\w* )?(ok\w*|oboc\w*|tvar\w*|lic\w*|ust\w*|rt\w*|ret|oblicej\w*)(?: (vlevo|vpravo))?)?/g,
-      (_, without, adjective, ending, side, place = '', after, at, whole) => {
+      /** @type {(...groups: any[]) => string} */ ((_, without, adjective, ending, side, place = '', after, at, whole) => {
         if (adjective) drop(adjective, whole.slice(0, at));
         if (without) return exact([{ rank: 1, set: { scarEye: 0, scarCheek: 0, scarMouth: 0 } }]);
         if ((!place && /^(y|ev|ami|ach)$/.test(ending)) || place.startsWith('oblicej')) return exact([{ rank: 1, set: ALL_SCARS }]);
         const key = /^o/.test(place) ? 'scarEye' : /^(ust|r)/.test(place) ? 'scarMouth' : 'scarCheek';
         return trait(key, side === 'prav' || after === 'vpravo' ? -1 : 1);
-      });
+      }));
   plain = plain.replace(/\b(leva|prava) tvar vys\b/g, (_, side) =>
     exact([{ rank: 1, set: { asymmetry: side === 'leva' ? 0.6 : -0.6 } }]));
   plain = plain.replace(/([a-z]+) (#[0-9a-f]{6})(?![0-9a-z])/g, (all, noun, hex) => {
@@ -419,6 +437,7 @@ function tokenize(text, sex, report) {
 // Shoda přídavných jmen podle koncovky. Měkká („orlí“) se shodují s každým.
 const ENDINGS = [/ymi$|yma$/, /ych$/, /eho$/, /emu$/, /ym$/, /em$/, /ou$/, /y$/, /a$/, /e$/];
 const [INSTRUMENTAL, MASCULINE, FEMININE] = [4, 7, 8]; // „vysokým“, „vysoký“ a „vysoká“ v seznamu ENDINGS
+/** @returns {any} 'any' u měkké koncovky, jinak pořadí v ENDINGS */
 const ending = (word = '') => (/(i|iho|imu|im|ich|imi|ima)$/.test(word) ? 'any' : ENDINGS.findIndex((re) => re.test(word)));
 const agree = (a, b) => {
   const [x, y] = [ending(a?.word), ending(b?.word)];
@@ -520,6 +539,7 @@ function emit({ noun, adjs }, report) {
 }
 
 // „nepříliš velký“ je trochu malý. Kde opak chybí, obrátí se hodnoty.
+/** @type {[RegExp, string][]} */
 const OPPOSITES = [['velk', 'maly'], ['mal', 'velky'], ['vysok', 'nizky'], ['nizk', 'vysoky'], ['dlouh', 'kratky'], ['kratk', 'dlouhy'], ['sirok', 'uzky'], ['uzk', 'siroky'], ['tlust', 'tenky'], ['huben|tenk', 'tlusty'], ['hust', 'ridky'], ['ridk', 'husty'], ['siln|svalnat', 'slaby'], ['slab', 'silny'], ['pln', 'uzky']]
   .map(([stems, word]) => [new RegExp(`^(?:${stems})(?:y|a|e|ou|eho|ym|ych|ymi|yma)?$`), word]);
 
@@ -559,7 +579,13 @@ function resolve(noun, topic, adj, grade, adjs) {
   return implied ?? (stranger ? anyPart() : null);
 }
 
-// Přečte text. Vrátí operace, neznámá slova, věci, které postava zatím neumí, a opravené překlepy [původní, opravené].
+/**
+ * Přečte text jako úpravy postavy. Postavu z nich složí applyOps.
+ * @param {string} text
+ * @param {?import('../types.js').Sex} [sex] podle něj se počítá výška v centimetrech
+ * @returns {{ ops: import('../types.js').Op[], remarks: string[], unknown: string[], unseen: string[], guessed: [string, string][], male: number, female: number }}
+ *   male a female: kolik přídavných jmen má který rod, ostatní viz Description
+ */
 export function readOps(text, sex = null) {
   const report = { ops: [], remarks: [], unknown: [], unseen: [], guessed: [], male: 0, female: 0 };
   const segments = tokenize(text, sex, report);

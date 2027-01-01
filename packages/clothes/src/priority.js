@@ -23,7 +23,7 @@ const ARM = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 export function setPriority(layers, parts, skin, geometry, { waist, centerZ }, size) {
   const items = [...new Set(layers.map(([, item]) => item))].filter((item) => LOOSE.has(item));
   const { bones } = skin.skeleton, pelvis = bones.findIndex((b) => b.name === 'pelvis'), arm = bones.map((b) => ARM.test(b.name));
-  const top = (items.length - (items.at(-1) === 'cape')) * STEP;
+  const top = (items.length - Number(items.at(-1) === 'cape')) * STEP;
   // Volné šosy: výška lemu, a jestli jsou vpředu rozepnuté (pak zakrývají jen záda).
   const skirts = layers.flatMap(([key, item], order) => {
     const mesh = parts.get(key), rest = mesh?.geometry.attributes.restPosition;

@@ -1,5 +1,13 @@
-// Zjednodušování sítí ve workeru. Vrátí funkci parts → slib nových indexů pro jednotlivé sítě (viz simplify.js).
-// Její vlastnost pending říká, kolik úloh ještě běží.
+/**
+ * Zjednodušení sítí, viz createSimplifier. Popis vstupu je v simplify.js.
+ * @typedef {((parts: any[]) => Promise<Uint32Array[]>) & { readonly pending?: number }} Simplify
+ */
+
+/**
+ * Zjednodušování sítí ve workeru.
+ * Vlastnost pending vrácené funkce říká, kolik úloh ještě běží.
+ * @returns {Simplify} funkce parts → slib nových indexů pro jednotlivé sítě
+ */
 export function createSimplifier() {
   const worker = new Worker(new URL('./simplify.worker.js', import.meta.url), { type: 'module' });
   const jobs = new Map();

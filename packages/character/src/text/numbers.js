@@ -9,7 +9,12 @@ const limit = (v, min = -1) => Math.min(1, Math.max(min, v));
 // Posuvníky vlasů a vousů v panelu: [popisek, čtení, zápis]. Z nich i z parametrů tvaru se skládají číselné výrazy.
 const withHair = (g) => (hasHair(g.hair) ? g.hair : { ...NO_HAIR, ...HAIR.short });
 const withBeard = (g) => (hasBeard(g.beard) ? g.beard : { ...NO_BEARD, ...BEARD.short });
+/** @returns {[(g: any) => number, (g: any, v: number) => any]} */
 const inside = (part, key) => [(g) => g[part][key] ?? 0, (g, v) => ({ ...g, [part]: { ...g[part], [key]: v } })];
+/**
+ * Posuvníky vlasů, vousů a obočí: [popisek, jméno v popisu, čtení, zápis].
+ * @type {Record<string, [string, string, (groom: import('../types.js').Groom) => number, (groom: import('../types.js').Groom, value: number) => import('../types.js').Groom][]>}
+ */
 export const GROOM_ROWS = {
   hair: [
     ['Délka', 'délka vlasů', (g) => g.hair.length, (g, v) => ({ ...g, hair: v < 0.03 ? { ...NO_HAIR } : { ...withHair(g), length: v } })],
@@ -40,6 +45,10 @@ const LABELS = {
   eyeShape: 'tvar očí', eyeOpen: 'otevření očí', eyeTilt: 'sklon očí', eyeSpacing: 'rozestup očí', eyeDepth: 'hloubka očí', noseTip: 'sklon špičky nosu', noseBulb: 'bambulatost nosu',
   mouthCorners: 'zvednutí koutků', cheeks: 'plnost tváří', cheekbones: 'výraznost lícních kostí', brow: 'výraznost nadočnicových oblouků', earOut: 'odstávání uší', earPoint: 'špičatost uší',
 };
+/**
+ * @param {import('../types.js').ParamRow} row
+ * @param {number} [order]
+ */
 const shapeNumber = ([key, label, , min, max = 1], order) => ({ key, label: LABELS[key] ?? label.toLowerCase(), order, signed: true, get: (c) => c.shape[key] ?? 0, op: (v) => ({ rank: 3, set: { [key]: Math.min(max, limit(v, min)) } }) });
 const groomNumber = (label, get, set) => ({ label, get: (c) => get(c.groom), op: (v) => ({ rank: 3, groom: (g) => set(g, limit(v, 0)) }) });
 const groomNumbers = (part) => [

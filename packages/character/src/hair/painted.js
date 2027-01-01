@@ -40,7 +40,7 @@ export class BeardPainting {
 
   // Přenese plátna do textur. Prázdná místa dostanou střední odstín, jinak by okraje pramenů lemovala čerň.
   upload() {
-    for (const [g, map] of [[this.paint, this.map], [this.flow, this.flowMap]]) {
+    for (const [g, map] of /** @type {[CanvasRenderingContext2D, any][]} */ ([[this.paint, this.map], [this.flow, this.flowMap]])) {
       const { width, height } = g.canvas;
       const data = g.getImageData(0, 0, width, height).data;
       for (let i = 0; i < data.length; i += 4) if (!data[i + 3]) data[i] = data[i + 1] = data[i + 2] = 110;
@@ -55,7 +55,7 @@ export class BeardPainting {
     const image = this.paint.getImageData(0, 0, SIZE, SIZE);
     const { data } = image;
     const color = new THREE.Color();
-    const shades = Array.from({ length: 256 }, (_, tone) => color.copy(tint).multiplyScalar(tone / 128).getRGB({}, THREE.SRGBColorSpace));
+    const shades = Array.from({ length: 256 }, (_, tone) => color.copy(tint).multiplyScalar(tone / 128).getRGB(/** @type {any} */ ({}), THREE.SRGBColorSpace));
     for (let i = 0; i < data.length; i += 4) {
       const { r, g: green, b } = shades[data[i + 3] ? data[i] : 110];
       data[i] = Math.min(255, r * 255);

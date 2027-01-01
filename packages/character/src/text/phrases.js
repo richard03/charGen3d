@@ -8,6 +8,7 @@ export const anyOf = (rules) => {
 const w = (s) => new RegExp(`(?<![a-z])(?:${s})(?![a-z])`, 'g');
 
 // Spojení, která stačí přepsat jiným slovem.
+/** @type {[RegExp, string][]} */
 export const REWRITES = [
   ['(?:velmi|hodne|vyrazne|extremne|uplne) tmav(\\w*)(?= (?:kuz|plet|pokozk|teint))', 'tmave hned$1'], // velmi tmavá kůže je tmavě hnědá
   ['(?:daleko|siroko) od sebe(?: posazen\\w*)?|(?:siroce|daleko) (?:posazen|rozmisten|rozestoupen)\\w*', 'vzdalene'], ['dal(?:e)? od sebe', 'vzdalenejsi'],

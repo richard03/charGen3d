@@ -4,20 +4,35 @@ import { Brain, parseCommand } from '@chargen/character';
 import { pace } from './pace.js';
 import { SIDE, WALK_LIMIT, sceneFormat } from './format.js';
 
+/**
+ * Z čeho se scéna skládá: key a fill jsou hlavní a okolní světlo, ring kroužek pod vybranou postavou.
+ * @typedef {{ renderer: THREE.WebGLRenderer, scene: THREE.Scene, controls: OrbitControls, key: THREE.DirectionalLight,
+ *   fill: THREE.HemisphereLight, grid: THREE.GridHelper, ring: THREE.Mesh }} PainterParts
+ */
+
 const SPAWN_LIMIT = WALK_LIMIT - 0.5;
 const SEPARATION = 0.8;
 const START = 14; // vzdálenost kamery po otevření (m)
 const DOUBLE_CLICK = { time: 400, distance: 12 }; // ms, px
 
-// 3D scéna s podlahou a postavami na zadaném plátně. Kliknutí na postavu ji vybere, kliknutí na podlahu tam vybranou
-// postavu pošle, dvojklik ji rozběhne. Tlačítka, jména a pole s JSON patří aplikaci.
-// format: čtení a zápis jedné postavy, viz sceneFormat.
-// createCharacter(look) → slib modelu (Body z @chargen/character) podle vzhledu { sex, character }.
-// isActive() říká, jestli se má kreslit. Události: onAdd(postava), onRemove(postava), onSelect(postava nebo null),
-// onLoad(postava, chyba nebo null) po načtení modelu, onFrame(čas) po každém snímku.
-// createPainter({ renderer, scene, controls, key, fill, grid, ring }) vrátí funkci paint(kamera), která snímek nakreslí
-// vlastním stylem. key a fill jsou hlavní a okolní světlo, ring kroužek pod vybranou postavou.
 const nothing = () => {};
+
+/**
+ * 3D scéna s podlahou a postavami na zadaném plátně. Kliknutí na postavu ji vybere, kliknutí na podlahu tam vybranou
+ * postavu pošle, dvojklik ji rozběhne. Tlačítka, jména a pole s JSON patří aplikaci.
+ * @param {HTMLCanvasElement} canvas
+ * @param {object} options
+ * @param {import('./types.js').LookFormat} options.format čtení a zápis jedné postavy
+ * @param {(look: import('./types.js').Look) => Promise<import('@chargen/character').Body>} options.createCharacter model podle vzhledu
+ * @param {() => boolean} [options.isActive] má se právě kreslit?
+ * @param {(person: import('./types.js').Person) => void} [options.onAdd]
+ * @param {(person: import('./types.js').Person) => void} [options.onRemove]
+ * @param {(person: ?import('./types.js').Person) => void} [options.onSelect]
+ * @param {(person: import('./types.js').Person, error: any) => void} [options.onLoad] po načtení modelu, error je null, když se povedlo
+ * @param {(now: number) => void} [options.onFrame] po každém snímku
+ * @param {(parts: PainterParts) => (camera: THREE.Camera) => void} [options.createPainter] vrátí funkci, která snímek
+ *   nakreslí vlastním stylem
+ */
 export function createWorld(canvas, {
   format, createCharacter, isActive = () => true, onAdd = nothing, onRemove = nothing, onSelect = nothing, onLoad = nothing, onFrame = nothing,
   createPainter = ({ renderer, scene }) => (camera) => renderer.render(scene, camera),
@@ -69,19 +84,29 @@ export function createWorld(canvas, {
   scene.add(ring);
   const paint = createPainter({ renderer, scene, controls, key, fill, grid, ring });
 
-  const characters = []; // [{ name, look, body, brain, build }]
+  /** @type {import('./types.js').Person[]} */
+  const characters = [];
+  /** @type {?import('./types.js').Person} */
   let selected = null;
   let width = 0;
   let height = 0;
   const marker = new THREE.Vector3();
   const { saveScene, loadScene, compareScenes, sameLook, sameModel } = sceneFormat(format);
 
+  /**
+   * Vybere postavu, null výběr zruší.
+   * @param {?import('./types.js').Person} person
+   */
   function select(person) {
     selected = person;
     ring.visible = Boolean(person);
     onSelect(person);
   }
 
+  /**
+   * Volné místo na podlaze.
+   * @returns {?{ x: number, z: number }} null = nenašlo se
+   */
   function spawnPoint() {
     for (let attempt = 0; attempt < 120; attempt++) {
       // Nejdřív se hledá místo uprostřed, kam je po otevření vidět.
@@ -107,7 +132,13 @@ export function createWorld(canvas, {
     return brain;
   };
 
-  // point: { x, z, yaw }
+  /**
+   * Přidá postavu, její model se načte na pozadí.
+   * @param {string} name
+   * @param {import('./types.js').Look} look
+   * @param {import('./types.js').Place} point
+   * @returns {import('./types.js').Person}
+   */
   function add(name, look, point) {
     const person = { name, look: null, body: null, brain: makeBrain(point), build: 0 };
     characters.push(person);
@@ -116,6 +147,10 @@ export function createWorld(canvas, {
     return person;
   }
 
+  /**
+   * Odebere postavu ze scény.
+   * @param {import('./types.js').Person} person
+   */
   function remove(person) {
     characters.splice(characters.indexOf(person), 1);
     person.build++; // rozdělané načítání modelu už neplatí
@@ -144,7 +179,11 @@ export function createWorld(canvas, {
     });
   }
 
-  // Změněná postava dostane nový model; do jeho načtení je vidět ten starý.
+  /**
+   * Změněná postava dostane nový model; do jeho načtení je vidět ten starý.
+   * @param {import('./types.js').Person} person
+   * @param {import('./types.js').Look} look
+   */
   async function setLook(person, look) {
     if (person.look && person.body && sameLook(person.look, look)) return;
     const sameBody = person.body && sameModel(person.look, look);
@@ -167,10 +206,17 @@ export function createWorld(canvas, {
     }
   }
 
-  // Popis scény v JSON, tak jak právě je (i s chůzí).
+  /**
+   * Popis scény v JSON, tak jak právě je (i s chůzí).
+   * @returns {string}
+   */
   const text = () => saveScene(characters.map(({ name, look, brain }) => ({ name, look, ...brain.body })));
 
-  // Upraví scénu podle textu. before je text, ze kterého úprava vyšla. Neplatný text vyhodí chybu a nic nezmění.
+  /**
+   * Upraví scénu podle textu. Neplatný text vyhodí chybu a nic nezmění.
+   * @param {string} after
+   * @param {string} [before] text, ze kterého úprava vyšla
+   */
   function apply(after, before = text()) {
     const old = [...characters];
     const changes = compareScenes(loadScene(before), loadScene(after));
@@ -190,7 +236,11 @@ export function createWorld(canvas, {
     characters.splice(0, Infinity, ...next);
   }
 
-  // Příkaz vybrané postavě. Vrátí { tasks, unknown }: kolika úkolům rozumí a která slova nezná.
+  /**
+   * Příkaz vybrané postavě.
+   * @param {string} text
+   * @returns {{ tasks: number, unknown: string[] }} kolika úkolům rozumí a která slova nezná
+   */
   function command(text) {
     const { orders, unknown } = parseCommand(text);
     const tasks = orders.flatMap((order) => order.tasks);
@@ -198,7 +248,11 @@ export function createWorld(canvas, {
     return { tasks: tasks.length, unknown };
   }
 
-  // Místo nad hlavou postavy v bodech plátna, nebo null mimo záběr.
+  /**
+   * Místo nad hlavou postavy v bodech plátna, nebo null mimo záběr.
+   * @param {import('./types.js').Person} person
+   * @returns {?{ x: number, y: number }}
+   */
   function above({ brain, body }) {
     marker.set(brain.body.x, (body?.shape.metrics.height ?? 1.75) + 0.19, brain.body.z).project(camera);
     if (Math.abs(marker.x) > 1 || Math.abs(marker.y) > 1 || Math.abs(marker.z) > 1) return null;
@@ -217,6 +271,7 @@ export function createWorld(canvas, {
 
   const raycaster = new THREE.Raycaster();
   let press = null;
+  /** @type {?{ person: import('./types.js').Person, time: number, x: number, y: number, target: [number, number] }} */
   let tap = null; // poslední kliknutí na podlahu: druhé rychle po něm na stejném místě znamená běh
   const dragged = (event, start) => Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 5;
   canvas.addEventListener('pointerdown', (event) => {
@@ -231,10 +286,10 @@ export function createWorld(canvas, {
     press = null;
     if (!start || event.pointerId !== start.pointerId || dragged(event, start)) return;
     const bounds = canvas.getBoundingClientRect();
-    raycaster.setFromCamera({
-      x: (event.clientX - bounds.left) / bounds.width * 2 - 1,
-      y: 1 - (event.clientY - bounds.top) / bounds.height * 2,
-    }, camera);
+    raycaster.setFromCamera(new THREE.Vector2(
+      (event.clientX - bounds.left) / bounds.width * 2 - 1,
+      1 - (event.clientY - bounds.top) / bounds.height * 2,
+    ), camera);
     let closest = Infinity;
     let hit = null;
     for (const person of characters) {
@@ -258,6 +313,7 @@ export function createWorld(canvas, {
     if (selected && ground) {
       const limit = WALK_LIMIT - 1e-6;
       const { x, z } = ground.point;
+      /** @type {[number, number]} */
       const target = [THREE.MathUtils.clamp(x, -limit, limit), THREE.MathUtils.clamp(z, -limit, limit)];
       const double = before?.person === selected && event.timeStamp - before.time < DOUBLE_CLICK.time
         && Math.hypot(event.clientX - before.x, event.clientY - before.y) < DOUBLE_CLICK.distance;

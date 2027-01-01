@@ -4,8 +4,10 @@ import { inked } from '../face/skin.js';
 import { RELIEF } from './painted.js';
 import { hairTextures } from './textures.js';
 
-// Styl 2D: značka vlasů v průhlednosti barevného obrazu (viz app/comic.js). Prameny mají jinou než copy a plášť,
-// u kterých se kreslí i záhyby. Mezi hodnotami musí zůstat odstup kvůli vyhlazeným hranám.
+/**
+ * Styl 2D: značka vlasů v průhlednosti barevného obrazu (viz app/comic.js). Prameny mají jinou než copy a plášť,
+ * u kterých se kreslí i záhyby. Mezi hodnotami musí zůstat odstup kvůli vyhlazeným hranám.
+ */
 export const HAIR_MARK = { spike: 0.1, strand: 0.35, rope: 0.6 };
 
 const CUT = 0.6; // od jakého krytí bitmapy kreslí vlasy neprůhledné jádro

@@ -120,6 +120,7 @@ function getBody(sex, lod) {
 }
 
 // Upravuje se vždy jen jedna postava, muž, nebo žena. Ta druhá si své nastavení pamatuje na později.
+/** @type {import('@chargen/character').Sex} */
 let sex = 'male';
 let body = null; // zobrazený model; po přepnutí pohlaví chvíli ještě ten starý, než se nový načte
 
@@ -180,6 +181,7 @@ function setColor(part, color) {
 
 // Tvar, účes a barvy dohromady, tak jak je popisuje text v levém panelu.
 const character = () => ({ shape: shapes[sex], groom: grooms[sex], colors: colors[sex], drawing: drawings[sex], outfit: outfits[sex], behavior: behaviors[sex] });
+/** @param {import('@chargen/character').Character} character */
 function setCharacter({ shape, groom, colors: painted, drawing, outfit, behavior }) {
   const changed = difference(character(), { shape, groom, colors: painted, outfit });
   if (changed.some((k) => !k.includes('.'))) shapes[sex] = shape; // tvar je nejdražší, přepočítá se jen při změně
@@ -255,7 +257,7 @@ function applyLook() {
   if (!body) return;
   brain?.setBehavior(behaviors[body.sex]);
   body.wardrobe.update(outfits[body.sex]);
-  const surface = new FormData(detail).get('surface');
+  const surface = String(new FormData(detail).get('surface'));
   for (const m of body.skins) m.material = surface === 'clay' ? body.hair.skinMaterial : surfaces[surface];
   if (body.wire) body.wire.visible = $('#wire').checked;
   body.eyes.realism.value = toon.enabled || comic.enabled ? 0 : 1;
@@ -450,7 +452,7 @@ function switchSex(value) {
 }
 let arrived = null;
 function setSex(value) {
-  for (const input of document.querySelectorAll('input[name=sex]')) input.checked = input.value === value;
+  for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name=sex]'))) input.checked = input.value === value;
   if (value === sex) return false;
   sex = value;
   setView('front');
@@ -473,6 +475,7 @@ function syncRows() {
 // Pole s JSON jde upravovat. Rozepsaný (i neplatný) text v něm zůstane, dokud se postava nezmění jinak.
 const config = $('#config');
 let configShown = null; // konfigurace postavy, ke které patří text v poli
+/** @type {any} */
 let configTimer = 0;
 let configApplying = false; // během použití textu se pole nepřepisuje
 function tellConfig(error) {
@@ -551,7 +554,7 @@ for (const panel of [words, detail, $('#views')]) panel.addEventListener('click'
 // Na úzké obrazovce je vidět jen jeden panel.
 function showSide(side) {
   document.body.dataset.side = side;
-  for (const b of document.querySelectorAll('[data-side][type=button]')) b.setAttribute('aria-pressed', b.dataset.side === side);
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-side][type=button]'))) b.setAttribute('aria-pressed', String(b.dataset.side === side));
 }
 showSide('words');
 for (const { part, range } of trisRows) range.addEventListener('input', () => {
@@ -560,7 +563,7 @@ for (const { part, range } of trisRows) range.addEventListener('input', () => {
 });
 $('#light').addEventListener('input', setLight);
 // Převod jasů scény na obrazovku. Program materiálů se přeloží sám.
-for (const input of document.querySelectorAll('input[name=tone]')) {
+for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name=tone]'))) {
   input.addEventListener('change', () => { renderer.toneMapping = THREE[`${input.value}ToneMapping`]; });
 }
 function syncRenderStyle() {
@@ -632,12 +635,18 @@ for (const t of BODY_TABS) $(`#detailTab${t}`).addEventListener('click', () => s
 for (const t of WEAR_TABS) for (const id of [`#tab${t}`, `#detailTab${t}`]) $(id).addEventListener('click', () => showTab(t));
 
 // --- tvar postavy a obličeje ---
+/**
+ * Posuvník jednoho parametru tvaru.
+ * @param {import('@chargen/character').ParamRow} param
+ * @param {Element} box kam se řádek vloží
+ */
 function shapeRow([key, label, hint, min = -1, max = 1], box) {
   const row = document.createElement('label');
   row.className = 'dof';
   const title = document.createElement('span');
   title.append(`${label} `, Object.assign(document.createElement('small'), { textContent: hint }));
   const output = document.createElement('output');
+  /** @type {any} */
   const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step: 0.01, value: 0 });
   input.addEventListener('input', () => {
     const value = key === 'age' ? ageOf(Number(input.value)) : Math.abs(input.value) < 0.04 ? 0 : Number(input.value); // střed se přichytí
@@ -713,7 +722,9 @@ for (const { title, params } of FACE) {
 // Při tažení posuvníku tvaru se v každém snímku mění jen tělo; vlasy a oděvy se přestaví, až se posuvník zastaví.
 let shapeQueued = false;
 let dragging = false;
+/** @type {any} */
 let dressTimer = 0;
+/** @type {any} */
 let descriptionTimer = 0;
 function queueShape(drag = false) {
   dragging = shapeQueued ? dragging && drag : drag;
@@ -791,6 +802,7 @@ const HAIR_ROWS = GROOM_MENU.flatMap(({ key, title }) => {
   const controls = GROOM_ROWS[key].map(([label, , get, set]) => {
     const row = Object.assign(document.createElement('label'), { className: 'dof' });
     const output = document.createElement('output');
+    /** @type {any} */
     const input = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1, step: 0.01 });
     input.addEventListener('input', () => {
       setGroom(sex, set(grooms[sex], Number(input.value)));
@@ -807,7 +819,7 @@ function syncHair() {
   for (const { get, input, output } of HAIR_ROWS) {
     const value = get(grooms[sex]);
     input.value = value;
-    output.textContent = Math.round(value * 100);
+    output.textContent = String(Math.round(value * 100));
   }
 }
 
@@ -832,6 +844,7 @@ const COLOR_INPUTS = COLOR_MENU.map(({ part, title }) => {
 });
 
 for (const param of [...COLOR_PARAMS, ...SCAR_PARAMS]) shapeRows.push(shapeRow(param, $('#colorParams')));
+/** @type {any} */
 const shadowRange = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, step: 1 });
 const shadowLevel = document.createElement('output');
 const shadowRow = Object.assign(document.createElement('label'), { className: 'dof' });
@@ -899,7 +912,7 @@ const compose = () => saveText(sex, character());
 // Pohlaví, kterému volba patří, nebo null. Volby druhého pohlaví („culík“ u muže) se skryjí.
 const TAG_SEX = new Map(PICK_TAGS.map((tag) => [tag, tagSex(tag)]));
 function syncSex() {
-  for (const input of document.querySelectorAll('input[name=sex]')) input.checked = input.value === sex;
+  for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name=sex]'))) input.checked = input.value === sex;
   for (const { select } of PICKS) {
     for (const option of select.options) option.hidden = option.disabled = !!option.value && (TAG_SEX.get(option.value) ?? sex) !== sex;
   }
@@ -983,6 +996,7 @@ function applyDescription() {
     queueShape(); // panely srovná až přepočet: výběry v panelu stojí celý popis, stačí je spočítat jednou
   }
 }
+/** @type {any} */
 let typingTimer = 0;
 description.addEventListener('input', () => {
   clearTimeout(typingTimer);
@@ -1033,7 +1047,7 @@ description.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) commit();
 });
 document.addEventListener('keydown', (e) => {
-  if (generator.hidden || !(e.metaKey || e.ctrlKey) || e.target.matches('textarea,input,select')) return;
+  if (generator.hidden || !(e.metaKey || e.ctrlKey) || /** @type {Element} */ (e.target).matches('textarea,input,select')) return;
   if (e.key.toLowerCase() !== 'z') return;
   e.preventDefault();
   if (e.shiftKey) remember.forward();
@@ -1133,7 +1147,7 @@ RANDOM.behavior = () => {
   report('');
 };
 RANDOM.Dye = () => wearOutfit(recolorOutfit(outfits[sex]));
-for (const button of document.querySelectorAll('[data-random]')) button.onclick = RANDOM[button.dataset.random];
+for (const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-random]'))) button.onclick = RANDOM[button.dataset.random];
 $('#loadPerson').onclick = () => $('#personFile').click();
 $('#savePerson').onclick = () => download(saveConfig(sex, character()), 'postava.json', 'application/json');
 $('#personFile').onchange = async (e) => {
@@ -1149,7 +1163,7 @@ $('#personFile').onchange = async (e) => {
     if (!json) {
       seed = newSeed();
       textDressed = textBehaved = true; // oblečení a chování určuje načtený text, i když jsou jen výchozí
-      saved.character = completeCharacter(saved.character, saved.sex, saved.ops, seed);
+      saved.character = completeCharacter(saved.character, saved.sex, /** @type {import('@chargen/character').Description} */ (saved).ops, seed);
     }
     replacePerson(saved.sex, saved.character, json ? null : contents.trim()); // text zůstane, jak byl napsaný
     report('Postava načtena.');
@@ -1181,7 +1195,7 @@ async function createStageCharacter({ sex, character: { shape, groom, colors, dr
 // si aplikace pamatuje, dokud postavu nezmění JSON scény.
 const generator = $('#generator');
 const stageView = $('#stageView');
-const sectionTabs = [...document.querySelectorAll('[data-section]')];
+const sectionTabs = [.../** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-section]'))];
 const sessions = new WeakMap(); // postava → { look, state, remember }
 let stage3d = null;
 let edited = null;
@@ -1241,7 +1255,7 @@ function showSection(name) {
   stageView.hidden = !onStage;
   $('#editedName').textContent = edited?.name ?? '';
   $('#editedName').hidden = !edited;
-  for (const tab of sectionTabs) tab.setAttribute('aria-pressed', tab.dataset.section === name);
+  for (const tab of sectionTabs) tab.setAttribute('aria-pressed', String(tab.dataset.section === name));
 }
 for (const tab of sectionTabs) tab.addEventListener('click', () => showSection(tab.dataset.section));
 
@@ -1312,7 +1326,7 @@ openStage();
 if (import.meta.env.DEV) {
   const { createReporter } = await import('./report.js');
   const quiet = async () => { while (simplify.pending) await new Promise((done) => { setTimeout(done, 5); }); };
-  window.chargenReports = createReporter({
+  /** @type {any} */ (window).chargenReports = createReporter({
     renderer, canvas, camera, controls, follow, bodyFrame, facePoint, fit,
     now: () => ({ body, brain, tris, manual, command: lastCommand }),
     render: () => toon.render(scene, camera),

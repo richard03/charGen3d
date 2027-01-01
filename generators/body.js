@@ -30,7 +30,7 @@ export function takeBody(sex, random, { take }) {
  * Náhodné tělo s výraznými rysy.
  * @param {Sex} sex
  * @param {Random} [random]
- * @returns {object} parametry těla: věk, výška, tloušťka…
+ * @returns {import('@chargen/character').Shape} parametry těla: věk, výška, tloušťka…
  */
 export function randomBody(sex, random = Math.random) {
   const found = collector();
@@ -41,10 +41,10 @@ export function randomBody(sex, random = Math.random) {
 
 /**
  * Doplní, co o těle neříká popis: věk mezi 24 a 42 lety a drobné odchylky postavy.
- * @param {object} shape parametry tvaru z popisu
+ * @param {import('@chargen/character').Shape} shape parametry tvaru z popisu
  * @param {import('./character.js').Described} described
  * @param {number} seed
- * @returns {object} shape
+ * @returns {import('@chargen/character').Shape}
  */
 export function completeBody(shape, { keys }, seed) {
   const age = ageOf(24 + Math.floor(seeded(seed, 'age')() * 19));

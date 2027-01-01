@@ -132,6 +132,10 @@ export function tuckFragment(fragmentShader) {
   return `varying float vTuck;\n${fragmentShader}`.replace('void main() {', 'void main() {\n  if (vTuck > 0.0) discard;');
 }
 
+/**
+ * Úprava shaderu kůže, která schová kůži ležící v látce. Patří do createBodyLoader jako patchSkin.
+ * @param {{ vertexShader: string, fragmentShader: string }} shader upraví se na místě
+ */
 export const tuckShader = (shader) => {
   shader.vertexShader = priorityVertex(tuckVertex(shader.vertexShader));
   shader.fragmentShader = tuckFragment(shader.fragmentShader);

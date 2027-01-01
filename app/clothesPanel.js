@@ -69,9 +69,9 @@ export function createClothesPanel({ get, change, replace }) {
     controls.push({ item, group, wear, selects, toggle, dye });
   }
   // Každá skupina oblečení jde vylosovat znovu (jen v levém panelu), nebo svléknout; ostatní skupiny zůstanou.
-  for (const pane of document.querySelectorAll('[data-group]')) {
+  for (const pane of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-group]'))) {
     const left = !!pane.closest('#words');
-    const group = pane.dataset.group;
+    const group = /** @type {import('@chargen/clothes').ClothesGroup} */ (pane.dataset.group);
     const actions = Object.assign(document.createElement('div'), { className: 'seg' });
     const button = (label, title, onclick) => actions.append(Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick }));
     if (left) button('Náhodně generovat', 'Nové kusy této skupiny; ostatní oblečení zůstane', () => {
@@ -81,7 +81,7 @@ export function createClothesPanel({ get, change, replace }) {
     button('Odstranit', 'Svléknout tuto skupinu', () => replace(dressGroup(get().outfit, group, [])));
     pane.prepend(actions);
   }
-  for (const button of document.querySelectorAll('[data-dress]')) {
+  for (const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-dress]'))) {
     button.onclick = () => replace(button.dataset.dress === 'none' ? [] : underwear(get().sex));
   }
   function sync() {

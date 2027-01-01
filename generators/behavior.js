@@ -22,6 +22,6 @@ const weighted = (weights, random) => {
 /**
  * Náhodné chování: ke každému rysu z nabídky BEHAVIOR jedna hodnota.
  * @param {import('./random.js').Random} [random]
- * @returns {Record<string, string>}
+ * @returns {import('@chargen/character').Behavior}
  */
 export const randomBehavior = (random = Math.random) => Object.fromEntries(Object.keys(BEHAVIOR).map((key) => [key, weighted(WEIGHTS[key], random)]));

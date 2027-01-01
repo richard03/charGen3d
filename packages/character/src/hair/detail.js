@@ -7,6 +7,7 @@
 // hug: pramen přitažený k hlavě, hrubší by se zařízl pod plášť,
 // fuzz: chloupek na provazci; hranatému provazci by visel ve vzduchu, tam se nekreslí.
 
+/** @type {[number, number][]} */
 const ROPES = [[1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [4, 2]]; // krok po délce a po obvodu
 const STEPS = [1, 2, 4];
 const GOLDEN = 0.6180339887498949;

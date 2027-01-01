@@ -29,7 +29,7 @@ const TOPS = [['shirt', [3, 3]], ['tunic', [1, 0.7]]];
  * Zbroj a klobouk se samy nelosují.
  * @param {Sex} sex
  * @param {Random} [random]
- * @returns {object[]} kusy oblečení
+ * @returns {import('@chargen/clothes').Piece[]} kusy oblečení
  */
 export function randomOutfit(sex, random = Math.random) {
   const chance = (p) => random() < p;
@@ -62,7 +62,7 @@ export function randomOutfit(sex, random = Math.random) {
  * Spodní prádlo: spodky náhodné barvy a délky, žena k nim prsní ovin stejné barvy.
  * @param {Sex} sex
  * @param {Random} [random]
- * @returns {object[]}
+ * @returns {import('@chargen/clothes').Piece[]}
  */
 export function randomUnderwear(sex, random = Math.random) {
   const color = underwearColor(random);
@@ -74,7 +74,7 @@ export function randomUnderwear(sex, random = Math.random) {
 /**
  * Zbroj: prošívanice samotná, pod kroužkovou košilí nebo pod plátovou zbrojí; často přilba.
  * @param {Random} [random]
- * @returns {object[]}
+ * @returns {import('@chargen/clothes').Piece[]}
  */
 export function randomArmor(random = Math.random) {
   const pick = (list) => choose(list, random);
@@ -94,8 +94,8 @@ export function randomArmor(random = Math.random) {
  * Doplňky: boty skoro vždy, ostatní občas. Klobouk nepřidá, když už na hlavě něco je.
  * @param {Sex} sex
  * @param {Random} [random]
- * @param {object[]} [outfit] co už má postava na sobě
- * @returns {object[]}
+ * @param {import('@chargen/clothes').Piece[]} [outfit] co už má postava na sobě
+ * @returns {import('@chargen/clothes').Piece[]}
  */
 export function randomExtras(sex, random = Math.random, outfit = []) {
   const chance = (p) => random() < p;
@@ -116,8 +116,8 @@ export function randomExtras(sex, random = Math.random, outfit = []) {
  * @param {Sex} sex
  * @param {'under' | 'over' | 'armor' | 'extra'} group
  * @param {Random} [random]
- * @param {object[]} [outfit] co už má postava na sobě
- * @returns {object[]}
+ * @param {import('@chargen/clothes').Piece[]} [outfit] co už má postava na sobě
+ * @returns {import('@chargen/clothes').Piece[]}
  */
 export function randomGroup(sex, group, random = Math.random, outfit = []) {
   if (group === 'under') return randomUnderwear(sex, random);

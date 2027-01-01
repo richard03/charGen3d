@@ -7,22 +7,35 @@ const PARTS = Object.keys(DRAWING);
 const idOf = (i) => `p${String(i + 1).padStart(2, '0')}`;
 const round = (v) => Math.round(v * 100) / 100;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+/** @type {any[]} */
 const people = PORTRAIT_PEOPLE.map((p, i) => ({ ...p, id: idOf(i), years: yearsOf(p.shape.age ?? 0) }));
 const groomOf = ({ hair, beard, brow, colors }) => ({
   hair: { ...NO_HAIR, ...hair }, beard: { ...NO_BEARD, ...beard }, brow: { ...BROWS.natural, ...brow }, color: colors.hair,
 });
 const paint = ({ skin, eyes }) => ({ skin, eyes, lips: null, shadow: null, shadowStrength: 65 });
 
-// Nabídka předloh: { id, sex, years }.
+/**
+ * Nabídka předloh.
+ * @type {{ id: string, sex: import('./random.js').Sex, years: number }[]}
+ */
 export const PORTRAITS_MENU = people.map(({ id, sex, years }) => ({ id, sex, years }));
-// Přesná předloha jako část postavy { shape, groom, colors, drawing }.
+/**
+ * Přesná předloha. Oblečení a chování nemá.
+ * @param {string} id p01–p92
+ * @returns {?import('@chargen/character').Character} null = taková předloha není
+ */
 export function portraitCharacter(id) {
   const person = people.find((p) => p.id === id);
   if (!person) return null;
   return { shape: { ...person.shape }, groom: groomOf(person), colors: paint(person.colors), drawing: Object.fromEntries(PARTS.map((part) => [part, id])) };
 }
 
-// Předlohy stejného pohlaví a podobného věku. Bez věku všechny.
+/**
+ * Předlohy stejného pohlaví a podobného věku.
+ * @param {import('./random.js').Sex} sex
+ * @param {number} [years] bez věku všechny
+ * @returns {any[]}
+ */
 export function similar(sex, years) {
   if (years === undefined) return people.filter((p) => p.sex === sex);
   for (const spread of [8, 14, 24, 90]) {
@@ -32,7 +45,14 @@ export function similar(sex, years) {
   return people.filter((p) => p.sex === sex);
 }
 
-// Obličej: hlavní předloha dá ráz, po částech (čelo, oči, nos…) se přimíchá druhá. strength zeslabí odchylky od průměrné tváře.
+/**
+ * Obličej: hlavní předloha dá ráz, po částech (čelo, oči, nos…) se přimíchá druhá.
+ * @param {import('./random.js').Sex} sex
+ * @param {number | undefined} years
+ * @param {import('./random.js').Random} random
+ * @param {number} [strength] zeslabí odchylky od průměrné tváře
+ * @returns {import('@chargen/character').Shape}
+ */
 export function blendFace(sex, years, random, strength = 1) {
   const list = similar(sex, years);
   const main = choose(list, random);
@@ -50,7 +70,13 @@ export function blendFace(sex, years, random, strength = 1) {
   return shape;
 }
 
-// Účes a vousy mohou být každý z jiné předlohy, barvu vlasů mají společnou.
+/**
+ * Účes a vousy mohou být každý z jiné předlohy, barvu vlasů mají společnou.
+ * @param {import('./random.js').Sex} sex
+ * @param {number | undefined} years
+ * @param {import('./random.js').Random} random
+ * @returns {import('@chargen/character').Groom}
+ */
 export function blendGroom(sex, years, random) {
   const list = similar(sex, years);
   const cut = choose(list, random), whiskers = choose(list, random), tone = choose(list, random);
@@ -66,10 +92,21 @@ export function blendGroom(sex, years, random) {
 
 const ofSex = (sex) => people.filter((p) => p.sex === sex);
 
-/** Barvy těla jedné předlohy: pleť a oči k sobě patří. Předlohy nejsou nalíčené. */
+/**
+ * Barvy těla jedné předlohy: pleť a oči k sobě patří. Předlohy nejsou nalíčené.
+ * @param {import('./random.js').Sex} sex
+ * @param {import('./random.js').Random} random
+ * @returns {import('@chargen/character').Colors}
+ */
 export const portraitBodyColors = (sex, random) => paint(choose(ofSex(sex), random).colors);
 
-/** Barva vlasů jedné z osmi předloh, které mají pleť nejpodobnější barvě skin (#rrggbb). */
+/**
+ * Barva vlasů jedné z osmi předloh, které mají nejpodobnější pleť.
+ * @param {import('./random.js').Sex} sex
+ * @param {string} skin barva kůže #rrggbb
+ * @param {import('./random.js').Random} random
+ * @returns {string} #rrggbb
+ */
 export function portraitHairColor(sex, skin, random) {
   const rgb = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   const wanted = rgb(skin);

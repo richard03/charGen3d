@@ -34,6 +34,7 @@ function rotate(p) {
 }
 
 // Platí první pravidlo, které v textu najde shodu. Text je malými písmeny a bez diakritiky.
+/** @type {[RegExp, (p: any) => import('../types.js').Task[]][]} */
 const RULES = [
   [/\b(stuj|stop|zastav|dost|prestan)/, () => [{ type: 'stop' }]],
   [/\b(vrat se|domu|na misto)/, () => [{ type: 'home' }]],
@@ -82,7 +83,11 @@ function parseClause(raw) {
   return { who, tasks: rule[1](p).map((t) => (t.count > MAX_COUNT ? { ...t, count: MAX_COUNT } : t)) };
 }
 
-// „muž 3 dřepy, pak mávni; žena krok vlevo“ → [{ who, tasks }]. Oslovení platí, dokud ho nezmění další.
+/**
+ * Přečte příkaz: „muž 3 dřepy, pak mávni; žena krok vlevo“. Oslovení platí, dokud ho nezmění další.
+ * @param {string} input
+ * @returns {{ orders: { who: 'male' | 'female' | 'all', tasks: import('../types.js').Task[] }[], unknown: string[] }} unknown: části, kterým nerozumí
+ */
 export function parseCommand(input) {
   const clauses = input.split(/[,;.!?\n]+|\s(?:a|pak|potom)(?=\s)/i)
     .map((s) => s.trim().replace(/^((a|pak|potom)\s+)+/i, '')).filter(Boolean);

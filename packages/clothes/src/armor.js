@@ -111,6 +111,8 @@ const ARM = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 const value = (f, ...args) => (typeof f === 'function' ? f(...args) : f);
 
 class Harness {
+  /** @type {Uint8Array} */ mark;
+
   constructor(shape, under) {
     this.shape = shape;
     this.skin = shape.skin.position;
@@ -172,7 +174,7 @@ class Harness {
   // fine: kolikrát přesněji se má plát při ředění držet tvaru (velké hladké plochy).
   // pole: plát začíná v pólu kulové soustavy, tam žádný okraj nemá.
   // joint { other, center, share }: díl se otáčí o podíl natočení druhé kosti kolem středu kloubu.
-  add({ frame, reach, list = [], t0, t1, arc, gap = 0.003, relief = () => 0, tint = () => 1, rows = 8, cols = 28, bone, joint, limit, bend, tuck = 0, leather = false, rivets = [], fine = 1, fold = false, pole = false }) {
+  add({ frame, reach, list = [], t0, t1, arc, gap = 0.003, relief = /** @type {(t: number, a: number, u: number) => number} */ (() => 0), tint = /** @type {(u: number, a: number) => number} */ (() => 1), rows = 8, cols = 28, bone, joint, limit, bend, tuck = 0, leather = false, rivets = [], fine = 1, fold = false, pole = false }) {
     if (!reach) return;
     const { s } = this;
     const start = this.pos.length / 3;
@@ -363,7 +365,7 @@ class Harness {
     const n = this.ids.length;
     const ids = new Uint16Array(4 * n), weights = new Float32Array(4 * n);
     this.ids.forEach((id, i) => { ids[4 * i] = id; weights[4 * i] = 1; });
-    for (const [key, list, size] of [['position', this.pos, 3], ['uv', this.uv, 2], ['color', this.color, 3], ['strap', this.strap, 1]]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
+    for (const [key, list, size] of /** @type {[string, number[], number][]} */ ([['position', this.pos, 3], ['uv', this.uv, 2], ['color', this.color, 3], ['strap', this.strap, 1]])) geometry.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(ids, 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
     geometry.setIndex(this.idx);
@@ -570,6 +572,10 @@ function gorget(h, L, centerZ, shell, edge) {
 }
 
 // Kloub krytý vypouklou miskou. Pod ní jsou dvě další, které se při ohnutí vysunou k oběma dílům končetiny.
+/**
+ * @param {any} h
+ * @param {any} options
+ */
 function cop(h, { center, pole, along, lateral, list, upper, lower, wing, size, sides, limit }) {
   const { s } = h;
   const frame = sphere(center, pole, along, lateral);
@@ -866,11 +872,13 @@ export function mailCoif(shape, under, armored) {
   const head = h.of('head', 'neck_01'), below = h.of('neck_01', 'spine_03', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r');
   const right = vec(1, 0, 0), M = 56;
   const crown = sphere(C, axis, FRONT, right), throat = cylinder(N, axis, FRONT, right), mantle = sphere(N, axis, FRONT, right);
+  /** @type {any[][]} */
   const segments = [
     [crown, measure(h, crown, head, 0, 1.7, { bins: 36, taut: 4 }), 0.02, Math.PI / 2, 30],
     [throat, measure(h, throat, [...head, ...below], -0.01 * s, length, { bins: 36, taut: 16, far: 0.15 * s }), length, 0, 24],
     [mantle, measure(h, mantle, below, 1.4, 2.8, { bins: 36, taut: 6, far: 0.24 * s }), Math.PI / 2, 2.7, 14],
   ];
+  /** @type {any[]} */
   const rows = segments.flatMap(([frame, reach, from, to, n], k) => Array.from({ length: n }, (_, i) => ({ frame, reach, t: lerp(from, to, (i + (k ? 1 : 0)) / (k ? n : n - 1)) })));
   // Lem pláštíku je vodorovný a nesahá za ramena. Přes plechový nákrčník je kratší.
   const [hem, wide] = armored ? [L.neck - 0.035 * s, 0.1 * s] : [L.neck - 0.1 * s, 0.17 * s];

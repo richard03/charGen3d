@@ -6,7 +6,13 @@ import { SHAPE_RANGES as ranges } from '../body/shape.js';
 import { EAR_POINT_SCALE } from '../face/face.js';
 import { sexIn } from './sex.js';
 
-// parts u následujících funkcí jsou doplňky postavy z jiných modulů, viz person.js.
+/**
+ * Uloží postavu jako slovní popis i s doplňky.
+ * @param {import('../types.js').Sex} sex
+ * @param {import('../types.js').Character} person
+ * @param {import('../types.js').Extra[]} [parts] viz personWith
+ * @returns {string}
+ */
 export function saveText(sex, person, parts = []) {
   return [describe(person, sex), ...parts.map((part) => part.words(person[part.key] ?? part.empty(sex), sex))].filter(Boolean).join(' ');
 }
@@ -17,8 +23,13 @@ const allowed = {
   crown: ['full', 'receding', 'balding', 'tonsure', 'mohawk'], tip: ['none', 'curled', 'drooping', 'horseshoe', 'thin'],
 };
 
-// V JSON jsou i nulové hodnoty. Automatické vlastnosti vynecháme, dokud je uživatel nepřepíše.
-// Klíče doplňků (outfit, behavior) se zapíšou tak, jak na postavě jsou.
+/**
+ * Uloží postavu jako JSON. Jsou v něm i nulové hodnoty, automatické vlastnosti jen tehdy, když je uživatel přepsal.
+ * Klíče doplňků (outfit, behavior) se zapíšou tak, jak na postavě jsou.
+ * @param {import('../types.js').Sex} sex
+ * @param {import('../types.js').Character} character
+ * @returns {string}
+ */
 export function saveConfig(sex, { shape, groom, colors, ...extras }) {
   const full = {};
   for (const key of ranges.keys()) {
@@ -27,7 +38,13 @@ export function saveConfig(sex, { shape, groom, colors, ...extras }) {
   return JSON.stringify({ version: 3, sex, shape: full, groom, colors, ...extras }, null, 2);
 }
 
-// Doplňky, které v parts nejsou, se přeskočí: samotný modul postavy přečte i soubor s oblečením.
+/**
+ * Načte postavu z JSON, i staršího. Neplatný soubor vyhodí chybu.
+ * Doplňky, které v parts nejsou, se přeskočí: samotný modul postavy přečte i soubor s oblečením.
+ * @param {string} text
+ * @param {import('../types.js').Extra[]} [parts] viz personWith
+ * @returns {{ sex: import('../types.js').Sex, character: import('../types.js').Character }}
+ */
 export function loadConfig(text, parts = []) {
   const invalid = (where) => { throw new Error(`Neplatná konfigurace postavy${where ? `: ${where}` : ''}.`); };
   const data = JSON.parse(text);
@@ -81,6 +98,12 @@ export function loadConfig(text, parts = []) {
   return { sex, character: person };
 }
 
+/**
+ * Načte postavu ze souboru se slovním popisem. Nepodporovaný popis vyhodí chybu.
+ * @param {string} text
+ * @param {import('../types.js').Extra[]} [parts] viz personWith
+ * @returns {import('../types.js').Description}
+ */
 export function loadText(text, parts = []) {
   // První věta musí říct, jestli jde o muže, nebo ženu: „Muž.“, „Statná žena s copem.“
   if (!sexIn(text.trim().split('.')[0]) || text.length > 8192) throw new Error('Soubor musí začínat větou o muži nebo ženě.');

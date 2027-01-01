@@ -10,3 +10,7 @@ export { normalize } from './src/words.js';
 
 // Textura pleti a oděvů
 export { patchSurface } from './src/surface.js';
+
+// Typy pro JSDoc
+/** @typedef {import('./src/mesh/simplifyClient.js').Simplify} Simplify */
+/** @typedef {import('./src/mesh/reduceCover.js').CoverPiece} CoverPiece */

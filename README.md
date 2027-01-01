@@ -15,6 +15,8 @@ Součástí aplikace nejsou dvě složky, které slouží jen při vývoji:
 - `tools/`: nástroje spouštěné na počítači vývojáře, tedy kontrolní snímky z Chromu (`compare_faces.mjs`), výroba předloh z portrétů (`portraits/`) a ukládání hlášených problémů (`reports/`).
 - `tests/`: testy, všechny najednou je pouští `tests/run_all.mjs`.
 
+Kód je v JavaScriptu. Co balíčky a generátory nabízejí v `index.js`, má popis podle standardu JSDoc včetně typů; společné typy (`Character`, `Groom`, `Piece`…) jsou v souborech `src/types.js`. Že popisy odpovídají kódu, kontroluje TypeScript: `npm run typecheck`, nebo v rámci testů `tests/types.mjs`. TypeScript nic nepřekládá a aplikace ho za běhu nepotřebuje.
+
 Funkce, kterou za běhu potřebuje víc balíčků, patří do `packages/common`, ne do `tools/`.
 
 ## Scéna

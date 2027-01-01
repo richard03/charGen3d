@@ -42,7 +42,12 @@ export function degreed(text, random) {
 // Rysy, které u jednoho pohlaví bývají častější: ten druhý je dostane jen zřídka.
 const MANLY = /^(široká ramena|mohutný hrudník|hranatý obličej|drsný obličej|výrazné nadočnicové|široká čelist|hranatá brada|výrazná brada|silný krk|býčí krk|orlí nos|velký nos|široký nos|úzké rty|krátký krk|velká hlava|propadlé tváře)/;
 const WOMANLY = /^(úzká ramena|široké boky|úzký hrudník|srdčitý obličej|oválný obličej|jemný obličej|dětský obličej|jemné nadočnicové|plné rty|malý nos|zdvižený nos|velké oči|mandlové oči|výrazné lícní kosti|vysoké lícní kosti|úzká čelist|špičatá brada|malá brada|labutí krk|dlouhý krk|tenký krk|malá ústa|malá hlava|koutky nahoru)/;
-/** Jak často se rys losuje u daného pohlaví: 1 = běžně, víc = častěji, míň = zřídka. */
+/**
+ * Jak často se rys losuje u daného pohlaví.
+ * @param {string} text třeba „široká ramena“
+ * @param {import('./random.js').Sex} sex
+ * @returns {number} 1 = běžně, víc = častěji, míň = zřídka
+ */
 export const lean = (text, sex) => (MANLY.test(text) ? [1.6, 0.25] : WOMANLY.test(text) ? [0.25, 1.6] : [1, 1])[column(sex)];
 
 /**

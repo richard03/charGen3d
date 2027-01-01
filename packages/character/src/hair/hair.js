@@ -68,6 +68,19 @@ function smoothSheet(columns, uOf) {
 }
 
 class Builder {
+  /** @type {number[]} */ position;
+  /** @type {number[]} */ uv;
+  /** @type {number[]} */ color;
+  /** @type {number[]} */ spine;
+  /** @type {number[]} */ sway;
+  /** @type {number[]} */ fuzz;
+  /** @type {number[]} */ shell;
+  /** @type {number[]} */ root;
+  /** @type {number[]} */ card;
+  /** @type {number[]} */ wide;
+  /** @type {number[]} */ index;
+  /** @type {any[]} */ parts;
+
   constructor() {
     Object.assign(this, { position: [], uv: [], color: [], spine: [], sway: [], fuzz: [], shell: [], root: [], card: [], wide: [], index: [], parts: [] });
     this.random = randomizer(29);
@@ -208,7 +221,7 @@ class Builder {
   geometry(headBone, spineBone) {
     const n = this.count;
     const geo = new THREE.BufferGeometry();
-    for (const [name, size] of [['position', 3], ['uv', 2], ['color', 3]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(this[name], size));
+    for (const [name, size] of /** @type {[string, number][]} */ ([['position', 3], ['uv', 2], ['color', 3]])) geo.setAttribute(name, new THREE.Float32BufferAttribute(this[name], size));
     geo.setAttribute('swayWeight', new THREE.Float32BufferAttribute(this.sway, 1));
     geo.setAttribute('fuzz', new THREE.Float32BufferAttribute(this.fuzz, 1));
     geo.setAttribute('shell', new THREE.Float32BufferAttribute(this.shell, 1));
@@ -266,10 +279,13 @@ const TAIL = { tail: true, apart: true, pins: 2, drag: 9, stiff: [160, 25], hang
 const LOOSE = { pins: 2, drag: 14, stiff: [700, 140], hang: 0.5, gravity: 0.3, spine: true };
 const GRAVITY = 9.81;
 const RECOIL = 0.9; // jak velká část tahu se vrací předchozímu článku (Müller: Fast Simulation of Inextensible Hair)
+/** @type {[number, number]} */
 const BEND = [0.04, 0.5]; // tuhost copu v mírném oblouku a v ostrém ohybu
 const WAKE = 0.85; // jakou část rychlosti chůze má i vzduch kolem vlasů; bez toho by je i pomalá chůze odfoukla dozadu
 
 export class Hair {
+  /** @type {BeardPainting} */ painting;
+
   constructor(body, skinMaterial, simplify, onCount) {
     this.skin = body.skins[0];
     this.rig = body.rig;
@@ -298,14 +314,16 @@ export class Hair {
           // Zjednodušují se jen pláty; prameny do toho nemluví, takže základ drží tvar. Plášť u kůže zůstane, dokud je na něj místo.
           const { under } = this;
           const count = base.reduce((sum, v) => sum + (under[v] ?? 0), 0) / 3;
+          /** @type {Uint8Array} */
           let keep = null;
           if (count && count < target * 0.6) {
             keep = new Uint8Array(geometry.attributes.position.count);
             keep.set(under);
           }
           const index = new THREE.BufferAttribute(new Uint32Array(base), 1);
+          /** @type {any} */
           const draft = { attributes: geometry.attributes, index, dispose() {}, setIndex(value) { this.index = value; } };
-          await reduceCover(simplify, [{ geometry: draft, full: index, position: full.position, current: () => index }], target, { prune: true, keep });
+          await reduceCover(simplify, [{ geometry: draft, full: index, position: /** @type {Float32Array} */ (full.position), current: () => index }], target, { prune: true, keep });
           if (this.mesh !== mesh) return;
           base = Array.from(draft.index.array);
         }

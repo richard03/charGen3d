@@ -20,7 +20,7 @@ export function fittingPortraits(part, sex, years) {
  * @param {import('./random.js').Sex} sex
  * @param {number} [age] hodnota shape.age; bez ní se počítá se třicetiletým
  * @param {import('./random.js').Random} [random]
- * @returns {Record<string, string>} díl → předloha (p01–p92)
+ * @returns {import('@chargen/character').Drawing} díl → předloha (p01–p92)
  */
 export function randomDrawing(sex, age, random = Math.random) {
   const years = age === undefined ? 30 : yearsOf(age);
@@ -37,11 +37,11 @@ export function randomDrawing(sex, age, random = Math.random) {
 /**
  * Kresba po úpravě textu: vybraná zůstane, dokud se nezmění věk. Pak se vymění jen díly z předloh jiného věku,
  * jinak by dvacetiletému zůstaly vrásky šedesátníka.
- * @param {Record<string, string>} kept dosavadní kresba
- * @param {Record<string, string>} fresh nově vylosovaná kresba
+ * @param {import('@chargen/character').Drawing} kept dosavadní kresba
+ * @param {import('@chargen/character').Drawing} fresh nově vylosovaná kresba
  * @param {number} before dosavadní shape.age
  * @param {number} age nová hodnota shape.age
- * @returns {Record<string, string>}
+ * @returns {import('@chargen/character').Drawing}
  */
 export function keepDrawing(kept, fresh, before, age) {
   const years = yearsOf(age);

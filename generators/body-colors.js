@@ -42,7 +42,7 @@ function makeupWords(sex, skin, random) {
  * Náhodné barvy těla: napůl podle kreslené předlohy (pleť a oči k sobě patří), napůl poskládané ze slov.
  * @param {Sex} sex
  * @param {Random} [random]
- * @returns {{ colors: object, shape: object }} colors: kůže, oči a líčení; shape: pihy a ruměnec
+ * @returns {{ colors: import('@chargen/character').Colors, shape: import('@chargen/character').Shape }} colors: kůže, oči a líčení; shape: pihy a ruměnec
  */
 export function randomBodyColors(sex, random = Math.random) {
   if (random() < 0.5) return { colors: portraitBodyColors(sex, random), shape: {} };
@@ -70,10 +70,10 @@ export function randomMakeup(sex, skin, random = Math.random) {
 /**
  * Doplní barvy, které popis nejmenuje: přirozené oči a pleť, ženě i líčení.
  * @param {Sex} sex
- * @param {object} character postava přečtená z popisu
+ * @param {import('@chargen/character').Character} character postava přečtená z popisu
  * @param {import('./character.js').Described} described
  * @param {number} seed
- * @returns {object} colors
+ * @returns {import('@chargen/character').Colors}
  */
 export function completeBodyColors(sex, character, { painted }, seed) {
   const random = (key) => seeded(seed, key);

@@ -100,7 +100,10 @@ const GROOM_ROWS = {
 
 const strip = (word, noun) => (noun && word.endsWith(` ${noun}`) ? word.slice(0, -noun.length - 1) : word);
 
-// Skupiny výběrů pro jednotlivé karty. Volba: { label, tag }, tag je výraz z popisu.
+/**
+ * Skupiny výběrů pro jednotlivé karty. Volba: { label, tag }, tag je výraz z popisu.
+ * @type {Record<string, { title: string, key?: string, rows: import('../types.js').MenuRow[] }[]>}
+ */
 export const PICK_MENU = {
   // Karta Postava i karta Barvy mají jen jednu skupinu bez nadpisu.
   shape: [{
@@ -145,7 +148,7 @@ function shortLabel(word) {
   return parts.length > 1 ? parts.slice(0, -1).join(' ').replace(/ nadočnicové$/, '').replace(/ lícní$/, '') : word;
 }
 
-// Všechny výrazy, které nabídka obsahuje (pro kontrolu úplnosti).
+/** Všechny výrazy, které nabídka obsahuje (pro kontrolu úplnosti). */
 export const PICK_TAGS = Object.values(PICK_MENU).flatMap((groups) => groups.flatMap(({ rows }) => rows.flatMap(({ options }) => options.map((o) => o.tag))));
 
 // Která volba řádku na postavě platí. Přednost má výraz, který je v popisu; potom první, který by na postavě
@@ -155,6 +158,12 @@ const BODY_TAGS = new Set(SHAPE_MENU.flatMap(({ noun, words, more = [] }) => [..
 const FACE_TAGS = new Set(FACE.flatMap(({ words, more = [] }) => [...words, ...more]));
 // Odstupňované tvary volby („nepatrně plnější“, „lehce srdčitý“), bez základního.
 const variants = (tag) => (FACE_TAGS.has(tag) || BODY_TAGS.has(tag) ? ladder(tag).filter((s) => s.factor !== 1).map((s) => s.text) : []);
+/**
+ * Která volba řádku na postavě platí, i odstupňovaná („nepatrně plné tváře“).
+ * @param {import('../types.js').Character} character
+ * @param {import('../types.js').MenuRow} row
+ * @returns {string} výraz z popisu, '' = výchozí volba
+ */
 export function picked(character, row) {
   const { beard } = character.groom;
   if (row.age) return `${yearsOf(character.shape.age)} let`; // i věk, který výběr nenabízí
@@ -175,7 +184,12 @@ export function picked(character, row) {
   const test = tagTest(character);
   return row.options.find((o) => test(o.tag))?.tag ?? '';
 }
-// Popisek volby, i odstupňované: „nepatrně plné“. Druhá hodnota je volba, ke které stupeň patří.
+/**
+ * Popisek volby, i odstupňované: „nepatrně plné“.
+ * @param {import('../types.js').MenuRow} row
+ * @param {string} tag
+ * @returns {[string, ?import('../types.js').MenuRow['options'][number]]} popisek a volba, ke které stupeň patří
+ */
 export function pickLabel(row, tag) {
   for (const o of row.options) {
     if (o.tag === tag) return [o.label, o];
@@ -249,7 +263,13 @@ function reshaped(shape, row, tag) {
   return next;
 }
 
-// Vybere v řádku novou volbu. Předchozí se zruší, výchozí volba ('') jen zruší předchozí.
+/**
+ * Vybere v řádku novou volbu. Předchozí se zruší, výchozí volba ('') jen zruší předchozí.
+ * @param {import('../types.js').Character} character
+ * @param {import('../types.js').MenuRow} row
+ * @param {string} tag
+ * @returns {import('../types.js').Character} nová postava, původní nezmění
+ */
 export function pick(character, row, tag) {
   const before = picked(character, row);
   if (before === tag) return character;
