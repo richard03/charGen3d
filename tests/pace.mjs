@@ -1,5 +1,5 @@
 // Časový rozpočet simulace vlasů a látky: kdo se kdy počítá, a že tvar mezi řidšími výpočty plynule navazuje.
-// node tools/test_pace.mjs [sukně|kabát|plášť|vlasy] omezí kontrolu pohybu na jednu část.
+// node tests/pace.mjs [sukně|kabát|plášť|vlasy] omezí kontrolu pohybu na jednu část.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -15,7 +15,7 @@ import { Hair } from '../packages/character/src/hair/hair.js';
 import { readDescription } from '../packages/character/src/text/describe.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { piece } from '../packages/clothes/src/outfit.js';
-import { crossings } from './cloth_intersections.mjs';
+import { crossings } from './lib/cloth_intersections.mjs';
 import { pace } from '../packages/scene/src/pace.js';
 
 // --- plán ---

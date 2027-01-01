@@ -1,6 +1,6 @@
 import { countRegions } from '../packages/common/src/mesh/triangles.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import { crossings } from './cloth_intersections.mjs';
+import { crossings } from './lib/cloth_intersections.mjs';
 import { Box3 } from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,9 +21,9 @@ import { loadText, loadConfig, readDescription, saveConfig, saveText } from '../
 
 const { Rig } = await import('../packages/character/src/skeleton/rig.js');
 
-// node tools/test_clothes.mjs [male|female] [0|1] omezí kontrolu střihů na jednu kostru a jednu síť.
+// node tests/clothes.mjs [male|female] [0|1] omezí kontrolu střihů na jednu kostru a jednu síť.
 const [,, onlySex, onlyLod] = process.argv;
-// Části pro souběžné spuštění, viz tools/test.mjs.
+// Části pro souběžné spuštění, viz tests/run_all.mjs.
 if (onlySex === '--parts') {
   console.log(JSON.stringify(['male', 'female'].flatMap((sex) => ['0', '1'].map((lod) => [sex, lod]))));
   process.exit();
@@ -400,13 +400,13 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
     for (const garment of [piece('skirt'), piece('skirt', undefined, { width: 'narrow' }),
       piece('tunic', undefined, { length: 'knee' }), piece('shirt', undefined, { length: 'above' }),
       piece('gambeson', undefined, { length: 'knee' }), piece('mail', undefined, { length: 'thigh' }),
-      piece('coat',undefined,{length:'knee'}), piece('coat',undefined,{length:'calf',closure:'open'})]) { // plášť hlídá test_cape.mjs
+      piece('coat',undefined,{length:'knee'}), piece('coat',undefined,{length:'calf',closure:'open'})]) { // plášť hlídá cape.mjs
       rig.apply(new Map());
       wardrobe.update([garment]);
       const cloth = wardrobe.parts.get(garment.item + ':tube');
       // Volná látka závisí na pohybu: pózy se střídají plynule, ale rychle (0,2 s). Noha nesmí látkou projít,
       // v prudkém pohybu se smí jen dotknout několika hran (celá noha by jich protnula kolem čtyřiceti).
-      // Skutečnou chůzi a běh hlídá test_drape.mjs.
+      // Skutečnou chůzi a běh hlídá drape.mjs.
       const drape = cloth.cloth, label = `${garment.width ?? garment.length} ${garment.item} ${sex} LOD${lod} ${JSON.stringify(params)}`;
       const perimeter = (row) => { let sum = 0; for (let j = 0; j < drape.M; j++) { const a = 3 * (row * drape.M + j), b = 3 * (row * drape.M + (j + 1) % drape.M);
         sum += Math.hypot(drape.rest[a] - drape.rest[b], drape.rest[a + 1] - drape.rest[b + 1], drape.rest[a + 2] - drape.rest[b + 2]); } return sum; };

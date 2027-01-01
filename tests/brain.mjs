@@ -1,4 +1,4 @@
-// Kontrola mozku bez prohlížeče: node tools/test_brain.mjs
+// Kontrola mozku bez prohlížeče: node tests/brain.mjs
 // Přehraje každý pohyb na obou kostrách a změří, jestli chodidla drží, kde mají, a nic neposkakuje.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';

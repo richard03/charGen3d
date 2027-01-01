@@ -1,5 +1,5 @@
-// Spustí všechny testy (tools/test_*.mjs) souběžně. Vypíše jen výsledky a celý výstup těch, které selhaly.
-// node tools/test.mjs [--fast] [slova…]
+// Spustí všechny testy (ostatní soubory *.mjs v téhle složce) souběžně. Vypíše jen výsledky a celý výstup těch, které selhaly.
+// node tests/run_all.mjs [--fast] [slova…]
 //   --fast  vynechá zdlouhavé simulace látky
 //   slova   jen testy, které mají některé z nich v názvu (třeba „hair scene“)
 //
@@ -8,7 +8,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const args = process.argv.slice(2);
 const unknown = args.find((a) => a.startsWith('--') && a !== '--fast');
@@ -17,8 +17,8 @@ const fast = args.includes('--fast');
 const names = args.filter((a) => !a.startsWith('--'));
 
 const jobs = [];
-for (const file of fs.readdirSync(import.meta.dirname).filter((f) => /^test_.*\.mjs$/.test(f)).sort()) {
-  const name = file.slice(5, -4);
+for (const file of fs.readdirSync(import.meta.dirname).filter((f) => f.endsWith('.mjs') && f !== basename(import.meta.filename)).sort()) {
+  const name = file.slice(0, -4);
   if (names.length && !names.some((n) => name.includes(n))) continue;
   const path = join(import.meta.dirname, file);
   const slow = fs.readFileSync(path, 'utf8').includes("'--parts'");

@@ -1,5 +1,5 @@
 // Kotoul na skutečné kůži: záda se odvalí po podlaze, chodidla i dlaně drží, kde mají, a nic neposkakuje.
-// node tools/test_roll.mjs [male|female] omezí kontrolu na jednu kostru, --detail vypíše průběh.
+// node tests/roll.mjs [male|female] omezí kontrolu na jednu kostru, --detail vypíše průběh.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';

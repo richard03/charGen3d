@@ -1,5 +1,5 @@
 // Běh po dvojkliku: rychlejší než chůze, plynulý, s letovou fází, a zastaví v cíli, na příkaz i před překážkou.
-// node tools/test_run.mjs [male|female] [postava] omezí kontrolu na jednu kostru a jednu sadu proporcí.
+// node tests/run.mjs [male|female] [postava] omezí kontrolu na jednu kostru a jednu sadu proporcí.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';

@@ -11,7 +11,7 @@ Aplikace se skládá ze šesti částí. Pět je samostatných balíčků, kter�
 | `@chargen/generators` | Náhodné generátory: celá postava, tělo, obličej, kresba obličeje, vlasy, barvy, líčení, oblečení, chování. Leží mimo `packages/`, ve složce `generators/` | character, clothes |
 | `app/` | Uživatelské rozhraní: panely, historie, ukládání souborů, ruční pózování, kreslený styl | všechny |
 
-Každý balíček má veřejné rozhraní v `index.js`, ostatní soubory jsou vnitřní. Hranice hlídá `node tools/test_modules.mjs`.
+Každý balíček má veřejné rozhraní v `index.js`, ostatní soubory jsou vnitřní. Hranice hlídá `node tests/modules.mjs`.
 
 Složka `character/tools` obsahuje skripty pro Python a Blender, kterými se vyrábějí soubory v `character/src/body/models` (kostra, váhy, rozsahy kloubů). Za běhu se nepoužívají, rozsahy kloubů jsou uložené přímo v modelech.
 

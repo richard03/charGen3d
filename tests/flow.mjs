@@ -1,5 +1,5 @@
 // Návaznost pohybů: na nový příkaz postava zareaguje hned a přejde do něj plynule, bez zastavení.
-// node tools/test_flow.mjs [male|female] [postava] omezí kontrolu na jednu kostru a jednu sadu proporcí, --detail vypíše všechny přechody.
+// node tests/flow.mjs [male|female] [postava] omezí kontrolu na jednu kostru a jednu sadu proporcí, --detail vypíše všechny přechody.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';

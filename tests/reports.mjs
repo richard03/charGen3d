@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
-import { SHOTS, STATES, afterFolder, closeReport, findReport, listReports, saveReport } from './reports/store.mjs';
+import { SHOTS, STATES, afterFolder, closeReport, findReport, listReports, saveReport } from '../tools/reports/store.mjs';
 
 const dir = mkdtempSync(join(os.tmpdir(), 'chargen-chyby-'));
 const at = { dir, time: new Date(2026, 11, 31, 17, 24) };

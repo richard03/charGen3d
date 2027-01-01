@@ -1,6 +1,6 @@
 // Sukně, tunika, kabát, košile, prošívanice a kroužková košile při skutečné chůzi, běhu a dřepu, jak je řídí mozek postavy: nohy neprojdou kreslenou sítí, látka netrhá, nehýbe se rychleji
 // než nohy a po zastavení se uklidní do klidového tvaru.
-// node tools/test_drape.mjs [male|female] [skirt|tunic|coat|shirt|gambeson|mail|layers|over|war] omezí kontrolu na jednu kostru a jednu skupinu.
+// node tests/drape.mjs [male|female] [skirt|tunic|coat|shirt|gambeson|mail|layers|over|war] omezí kontrolu na jednu kostru a jednu skupinu.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -11,7 +11,7 @@ import { Flesh } from '../packages/character/src/body/flesh.js';
 import { Brain } from '../packages/character/src/behavior/brain.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { piece } from '../packages/clothes/src/outfit.js';
-import { crossings } from './cloth_intersections.mjs';
+import { crossings } from './lib/cloth_intersections.mjs';
 const [,, only, group, seed = 1] = process.argv;
 // Mozek postavy používá náhodu. Se stejným semínkem (čtvrtý údaj) vyjde pohyb pokaždé stejně.
 let state = 0;
@@ -49,7 +49,7 @@ const cases = {
     { name: 'tunika přes košili', outfit: [tunic('thigh'), piece('shirt', undefined, { length: 'above' })], other: 'shirt:tube' },
   ],
 };
-// Části pro souběžné spuštění, viz tools/test.mjs.
+// Části pro souběžné spuštění, viz tests/run_all.mjs.
 if (only === '--parts') {
   console.log(JSON.stringify(['male', 'female'].flatMap((sex) => Object.keys(cases).map((key) => [sex, key]))));
   process.exit();

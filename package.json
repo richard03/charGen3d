@@ -11,8 +11,8 @@
     "dev": "vite --open",
     "build": "vite build",
     "preview": "vite preview --open",
-    "test": "node tools/test.mjs",
-    "test:fast": "node tools/test.mjs --fast"
+    "test": "node tests/run_all.mjs",
+    "test:fast": "node tests/run_all.mjs --fast"
   },
   "dependencies": {
     "@chargen/character": "0.1.0",

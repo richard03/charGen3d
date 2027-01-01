@@ -1,6 +1,6 @@
 // Plášť v klidu a při skutečném pohybu, jak ho řídí mozek postavy: drží ve sponě, rozevírá se vpředu, při běhu vlaje dozadu,
 // neposkakuje, po gestech nezůstane nabodnutý na paži a po zastavení se uklidní.
-// node tools/test_cape.mjs [male|female] omezí kontrolu na jednu kostru.
+// node tests/cape.mjs [male|female] omezí kontrolu na jednu kostru.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -11,7 +11,7 @@ import { Flesh } from '../packages/character/src/body/flesh.js';
 import { Brain } from '../packages/character/src/behavior/brain.js';
 import { Wardrobe } from '../packages/clothes/src/linen.js';
 import { piece } from '../packages/clothes/src/outfit.js';
-import { crossings } from './cloth_intersections.mjs';
+import { crossings } from './lib/cloth_intersections.mjs';
 
 let state = 0; // stejné semínko dá stejný pohyb
 Math.random = () => { state = (state + 0x6D2B79F5) | 0; let t = Math.imul(state ^ (state >>> 15), 1 | state); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -22,9 +22,9 @@ const outfits = [
   { name: 'dlouhý přes tuniku', outfit: [cape({ length: 'ankle' }), piece('tunic', undefined, { length: 'knee' })] },
   { name: 'přes zbroj', outfit: [cape(), piece('gambeson', undefined, { length: 'waist' }), piece('armor')] },
 ];
-// node tools/test_cape.mjs [male|female] [pořadí oděvu od 0] omezí kontrolu na jednu kostru a jeden oděv.
+// node tests/cape.mjs [male|female] [pořadí oděvu od 0] omezí kontrolu na jednu kostru a jeden oděv.
 const [,, onlySex, onlyOutfit] = process.argv;
-// Části pro souběžné spuštění, viz tools/test.mjs.
+// Části pro souběžné spuštění, viz tests/run_all.mjs.
 if (onlySex === '--parts') {
   console.log(JSON.stringify(['male', 'female'].flatMap((sex) => outfits.map((_, i) => [sex, String(i)]))));
   process.exit();

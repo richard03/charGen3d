@@ -1,4 +1,4 @@
-// Chování: čtení z textu, JSON a pohyb s každou vlastností. Meze pohybu jsou stejné jako v test_brain.mjs.
+// Chování: čtení z textu, JSON a pohyb s každou vlastností. Meze pohybu jsou stejné jako v brain.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';

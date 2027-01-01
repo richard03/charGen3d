@@ -1,5 +1,5 @@
 // Volné vlasy, culíky a copy při skutečné chůzi a běhu: konečky se líně houpou, netřepou se a pohyb nezávisí na snímkové frekvenci.
-// node tools/test_hair_motion.mjs [účes] omezí kontrolu na účesy, jejichž popis text obsahuje.
+// node tests/hair_motion.mjs [účes] omezí kontrolu na účesy, jejichž popis text obsahuje.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
