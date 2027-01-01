@@ -22,10 +22,9 @@ import { loadConfig, loadText, newCharacter, openingPeople, person as format, re
 import { createBehaviorPanel } from './behaviorPanel.js';
 import { createClothesPanel } from './clothesPanel.js';
 import { createPosing } from './posing.js';
-import { Toon } from './toon.js';
 import { Comic } from './comic.js';
 import { createStagePainter } from './stagePainter.js';
-import { Realistic, studioEnvironment } from './realistic.js';
+import { Sun } from './sun.js';
 
 // Nejvyšší počty trojúhelníků jednotlivých částí. Obličej je celá hlava i s očima. Infinity = bez zjednodušení.
 const LEVELS = [
@@ -49,7 +48,6 @@ const statusEl = $('#status');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
@@ -70,34 +68,23 @@ key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 9 });
 key.shadow.normalBias = 0.008;
 key.target.position.y = MIDDLE;
-const rim = new THREE.DirectionalLight('#a9c8e8', 1.6);
-rim.target.position.y = MIDDLE;
 // Světla a podlaha jdou s postavami, aby při chůzi nevyšly ze scény.
 const follow = new THREE.Group();
-follow.add(key, key.target, rim, rim.target);
+follow.add(key, key.target);
 scene.add(follow);
-// Měkké odražené světlo zachová kresbu na odvrácené straně obličeje.
-const bounce = new THREE.HemisphereLight('#fff4ec', '#b69b8a', 0.34);
+// Okolní světlo a odrazy. Sílu a barvu světel si při kreslení nastavuje Comic.
+const bounce = new THREE.HemisphereLight();
 scene.add(bounce);
-const realistic = new Realistic(renderer, key);
-const comic = new Comic(renderer, realistic, { key, rim, bounce });
-const toon = new Toon(renderer, comic); // kreslí první zapnutý styl: kreslený, 2D, jinak realistický
-// Každý styl má svoje nasvícení. Kreslený dělí jasy do ploch a je vyladěný na tvrdší světlo.
-const LIGHTING = {
-  toon: { environment: new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture, ambient: 0.3, key: 2.65, rim: 1.6, bounce: 0.34 },
-  real: { environment: studioEnvironment(renderer), ambient: 0.8, key: 2.1, rim: 1.1, bounce: 0 },
-};
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new Sun(key);
+const comic = new Comic(renderer, sun, { key, bounce });
 
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(16, 64).rotateX(-Math.PI / 2),
   new THREE.MeshStandardMaterial({ color: '#42474c', roughness: 1 }),
 );
 floor.receiveShadow = true;
-// Mřížka po metru, podle které je vidět, že se postava opravdu posouvá.
-const grid = new THREE.GridHelper(32, 32, '#7b848c', '#7b848c');
-grid.position.y = 0.001;
-Object.assign(grid.material, { transparent: true, opacity: 0.6, depthWrite: false });
-scene.add(floor, grid);
+scene.add(floor);
 
 const simplify = createSimplifier();
 // Kůže schovaná v látce se nekreslí, o to se stará tuckShader z modulu oblečení.
@@ -231,7 +218,6 @@ function moveFollow(x, z) {
   camera.position.add(d);
   controls.target.add(d);
   floor.position.set(x, 0, z);
-  grid.position.set(Math.round(x), grid.position.y, Math.round(z));
 }
 
 const stage = new THREE.Group();
@@ -289,12 +275,11 @@ function applyLook() {
   body.paint({ shape: shapes[body.sex], colors: colors[body.sex], drawing: drawings[body.sex] });
   showSurface(body);
 }
-// Povrch, síť polygonů a oči podle nastavení zobrazení.
+// Povrch a síť polygonů podle nastavení zobrazení.
 function showSurface(b) {
   const surface = String(new FormData(settings).get('surface'));
   for (const m of b.skins) m.material = surface === 'clay' ? b.hair.skinMaterial : surfaces[surface];
   if (b.wire) b.wire.visible = $('#wire').checked;
-  b.eyes.realism.value = toon.enabled || comic.enabled ? 0 : 1;
   b.hair.show(surface === 'normal' ? surfaces.normal : null);
 }
 
@@ -438,24 +423,8 @@ function followFace() {
 
 function setLight() {
   const a = THREE.MathUtils.degToRad(Number($('#light').value));
+  sun.toLight.set(Math.sin(a) * 3, 3 - MIDDLE, Math.cos(a) * 3);
   key.position.set(Math.sin(a) * 3, 3, Math.cos(a) * 3);
-  rim.position.set(-Math.sin(a) * 3, 2.2, -Math.cos(a) * 3);
-  key.target.position.set(0, MIDDLE, 0);
-  realistic.toLight.copy(key.position).sub(key.target.position);
-  const drawn = toon.enabled || comic.enabled;
-  const light = LIGHTING[drawn ? 'toon' : 'real'];
-  scene.environment = light.environment;
-  scene.environmentIntensity = light.ambient;
-  scene.environmentRotation.y = drawn ? 0 : a; // studio se otáčí s hlavním světlem
-  key.intensity = light.key;
-  rim.intensity = light.rim;
-  bounce.intensity = light.bounce;
-  if (drawn) {
-    // Realistický styl stínovou mapu přizpůsobuje záběru.
-    Object.assign(key.shadow, { normalBias: 0.008, radius: 1 });
-    Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 });
-    key.shadow.camera.updateProjectionMatrix();
-  }
   KEY_LIGHT.value.copy(key.position).normalize();
 }
 
@@ -609,23 +578,13 @@ for (const { part, range } of trisRows) range.addEventListener('input', () => {
   setTris({ [part]: low * (high / low) ** range.value });
 });
 $('#light').addEventListener('input', setLight);
-// Převod jasů scény na obrazovku. Program materiálů se přeloží sám.
-for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name=tone]'))) {
-  input.addEventListener('change', () => { renderer.toneMapping = THREE[`${input.value}ToneMapping`]; });
-}
-function syncRenderStyle() {
-  const look = $('input[name=look]:checked').value;
-  toon.enabled = look === 'toon';
-  comic.enabled = look === 'comic';
-  grid.visible = look === 'real';
-  for (const b of allBodies()) b.eyes.realism.value = look === 'real' ? 1 : 0;
-  inked.value = look === 'comic' ? 1 : 0;
-  setLight();
-}
+inked.value = 1; // pleť, oči a vlasy se kreslí tahy
+function syncRenderStyle() { comic.medium = $('input[name=look]:checked').value; }
 for (const input of document.querySelectorAll('input[name=look]')) {
   input.addEventListener('change', syncRenderStyle);
 }
 syncRenderStyle();
+setLight();
 // Zkouška: ženský obličej z větve Codex, k porovnání se současným.
 $('#codexFace').checked = false;
 $('#codexFace').addEventListener('change', async (e) => {
@@ -1353,7 +1312,7 @@ async function openStage() {
     stage3d = createStage(stageView, {
       format,
       createCharacter: createStageCharacter,
-      createPainter: createStagePainter(() => ({ look: $('input[name=look]:checked').value, tone: $('input[name=tone]:checked').value, light: Number($('#light').value) })),
+      createPainter: createStagePainter(() => ({ look: $('input[name=look]:checked').value, light: Number($('#light').value) })),
       newLook,
       people: openingPeople(),
       onLoad: showStageCount,
@@ -1421,7 +1380,7 @@ if (import.meta.env.DEV) {
   /** @type {any} */ (window).chargenReports = createReporter({
     renderer, canvas, camera, controls, follow, bodyFrame, facePoint, fit,
     now: () => ({ body, brain, tris, manual, command: lastCommand }),
-    render: () => toon.render(scene, camera),
+    render: () => comic.render(scene, camera),
     say: (text) => { reply.textContent = text; },
     describe: () => ({
       name: edited?.name ?? '', description: description.value, generated: compose(),
@@ -1470,5 +1429,5 @@ renderer.setAnimationLoop((now) => {
   controls.update();
   aimZoom();
   posing.update();
-  toon.render(scene, camera);
+  comic.render(scene, camera);
 });

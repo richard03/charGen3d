@@ -9,7 +9,7 @@ export const DIR = join(ROOT, 'chyby');
 export const STATES = { reported: 'nahlášeno', undecided: 'k rozhodnutí', fixed: 'opraveno' };
 // Snímky: klíč posílá aplikace, hodnota je název souboru i popisek.
 export const SHOTS = { view: 'pohled', face: 'obličej', front: 'zepředu', side: 'z boku' };
-const LOOKS = { real: 'realistický', toon: 'kreslený', comic: '2D' };
+const LOOKS = { comic: '2D', engraving: 'rytina', raster: 'rastr' };
 
 // Verze kódu: commit a zda byly ve složce neuložené změny.
 export function version() {

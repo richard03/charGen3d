@@ -2,7 +2,8 @@
 // Z barev vzniknou ploché kolorované plochy, ze světla stíny ve dvou stupních, a plná čerň.
 import * as THREE from 'three';
 import { EYE_MARK, HAIR_MARK, SOFT_MARK } from '@chargen/character';
-import { Toon, common } from './toon.js';
+import { blurShader, engravingShader, rasterShader } from './crafts.js';
+import { Drawing, common, noise } from './drawing.js';
 
 const samples = /* glsl */`
 uniform sampler2D tFlat;
@@ -68,7 +69,8 @@ void main() {
   gl_FragColor = vec4(smoothstep(0.6, 1.05, crease), 0.0, 0.0, 1.0);
 }`;
 
-const fragmentShader = /* glsl */`${common}${samples}
+// PLATE a RASTER: místo hotové kresby podklad pro rytinu a rastr (crafts.js).
+const fragmentShader = /* glsl */`${common}${samples}${noise}
 uniform sampler2D tCrease;
 uniform sampler2D tInk;
 uniform sampler2D tShape;
@@ -80,13 +82,6 @@ uniform vec2 horizon; // kde se stíny na podlaze ztrácejí
 const vec3 PAPER = vec3(0.475, 0.525, 0.49);
 const vec3 INK = vec3(0.028, 0.03, 0.034);
 
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)),
-                          dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
-  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
-}
 float eyeAt(vec2 uv) { return smoothstep(1.0, ${EYE_MARK.toFixed(1)}, texture2D(tFlat, uv).a); }
 // Vlasy a vousy: x kolik jich v bodě je, y jestli jsou to volné prameny (ne cop nebo plášť).
 vec2 hairAt(vec2 uv) {
@@ -133,8 +128,10 @@ void main() {
   vec4 shape = texture2D(tShape, vUv);
   bool empty = z >= far * 0.99;
   vec3 col = paper;
+  float line = 0.0, dark = 0.0, fallen = 0.0;
   if (!empty && world(vUv).y < 0.008 + ground.x * z * z) {
-    col *= ground.y * mix(0.62, 1.0, max(smoothstep(0.08, 0.2, shape.r), smoothstep(horizon.x, horizon.y, z))); // na podlaze zůstává jen stín
+    fallen = 1.0 - max(smoothstep(0.08, 0.2, shape.r), smoothstep(horizon.x, horizon.y, z));
+    col *= ground.y * mix(1.0, 0.62, fallen); // na podlaze zůstává jen stín
     empty = true;
   }
   // Šrafy: mírně zvlněné šikmé tahy, které se na okraji stínu ztenčují do ztracena.
@@ -175,7 +172,11 @@ void main() {
     // Tah perem tam, kde je barva o poznání tmavší než okolí: obočí, oči, rty, prameny vlasů.
     near1 /= 9.0;
     wide /= 8.0;
-    float line = smoothstep(0.1, 0.24, (wide - near1) / (wide + 0.08));
+    #if defined(PLATE) || defined(RASTER)
+    line = smoothstep(0.2, 0.4, (wide - near1) / (wide + 0.08)); // vzor látky nese barva, ne obrys
+    #else
+    line = smoothstep(0.1, 0.24, (wide - near1) / (wide + 0.08));
+    #endif
     // Záhyb: skutečný je široký několik bodů. Hrana polygonu dá nanejvýš přerušovaný vlas, ten průměr z okolí smaže.
     float fold = 0.0;
     for (int i = 0; i < 9; i++) fold += texture2D(tCrease, vUv + vec2(float(i % 3 - 1), float(i / 3 - 1)) * texel).r / 9.0;
@@ -189,15 +190,25 @@ void main() {
     line *= 1.0 - smoothstep(1.0, ${SOFT_MARK}, soft) * smoothstep(${(SOFT_MARK - 0.03).toFixed(2)}, ${SOFT_MARK}, soft);
     fold *= 1.0 - hair.x * hair.y;
     line = max(line, locks(z, hair.x) * (1.0 - small));
-    line = max(line, smoothstep(0.33, 0.55, fold) * (1.0 - small)) * (1.0 - corner * (1.0 - smoothstep(1.2, 3.0, mm)));
+    #ifdef PLATE
+    fold = smoothstep(0.55, 0.85, fold); // krátké zlomy by tu vypadaly jako zatoulané tahy
+    #elif defined(RASTER)
+    fold = smoothstep(0.45, 0.65, fold);
+    #else
+    fold = smoothstep(0.33, 0.55, fold);
+    #endif
+    line = max(line, fold * (1.0 - small)) * (1.0 - corner * (1.0 - smoothstep(1.2, 3.0, mm)));
     line = max(line, lids(z)) * (1.0 - eye);
     line = max(line, smoothstep(${(EYE_MARK + 0.15).toFixed(2)}, ${(EYE_MARK + 0.75).toFixed(2)}, texture2D(tFlat, vUv).a)); // okraj duhovky a zornice
+    #ifdef RASTER
+    line = min(line, 1.0 - 0.5 * corner * (1.0 - smoothstep(1.2, 3.0, mm))); // poloviční linku tisk nezesílí, oči by se zdálky slily
+    #endif
 
     float s = shape.r;
     // Ježek je plocha s pár tahy, stíny jednotlivých chomáčků by z něj udělaly šum.
     float stubby = hair.x * (1.0 - smoothstep(${HAIR_MARK.spike} + 0.05, ${HAIR_MARK.spike} + 0.15, texture2D(tFlat, vUv).a));
     s = mix(s, max(s, 0.42), stubby);
-    float dark = 1.0 - smoothstep(0.02, 0.26, s);              // odvrácené od světla
+    dark = 1.0 - smoothstep(0.02, 0.26, s);              // odvrácené od světla
     float under = smoothstep(0.62, 0.28, shape.b);           // spodní plochy
     float black = dark * clamp(1.5 * smoothstep(0.12, 0.75, shape.a) + 0.62 * under, 0.0, 1.3);
     float light = luma(col);
@@ -205,6 +216,14 @@ void main() {
     // Zdálky by šrafy byly jen šum: zbude čistá plocha a čerň v nejhlubších místech.
     float spot = smoothstep(-0.06, 0.06, black - mix(mix(0.45, 0.95, stroke * 0.75 + ragged * 0.25), 1.3, small));
 
+    #ifdef PLATE
+    // Rytina nemá barvy, jen plynulý tón: světlá pleť na světle zůstane papírem.
+    float strands = hair.x * (y - wide); // prameny vlasů
+    float bright = pow(clamp(light + 2.5 * strands, 0.0, 1.0), 0.8) * (0.3 + 0.95 * smoothstep(-0.05, 0.95, s)) * (1.0 - 0.3 * shape.a);
+    bright += 0.2 * small * (1.0 - bright); // malý obličej musí zůstat čitelný
+    bright = mix(bright, 0.16 + 0.95 * bright, hair.x); // i v černých vlasech jsou vidět tahy
+    dark = 1.0 - smoothstep(0.06, 0.8, mix(bright, max(bright, light * 0.95), eye));
+    #endif
     // Dva stupně stínu s ostrým okrajem.
     float edge = 0.05 * (ragged - 0.5) * (1.0 - small);
     float half1 = smoothstep(0.3, 0.38, s + edge);
@@ -215,16 +234,35 @@ void main() {
     tone = mix(tone, max(tone, 0.76), white);
     tone = mix(tone, max(tone, 0.92), eye);
     spot *= (1.0 - white) * (1.0 - eye);
+    #ifdef RASTER
+    // Plynulé stíny, aby se velikost tiskových bodů měnila postupně.
+    col = clamp(luma(col) + 1.3 * (col - luma(col)), 0.0, 1.0);
+    col *= mix(mix(vec3(0.6, 0.58, 0.63), vec3(1.1, 1.09, 1.06), smoothstep(0.0, 0.8, s)) * (1.0 - 0.15 * shape.a), vec3(1.0), 0.8 * eye);
+    #else
     col = mix(vec3(light), col, mix(mix(0.76, 1.02, small), 1.1, eye));
     col += small * 0.16 * col * (1.4 - col); // malá postava se musí oddělit od podlahy
     col = mix(col * vec3(0.9, 0.93, 1.0), col * vec3(1.0, 0.985, 0.94), half1) * tone * 0.93;
+    #endif
     col += 0.1 * smoothstep(1.02, 1.25, s) * (0.3 + light) * (1.0 - eye) * (1.0 - hair.x);  // lesk
+    #ifndef RASTER
     col = mix(col, INK, 0.75 * hair.x * (1.0 - smoothstep(0.1, 0.17, light)) * (1.0 - 0.6 * smoothstep(0.75, 0.95, s))); // tmavé vlasy jsou skoro černé
     col = mix(col, INK, max(spot, line));
+    #endif
   }
   float outline = smoothstep(0.15, 0.85, mask.x);
+  #if defined(PLATE)
+  gl_FragColor = vec4(empty ? 0.6 * fallen : dark, line, outline, empty ? 0.5 * step(0.5, fallen) : 1.0);
+  #elif defined(RASTER)
+  if (empty) {
+    // Pozadí: světlý tón, který k zemi slábne.
+    col = mix(vec3(1.0, 0.97, 0.86), vec3(0.62, 0.87, 0.93), smoothstep(0.1, 1.0, vUv.y)) * mix(1.0, 0.6, fallen);
+    line = 0.0;
+  }
+  gl_FragColor = vec4(col, max(line, outline));
+  #else
   col = mix(col, INK, outline);
   gl_FragColor = linearToOutputTexel(vec4(col * col, 1.0));
+  #endif
 }`;
 
 // Zmenšení obrazu. Hrany, které kresba udělala zubaté, se podél svého směru vyhladí.
@@ -252,11 +290,12 @@ void main() {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-export class Comic extends Toon {
-  // plain: realistický styl, půjčuje si od něj stíny přizpůsobené záběru.
-  // lights: { key, rim, bounce } hlavní, zadní (nemusí být) a okolní světlo scény.
-  constructor(renderer, plain, lights) {
-    super(renderer, plain);
+export class Comic extends Drawing {
+  // sun: { toLight, fitShadow } směr světla a stíny přizpůsobené záběru (sun.js).
+  // lights: { key, bounce } hlavní a okolní světlo scény.
+  constructor(renderer, sun, lights) {
+    super(renderer);
+    this.sun = sun;
     this.lights = lights;
     this.light = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.shape = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -273,7 +312,21 @@ export class Comic extends Toon {
     });
     this.lightPass = this.pass(lightShader, this.uniforms);
     this.creasePass = this.pass(creaseShader, this.uniforms);
-    this.finishPass = this.pass(fragmentShader, { ...this.uniforms, tCrease: { value: this.crease.texture }, tInk: { value: this.ink.texture }, tShape: { value: this.shape.texture } });
+    const drawing = { ...this.uniforms, tCrease: { value: this.crease.texture }, tInk: { value: this.ink.texture }, tShape: { value: this.shape.texture } };
+    this.finishPass = this.pass(fragmentShader, drawing);
+    /** Čím je obraz udělaný: tuš, rytina, nebo čtyřbarvotisk. @type {'comic' | 'engraving' | 'raster'} */
+    this.medium = 'comic';
+    this.paint = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.soft = this.paint.clone();
+    this.softer = this.paint.clone();
+    const craft = (define, shader) => {
+      const base = this.pass(fragmentShader, drawing);
+      base.defines = { [define]: '' };
+      return { base, finish: this.pass(shader, { ...this.uniforms, tPaint: { value: this.paint.texture }, tSoft: { value: this.soft.texture } }) };
+    };
+    this.crafts = { engraving: craft('PLATE', engravingShader), raster: craft('RASTER', rasterShader) };
+    const blur = (from, x, y) => this.pass(blurShader, { ...this.uniforms, tPaint: { value: from.texture }, along: { value: new THREE.Vector2(x, y) } });
+    this.blurPasses = [blur(this.paint, 1, 0), blur(this.softer, 0, 1)];
     this.point = new THREE.Vector3();
   }
 
@@ -281,19 +334,15 @@ export class Comic extends Toon {
   // limit: kolik bodů smí mít nejvýš.
   seeFar(limit = Infinity) {
     super.seeFar();
-    for (const material of [this.lightPass, this.finishPass]) material.defines = { FAR: '' };
+    for (const material of [this.lightPass, this.finishPass, ...Object.values(this.crafts).map(({ base }) => base)]) material.defines = { ...material.defines, FAR: '' };
     this.limit = limit;
     this.screen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.shrinkPass = this.pass(shrinkShader, { tColor: { value: this.screen.texture }, texel: this.uniforms.texel, spread: { value: 0.5 } });
   }
 
-  // Tloušťka linky je proti kreslenému stylu větší, jako u portrétů tuší.
-  lineWidth(h, ratio) { return ratio * THREE.MathUtils.clamp(h / ratio / 290, 2.4, 4); }
-
   render(scene, camera) {
-    if (!this.enabled) return this.plain.render(scene, camera);
     const { renderer, uniforms: u } = this;
-    const { key, rim, bounce } = this.lights;
+    const { key, bounce } = this.lights;
     if (this.limit) {
       const { x, y } = renderer.getDrawingBufferSize(this.size);
       this.oversample = THREE.MathUtils.clamp(Math.sqrt(this.limit / (x * y)), 1, 2);
@@ -308,13 +357,12 @@ export class Comic extends Toon {
     this.crease.setSize(w, h);
     u.focal.value = 0.5 * h * camera.projectionMatrix.elements[5];
 
-    const kept = [key, rim, bounce].filter(Boolean).map((light) => ({ light, color: light.color.clone(), intensity: light.intensity }));
+    const kept = [key, bounce].map((light) => ({ light, color: light.color.clone(), intensity: light.intensity }));
     const ground = bounce.groundColor.clone();
     const { environmentIntensity } = scene;
     const { autoUpdate } = renderer.shadowMap;
     // Jen barvy: bílé světlo ze všech stran. Kovy nemají vlastní barvu, vidí je odraz okolí.
     key.intensity = 0;
-    if (rim) rim.intensity = 0;
     bounce.color.set(1, 1, 1);
     bounce.groundColor.set(1, 1, 1);
     bounce.intensity = Math.PI;
@@ -322,10 +370,10 @@ export class Comic extends Toon {
     // Hlavní světlo jde s pohledem, posuvník ho otáčí kolem postavy. Jako u kresby je tak obličej vždy čitelný.
     camera.updateWorldMatrix(true, false);
     camera.getWorldDirection(this.point);
-    const toLight = this.plain.toLight;
+    const toLight = this.sun.toLight;
     const home = toLight.clone();
     toLight.applyAxisAngle(UP, Math.atan2(-this.point.x, -this.point.z));
-    this.plain.fitShadow(camera);
+    this.sun.fitShadow(camera);
     toLight.copy(home);
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
@@ -352,7 +400,18 @@ export class Comic extends Toon {
     this.outline();
     this.draw(this.lightPass, this.shape);
     this.draw(this.creasePass, this.crease);
-    this.draw(this.finishPass, this.screen ?? null);
+    const craft = this.crafts[this.medium];
+    if (craft) {
+      this.paint.setSize(w, h);
+      this.draw(craft.base, this.paint);
+      if (this.medium === 'raster') {
+        this.soft.setSize(w, h);
+        this.softer.setSize(w, h);
+        this.draw(this.blurPasses[0], this.softer);
+        this.draw(this.blurPasses[1], this.soft);
+      }
+    }
+    this.draw(craft?.finish ?? this.finishPass, this.screen ?? null);
     if (this.screen) this.draw(this.shrinkPass, null);
   }
 }

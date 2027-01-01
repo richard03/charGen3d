@@ -27,7 +27,7 @@ Vybraná postava jde na místo, kam na podlaze kliknete. Po dvojkliku tam běž�
 
 Pole **Scéna (JSON)** popisuje celou scénu a jde upravovat. V seznamu `characters` má každá postava jedinečné jméno `name`, místo `position` (`x` a `z` v metrech od středu), natočení `rotation` ve stupních a úplný vzhled `config` ve stejném tvaru jako JSON postavy. Smazáním položky postava ze scény zmizí. Scéna se mezi spuštěními neukládá, zkopírujte si ji z tohoto pole.
 
-V pravém panelu je nahoře JSON scény a pod ním dvě karty. **Postavy** mají seznam postav a tlačítka **Načíst TXT/JSON**, **Uložit JSON** a **Export GLB** pro vybranou postavu. **Nastavení** má počty trojúhelníků, povrch, podání barev, světlo a síť polygonů. Platí pro scénu i pro záložky Postava a Hlava, stejně jako styl obrazu vpravo nahoře na scéně. Nikam se neukládá. Příkazy pro vybranou postavu jsou dole uprostřed.
+V pravém panelu je nahoře JSON scény a pod ním dvě karty. **Postavy** mají seznam postav a tlačítka **Načíst TXT/JSON**, **Uložit JSON** a **Export GLB** pro vybranou postavu. **Nastavení** má počty trojúhelníků, povrch, světlo a síť polygonů. Platí pro scénu i pro záložky Postava a Hlava, stejně jako styl obrazu vpravo nahoře na scéně. Nikam se neukládá. Příkazy pro vybranou postavu jsou dole uprostřed.
 
 ## Postava a Hlava
 
@@ -80,10 +80,6 @@ Na kartě **Scéna → Nastavení** má tělo, obličej, vlasy s vousy a obleče
 
 Nastavení platí pro všechny záložky i pro export GLB. Do JSON se neukládá.
 
-## Realistický styl
-
-Realistický styl má v záložce Postava vlastní nasvícení (`app/realistic.js`): studiové světlo se otáčí s posuvníkem **Světlo**, kouty a záhyby se zastiňují podle hloubky obrazu (GTAO) a stínová mapa se přizpůsobuje záběru. Oči mají tlumenější duhovku a bělmo. Kreslený styl má původní světlo i oči.
-
 ## Jizvy a opotřebené oblečení
 
 Jizva může vést přes oko, po tváři nebo přes ústa, vlevo i vpravo: „jizva přes levé oko“, „jizva na pravé tváři“, „zjizvený obličej“. V JSON jsou to hodnoty `scarEye`, `scarCheek` a `scarMouth` od −1 (vpravo) do 1 (vlevo). Výrazné lícní kosti a hubené tváře vrhají stín do propadlé tváře.
@@ -92,11 +88,18 @@ Kusy oblečení kromě spodního prádla mají stav: nové, nebo obnošené. Zá
 
 ## Styl 2D
 
-Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stagePainter.js`): linky se tam ztenčují s dálkou a mřížku nahrazuje tmavší plocha podlahy. Čím menší je postava na obrazovce, tím jednodušší má kresbu: obrys zůstává, oči, obočí, nos a ústa se zvýrazní silnějšími tahy (`farFace` v `face/skin.js`), šrafy a drobné linky přejdou do čistých ploch a barvy se zesvětlí, aby se oddělily od podlahy. Obraz se kreslí o něco větší a zmenší se, hrany jsou proto hladké. Při realistickém nebo kresleném stylu má Scéna své původní světlo. Styl přepíná volba vpravo nahoře na scéně, platí pro všechny záložky.
+Aplikace se otevře ve stylu 2D. Platí i pro záložku Scéna (`app/stagePainter.js`): linky se tam ztenčují s dálkou a podlaha je tmavší plocha. Čím menší je postava na obrazovce, tím jednodušší má kresbu: obrys zůstává, oči, obočí, nos a ústa se zvýrazní silnějšími tahy (`farFace` v `face/skin.js`), šrafy a drobné linky přejdou do čistých ploch a barvy se zesvětlí, aby se oddělily od podlahy. Obraz se kreslí o něco větší a zmenší se, hrany jsou proto hladké. Styl přepíná volba vpravo nahoře, platí pro všechny záložky.
 
-Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Oči mají čisté bělmo, sytou duhovku s černým okrajem, odlesk a silnou linku horního víčka, a stín je jen lehce přitlumí (`face/eyes.js`). Linky víček a okraj duhovky mají nejmenší tloušťku danou v bodech obrazu, aby oči nezanikly ani u celé postavy. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří volba `--2d`, například `node tools/compare_faces.mjs --2d --hair="mikádo|dredy"`.
+Styl 2D (`app/comic.js`) napodobuje komiksový portrét tuší: šedozelené pozadí, tlumené ploché barvy ve třech stupních, a černé stíny s šrafovaným okrajem. Scéna se kreslí dvakrát, jednou jen barvy a jednou jen světlo, stíny a linky se počítají zvlášť. Hlavní světlo jde s pohledem a posuvník **Světlo** ho otáčí. Z podlahy zůstává jen vržený stín. Obočí, horní řasy, vrásky a jizvy se v tomto stylu kreslí tmavými tahy (`inked` v `face/skin.js`), i když jsou chloupky světlé. Oči mají čisté bělmo, sytou duhovku s černým okrajem, odlesk a silnou linku horního víčka, a stín je jen lehce přitlumí (`face/eyes.js`). Linky víček a okraj duhovky mají nejmenší tloušťku danou v bodech obrazu, aby oči nezanikly ani u celé postavy. Do exportu GLB se styl nepřenáší. Kontrolní snímky vytvoří například `node tools/compare_faces.mjs --hair="mikádo|dredy"`.
 
 Tvář má ve stylu 2D navíc kresbu: tahy a stíny z 92 kreslených portrétů, uložené jako poměr k barvě pleti (`face/drawn.js`, atlas `face/drawn.png`). Má šest dílů: obočí, oči, nos, tváře, čelo a okolí úst. Díly z různých předloh jdou míchat, drží se tvaru obličeje i mimiky a sedí na každou pleť. Náhoda je vybírá podle pohlaví a věku, ručně se volí na kartě **Hlava → Obličej** výběry **Textura …** u čela, očí, nosu, úst a lící. Popisky (`face/looks.js`) říkají, jak kresba vypadá („Tázavé obočí“, „Kočičí řasy“). Popis kresbu nejmenuje, v JSON je v objektu `drawing` (chybějící díl = bez kresby). Nakreslené obočí zakryje to nastavené, proto změna obočí na kartě **Vlasy** Texturu obočí vypne. Starší soubory zůstanou bez ní. Ostatní styly ani GLB ji nepoužívají. Kontrolní snímky vytvoří `node tools/compare_faces.mjs --drawn`.
+
+## Rytina a rastr
+
+Oba styly (`app/crafts.js`) vycházejí ze stylu 2D: převezmou jeho plochy, stíny, obrysy i kresbu tváře a jen jinak dokončí obraz. Platí pro všechny záložky, do exportu GLB se nepřenášejí.
+
+- **Rytina** připomíná mědirytinu z 18. století: tmavá barva na nažloutlém papíře. Přes celou obrazovku vedou rovné šikmé linky, tmavší místo je má tlustší, světlejší tenčí. Linky stojí, i když se postava hýbe.
+- **Rastr** napodobuje čtyřbarvotisk na novinovém papíře. Azurová, purpurová a černá sdílejí jednu pravidelnou síť bodů natočenou o 15°, žlutá má vlastní bez natočení. Čtyři různé úhly jako v tiskárně skládaly v plochách rušivé růžičky. Tmavší plochy jsou slabě podbarvené. Body jsou stejně daleko od sebe a sytost drží jen jejich velikost. Obrysy a rysy tváře se tisknou zesílenou plnou černou linkou, aby mezi body nezanikly, a soutisk barev je o chlup posunutý. Síť stojí, i když se postava hýbe.
 
 ## Postavy podle předloh
 
@@ -105,10 +108,6 @@ Výběr **Hlava → Obličej → Předloha** nabízí 92 postav vymodelovaných 
 Kvůli předlohám přibyl **Sklon profilu** („ustupující profil“, „předsunutý profil“) a **Podbradek** („dvojitá brada“). U vlasů přibyl cop přes rameno, vlasy za ušima a volné pramínky. Culík, cop a drdol může mít i muž, dva culíky a cop kolem hlavy jen žena. Šediny začínají na spáncích.
 
 Vrásky a strniště se ve stylu 2D kreslí tahy podle postavy (`face/strokes.js`). Vrásky sílí s věkem a s náladou: naštvaná postava se zamračí, vyděšené se zvlní čelo, unavená má kruhy pod očima. Úsměv čáry kolem úst schová. Strniště tvoří krátké tahy tam, kde vousy rostou, z dálky splynou v tón. Nic se nenastavuje ani neukládá, stačí věk, nálada a vousy. Kontrolní snímky vytvoří `node tools/compare_faces.mjs --moods` v adresáři `dist/moods`.
-
-## Kreslený styl
-
-Přepínač vpravo nahoře na záložce **Scéna** volí mezi realistickým, kresleným a 2D vykreslením. Kreslený styl upravuje až hotový obraz scény, proto platí pro pleť, vlasy i oděvy. Siluetu obtahuje tmavou linkou, stíny rozděluje do barevných ploch a jemnější kresbou zvýrazňuje oči, obočí a rty. Mřížka podlahy se v tomto režimu skryje. Volba „Podání barev“ platí i v tomto režimu. Do exportu GLB se kreslený styl nepřenáší. Kontrolní snímky portrétů a celých postav vytvoří příkaz `node tools/compare_faces.mjs --toon` v adresáři `dist/toon`.
 
 ## Oblečení
 

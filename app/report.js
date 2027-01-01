@@ -25,7 +25,7 @@ export function createReporter(studio) {
     const { rig, life, root } = body;
     const { tumble } = rig;
     return {
-      look: checked('look'), tone: checked('tone'), surface: checked('surface'),
+      look: checked('look'), surface: checked('surface'),
       wire: $('#wire').checked, codexFace: $('#codexFace').checked, light: Number($('#light').value),
       tris: Object.fromEntries(Object.entries(tris).map(([part, n]) => [part, n === Infinity ? null : n])),
       camera: {
@@ -81,7 +81,7 @@ export function createReporter(studio) {
 
   function choose(name, value) {
     const input = $(`input[name=${name}][value=${value}]`);
-    if (!input.checked) input.click();
+    if (input && !input.checked) input.click(); // starší hlášení mohou mít styl, který už není
   }
 
   function applyPose(state) {
@@ -103,7 +103,6 @@ export function createReporter(studio) {
   async function replay(config, state, { live = 0, command = '' } = {}) {
     renderer.setAnimationLoop(null);
     choose('look', state.look);
-    choose('tone', state.tone);
     choose('surface', state.surface);
     $('#wire').checked = state.wire;
     $('#light').value = state.light;

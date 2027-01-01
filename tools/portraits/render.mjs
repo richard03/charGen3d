@@ -7,7 +7,7 @@ const part=arg("part")?.split("/").map(Number); const only=arg('only')?.split(',
 let people=JSON.parse(fs.readFileSync(file)); if(only) people=people.filter(p=>only.includes(p.n)); if(part) people=people.filter((p,i)=>i%part[1]===part[0]); fs.mkdirSync(out,{recursive:true});
 const code=`
 renderer.setAnimationLoop(null);
-if (!comic.enabled) $('input[name=look][value=comic]').click();
+$('input[name=look][value=comic]').click();
 window.renderPerson = async (p, W, H, views) => {
   const { MOODS } = await import('/packages/character/src/behavior/manners.js');
   sex = p.sex; setTris(LEVELS.at(${arg('low')?0:-1}));
@@ -30,7 +30,7 @@ window.renderPerson = async (p, W, H, views) => {
     if (q) { t.y += (q[2] - 512) * m; if (v === 'side') t.z += (q[1] - 416) * m; else t.x -= (q[1] - 416) * m; }
     else { t.y -= 0.022; if (v === 'side') t.z -= 0.075; }
     camera.position.set(Math.sin(a)*d, 0, Math.cos(a)*d).add(t); camera.lookAt(t);
-    toon.render(scene, camera); res.push(canvas.toDataURL('image/png'));
+    comic.render(scene, camera); res.push(canvas.toDataURL('image/png'));
   }
   return res;
 };`;

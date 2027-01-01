@@ -188,11 +188,6 @@
   <div class="stage-scene">
     <canvas id="stageCanvas" aria-label="3D scéna s postavami"></canvas>
     <div id="stageLabels" aria-hidden="true"></div>
-    <div class="seg" id="stageLook" role="group" aria-label="Styl obrazu">
-      <label title="Osvětlený model bez kresby"><input type="radio" name="look" value="real"><span>Realistický</span></label>
-      <label title="Plošně kolorované postavy obtažené černou fixkou"><input type="radio" name="look" value="toon"><span>Kreslený</span></label>
-      <label title="Komiksová kresba tuší s plochými barvami a černými stíny"><input type="radio" name="look" value="comic" checked><span>2D</span></label>
-    </div>
     <form id="stageCommand" autocomplete="off" hidden>
       <p id="stageReply" role="status"></p>
       <div class="line">
@@ -259,11 +254,6 @@
         <label><input type="radio" name="surface" value="normal"><span>Normály</span></label>
         <label><input type="radio" name="surface" value="uv"><span>UV</span></label>
       </div></fieldset>
-      <fieldset><legend>Podání barev</legend><div class="seg">
-        <label title="Kontrastní filmový vzhled (ACES)"><input type="radio" name="tone" value="ACESFilmic" checked><span>Filmové</span></label>
-        <label title="Barvy přesně podle zadání (Khronos PBR Neutral)"><input type="radio" name="tone" value="Neutral"><span>Věrné</span></label>
-        <label title="Měkký, méně sytý vzhled (AgX)"><input type="radio" name="tone" value="AgX"><span>Měkké</span></label>
-      </div></fieldset>
       <label class="row" title="Zkouška: jiný výchozí tvar ženského obličeje. Do popisu ani JSON se neukládá.">Ženský obličej podle Codexu<input type="checkbox" id="codexFace"></label>
       <label class="row">Světlo <input type="range" id="light" min="-180" max="180" value="-40"></label>
       <label class="row" id="wireRow">Síť polygonů<input type="checkbox" id="wire"></label>
@@ -281,6 +271,12 @@
     </form>
   </dialog>
 </main>
+
+<div class="seg" id="look" role="group" aria-label="Styl obrazu">
+  <label title="Komiksová kresba tuší s plochými barvami a černými stíny"><input type="radio" name="look" value="comic" checked><span>2D</span></label>
+  <label title="Černobílá mědirytina jako z knihy 18. století"><input type="radio" name="look" value="engraving"><span>Rytina</span></label>
+  <label title="Čtyřbarvotisk z pravidelných tiskových bodů"><input type="radio" name="look" value="raster"><span>Rastr</span></label>
+</div>
 <script type="module" src="/app/main.js"></script>
 </body>
 </html>

@@ -18,7 +18,6 @@ export class Eyes {
   constructor(shape, life) {
     this.life = life;
     this.color = { value: new THREE.Color() };
-    this.realism = { value: 0 }; // 0 = výrazné oči pro kreslený styl, 1 = tlumené podle skutečného oka
     for (const data of shape.meshes) {
       if (data === shape.skin) continue;
       const center = new THREE.Box3().setFromArray(data.position0).getCenter(new THREE.Vector3());
@@ -34,7 +33,6 @@ export class Eyes {
       shader.uniforms.motion = this.life.motion;
       shader.uniforms.gaze = this.life.gaze;
       shader.uniforms.irisColor = this.color;
-      shader.uniforms.realism = this.realism;
       shader.uniforms.inked = inked;
       shader.uniforms.eyeCenter = { value: center };
       shader.uniforms.keyLight = KEY_LIGHT;
@@ -48,7 +46,7 @@ export class Eyes {
           #endif
           vToCamera = transpose(toWorld) * (cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz);
           vToLight = transpose(toWorld) * keyLight;`);
-      shader.fragmentShader = `uniform vec4 motion; uniform vec2 gaze; uniform vec3 irisColor; uniform float realism; uniform float inked;\nvarying vec3 vEye;\nvarying vec3 vToCamera;\nvarying vec3 vToLight;
+      shader.fragmentShader = `uniform vec4 motion; uniform vec2 gaze; uniform vec3 irisColor; uniform float inked;\nvarying vec3 vEye;\nvarying vec3 vToCamera;\nvarying vec3 vToLight;
         float fibre(float a, float n, float seed) {
           // Náhodná světlost vlákna, plynulá a navazující dokola.
           float x = (a / 6.2831853 + 0.5) * n;
@@ -66,15 +64,11 @@ export class Eyes {
         vec3 slide = view - eye * dot(view, eye);
         irisDir = normalize(irisDir - slide * 0.1 * (1.0 - smoothstep(0.9, 1.15, r)));
         r = acos(clamp(irisDir.z, -1.0, 1.0)) / ${IRIS.toFixed(2)};
-        // Skutečná duhovka má průměr asi 12 mm, kreslená je o něco větší.
-        r *= mix(1.0, 1.12, realism);
         float soft = clamp(fwidth(r), 0.02, 0.3);
         float around = atan(irisDir.y, irisDir.x);
         float fibres = fibre(around, 46.0, 1.0) * 0.6 + fibre(around + r * 0.15, 90.0, 7.0) * 0.4;
-        // Duhovka pohlcuje víc světla, než kolik ukazuje vybraný odstín, a barvu má méně sytou.
-        vec3 pigment = mix(irisColor, mix(vec3(dot(irisColor, vec3(0.2126, 0.7152, 0.0722))), irisColor, 0.68) * 0.62, realism);
-        vec3 iris = pigment * (0.38 + 1.05 * fibres);
-        iris = mix(iris, iris * 1.5 + 0.02 * (1.0 - realism), 1.0 - smoothstep(0.40, 0.74, r));
+        vec3 iris = irisColor * (0.38 + 1.05 * fibres);
+        iris = mix(iris, iris * 1.5 + 0.02, 1.0 - smoothstep(0.40, 0.74, r));
         iris *= mix(1.0, 0.22, smoothstep(0.82, 1.0, r)); // tmavý okraj duhovky
         // Rohovka soustředí světlo na stranu duhovky odvrácenou od něj (kaustika).
         vec3 lightIn = normalize(vToLight);
@@ -85,7 +79,6 @@ export class Eyes {
         white *= 1.0 - vec3(0.11,0.19,0.17) * smoothstep(0.12,0.38, lowerLid);
         white *= 1.0 - 0.35 * exp(-max(0.0, r - 1.0) * 9.0); // tmavší limbus přechází do bělma
         white *= 1.0 + 0.06 * (fibre(atan(eye.y, eye.x), 30.0, 3.0) - 0.5) * smoothstep(1.4, 2.2, r); // jemné žilky
-        white *= mix(vec3(1.0), vec3(0.8, 0.77, 0.75), realism); // bělmo není bílé, prosvítají jím cévy
         diffuseColor.rgb = mix(iris, white, smoothstep(1.0 - soft, 1.0 + soft, r));
         // Víčka a řasy vrhají na oko stín: shora nejvíc, trochu i v koutcích a dole.
         diffuseColor.rgb *= 1.0 - 0.80 * smoothstep(-0.09, 0.42, eye.y + 0.43 * motion.x + eye.x * eye.x * 0.16);

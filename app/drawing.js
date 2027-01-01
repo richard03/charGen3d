@@ -1,4 +1,4 @@
-// Kreslený vzhled: scéna se vykreslí do textury a teprve celý obraz se „domaluje“.
+// Společný základ kreslených stylů: scéna se vykreslí do textury, z hloubky se najdou obrysy a comic.js obraz domaluje.
 // Díky tomu platí pro všechny materiály včetně vlastních shaderů pleti, vlasů a látek.
 import * as THREE from 'three';
 
@@ -21,6 +21,16 @@ varying vec2 vUv;
 
 float viewZ(vec2 uv) {
   return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far);
+}
+`;
+
+export const noise = /* glsl */`
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)),
+                          dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 `;
 
@@ -102,87 +112,11 @@ void main() {
   gl_FragColor = vec4(edge, line.y, 0.0, 1.0);
 }`;
 
-const fragmentShader = /* glsl */`${common}
-uniform sampler2D tInk;
-// Pracujeme s vnímaným jasem. Prahy v lineárním prostoru by slily oči,
-// obočí a stíny do jedné šedé plochy.
-vec3 colorAt(vec2 uv) {
-  vec3 c = texture2D(tColor, uv).rgb;
-  #ifdef TONE_MAPPING
-  c = toneMapping(c);
-  #endif
-  return sqrt(clamp(c, 0.0, 1.0));
-}
-float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-
-// Vyhlazení jen na obrysu. Souvislé čáře vrátíme plné krytí v místech,
-// kde jediný pixel prosvítá. Oči a rty mimo masku zůstávají ostré.
-float coverage(float center) {
-  vec2 x = vec2(texel.x, 0.0), y = vec2(0.0, texel.y);
-  vec4 neighbors = vec4(texture2D(tInk, vUv-x).r, texture2D(tInk, vUv+x).r,
-                        texture2D(tInk, vUv-y).r, texture2D(tInk, vUv+y).r);
-  float sum = dot(neighbors, vec4(1.0));
-  float bridge = max(min(neighbors.x, neighbors.y), min(neighbors.z, neighbors.w));
-  float edge = max(center, bridge * smoothstep(1.8, 2.8, sum));
-  edge = smoothstep(0.08, 0.92, edge * 0.55 + sum * 0.1125);
-  return edge;
-}
-
-vec3 shade(vec3 base, float z, float proximity) {
-  float y = luma(base);
-  vec3 sum = base * 2.0;
-  float weight = 2.0;
-  float surround = 0.0;
-  vec2 gradient = vec2(0.0);
-  for (int i = 0; i < 8; i++) {
-    float angle = float(i) * 0.78539816;
-    vec2 stepUV = vec2(cos(angle), sin(angle)) * texel * ink;
-    // Bilaterální filtr zachová kontrast zorniček, víček i úst.
-    vec3 c = colorAt(vUv + 0.68 * stepUV);
-    vec3 diff = c - base;
-    float w = exp2(-95.0 * dot(diff, diff));
-    sum += c * w;
-    weight += w;
-    // Pozadí nesmí přebírat kontrast kůže přes siluetu (druhý tmavý lem).
-    vec2 uv = vUv + 1.9 * stepUV;
-    float dz = abs(viewZ(uv) - z);
-    float neighbor = mix(luma(colorAt(uv)), y, smoothstep(0.045, 0.11, dz));
-    surround += neighbor / 8.0;
-    gradient += vec2(cos(angle), sin(angle)) * (neighbor - y) * 0.25;
-  }
-
-  vec3 col = sum / weight;
-  float light = luma(col);
-  float x = light * 4.5;
-  float band = (floor(x) + smoothstep(0.41, 0.59, fract(x))) / 4.5;
-  float level = mix(light, band, 0.76);
-  // Tmavá strana lokálního kontrastu tvoří barevnou kresbu uvnitř obličeje.
-  float accent = smoothstep(0.025, 0.17, surround - y + 0.24 * length(gradient));
-  level += 0.45 * (y - light) + 0.24 * clamp(y - surround, -0.2, 0.2);
-  col = vec3(level) + 1.23 * (col - light);
-  col *= mix(vec3(0.88, 0.87, 0.98), vec3(1.04, 1.0, 0.96), smoothstep(0.18, 0.8, light));
-  col *= 1.0 - 0.69 * accent * (1.0 - proximity);
-  return clamp(col, 0.0, 1.0);
-}
-
-void main() {
-  vec2 mask = texture2D(tInk, vUv).rg;
-  float edge = coverage(mask.x);
-  vec3 base = colorAt(vUv);
-  float z = viewZ(vUv);
-  vec3 col = z >= far * 0.99 ? base : shade(base, z, mask.y);
-  col = mix(col, vec3(0.065, 0.045, 0.065), edge);
-  gl_FragColor = linearToOutputTexel(vec4(col * col, 1.0));
-}`;
-
-export class Toon {
+export class Drawing {
   /** Kolikrát jemněji se kreslí, než je vidět. @type {number} */ oversample;
 
-  // plain: čím se kreslí, když je kreslený styl vypnutý.
-  constructor(renderer, plain = renderer) {
+  constructor(renderer) {
     this.renderer = renderer;
-    this.plain = plain;
-    this.enabled = false;
     this.target = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: 4,
@@ -205,9 +139,6 @@ export class Toon {
     this.depthPass = pass(depthShader, u);
     this.maskPass = pass(maskShader, { ...u, tSurface: { value: this.ink.texture } });
     this.expandPass = pass(expandShader, { ...u, tMask: { value: this.mask.texture } });
-    this.finishPass = pass(fragmentShader, {
-      ...u, tColor: { value: this.target.texture }, tInk: { value: this.ink.texture },
-    });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.maskPass);
     this.quad.frustumCulled = false;
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -221,8 +152,8 @@ export class Toon {
     this.maskPass.defines = { FAR: '' };
   }
 
-  // Linka asi 2–3 CSS pixely, na velké obrazovce o něco silnější.
-  lineWidth(h, ratio) { return ratio * THREE.MathUtils.clamp(h / ratio / 350, 2.6, 3.0); }
+  // Tloušťka linky v bodech, na velké obrazovce o něco silnější.
+  lineWidth(h, ratio) { return ratio * THREE.MathUtils.clamp(h / ratio / 290, 2.4, 4); }
 
   prepare(camera) {
     const { renderer } = this;
@@ -249,16 +180,5 @@ export class Toon {
     this.draw(this.depthPass, this.ink);
     this.draw(this.maskPass, this.mask);
     this.draw(this.expandPass, this.ink);
-  }
-
-  render(scene, camera) {
-    const { renderer } = this;
-    if (!this.enabled) return this.plain.render(scene, camera);
-    this.prepare(camera);
-    renderer.setRenderTarget(this.target);
-    renderer.render(scene, camera);
-    this.uniforms.unproject?.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
-    this.outline();
-    this.draw(this.finishPass, null);
   }
 }

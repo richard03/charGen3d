@@ -6,21 +6,19 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// --eyes [--toon]: detail víček zepředu, ze strany a při mrknutí.
+// --eyes: detail víček zepředu, ze strany a při mrknutí.
 const eyes = process.argv.includes('--eyes');
 const randomFaces = process.argv.includes('--random');
 const outer = process.argv.includes('--outer');
-const cartoon = outer || process.argv.includes('--toon');
-const comics = process.argv.includes('--2d') || process.argv.includes('--drawn') || process.argv.includes('--moods'); // styl 2D místo realistického
 const clothes = process.argv.includes('--clothes');
 const noses = process.argv.includes('--nose');
-// --smile: úsměv od klidu po nejsilnější zblízka, zepředu a ze tří čtvrtin; s --toon a --2d v daném stylu.
+// --smile: úsměv od klidu po nejsilnější zblízka, zepředu a ze tří čtvrtin.
 const smiles = process.argv.includes('--smile');
-// --drawn: kresba obličeje pro styl 2D: každý díl zvlášť, náhodné postavy bez ní a s ní, úsměv a mrknutí. Styl 2D se zapne sám.
+// --drawn: kresba obličeje pro styl 2D: každý díl zvlášť, náhodné postavy bez ní a s ní, úsměv a mrknutí.
 const drawings = process.argv.includes('--drawn');
-// --moods: tahy vrásek podle věku a nálady a strniště ve stylu 2D. Styl 2D se zapne sám.
+// --moods: tahy vrásek podle věku a nálady a strniště ve stylu 2D.
 const moods = process.argv.includes('--moods');
-// --faces="popis|popis": portréty s dopočítaným líčením a barvami, jak je uvidí uživatel; s --toon kresleně.
+// --faces="popis|popis": portréty s dopočítaným líčením a barvami, jak je uvidí uživatel.
 const faces = process.argv.find(arg => arg.startsWith('--faces='))?.slice(8).split('|');
 // --close přiblíží paže a trup. --body nebo --body="popis|popis": celé postavy v klidu, jak je drží mozek, zepředu, ze tří čtvrtin, z boku a zezadu.
 const bodyArg = process.argv.find(arg => arg === '--body' || arg.startsWith('--body='));
@@ -30,25 +28,19 @@ const bodies = bodyArg && (bodyArg.slice(7) || ['', 'Mohutná postava', 'Hubená
 const listArg = (name) => { const arg = process.argv.find(a => a === name || a.startsWith(name + '=')); return arg && arg.slice(name.length + 1).split('|').filter(Boolean); };
 const cuts = listArg('--hair'), beards = listArg('--beard');
 const zoom = process.argv.includes('--zoom');
-const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (cuts || beards ? 'dist/hair' : bodies ? 'dist/bodies' : outer ? 'dist/outer' : cartoon ? 'dist/toon' : clothes ? 'dist/clothes' : noses ? 'dist/noses' : smiles ? 'dist/smile' : drawings ? 'dist/drawn' : moods ? 'dist/moods' : 'dist/faces');
+const output = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (cuts || beards ? 'dist/hair' : bodies ? 'dist/bodies' : outer ? 'dist/outer' : clothes ? 'dist/clothes' : noses ? 'dist/noses' : smiles ? 'dist/smile' : drawings ? 'dist/drawn' : moods ? 'dist/moods' : 'dist/faces');
 mkdirSync(output, { recursive: true });
 // Přístup ke scéně je součástí pouze tohoto testovacího serveru.
 const comparison = `
 renderer.setAnimationLoop(null);
-if (toon.enabled || !comic.enabled || grid.visible || !$('input[name=look][value=comic]').checked ||
+if (comic.medium !== 'comic' || !$('input[name=look][value=comic]').checked ||
     tris.body !== 1500 || tris.face !== 1500 || tris.hair !== 4000 || tris.clothes !== 4000 ||
     $('[data-tris=face][type=number]').valueAsNumber !== tris.face) {
   throw Error('Výchozí styl nebo počet trojúhelníků');
 }
-$('input[name=look][value=real]').click();
-if (toon.enabled || comic.enabled || !grid.visible) throw Error('Přepnutí realistického stylu');
-if (${cartoon}) {
-  document.querySelector('input[name=look][value=toon]').click();
-  if (!toon.enabled || grid.visible) throw Error('Přepnutí kresleného stylu');
-}
-if (${comics}) {
-  document.querySelector('input[name=look][value=comic]').click();
-  if (toon.enabled || !comic.enabled || grid.visible) throw Error('Přepnutí stylu 2D');
+for (const look of ['engraving', 'raster', 'comic']) {
+  $('input[name=look][value=' + look + ']').click();
+  if (comic.medium !== look) throw Error('Přepnutí stylu ' + look);
 }
 window.checkSliders = async () => {
   await refresh();
@@ -179,7 +171,7 @@ window.compareClothes = async (who, mode) => {
     for (const [row,angle] of [0,Math.PI/2,Math.PI,-Math.PI/2].entries()) {
       camera.position.set(Math.sin(angle)*4.4,0,Math.cos(angle)*4.4).add(target);
       camera.lookAt(target);
-      toon.render(scene,camera);
+      comic.render(scene,camera);
       ctx.drawImage(canvas,i*w,row*h,w,h);
     }
   }
@@ -221,7 +213,7 @@ window.compareBodies = async (who) => {
     for (const [row,angle] of [0,Math.PI/4,Math.PI/2,Math.PI].entries()) {
       camera.position.set(Math.sin(angle)*away,0.1,Math.cos(angle)*away).add(target);
       camera.lookAt(target);
-      toon.render(scene,camera);
+      comic.render(scene,camera);
       ctx.drawImage(canvas,i*w,32+row*h,w,h);
     }
   }
@@ -276,7 +268,7 @@ window.compareHair = async (who, mode) => {
     for (const [row,angle] of (beard ? [0, 0.75, Math.PI/2] : [0.35, Math.PI/2, Math.PI*0.82]).entries()) {
       camera.position.set(Math.sin(angle)*distance,0.03,Math.cos(angle)*distance).add(target);
       camera.lookAt(target);
-      toon.render(scene,camera);
+      comic.render(scene,camera);
       ctx.drawImage(canvas,x,y+26+row*h,w,h);
     }
   }
@@ -332,7 +324,7 @@ window.compareNoses = async (who) => {
       for (const [view, angle] of [0, Math.PI / 2].entries()) {
         camera.position.set(Math.sin(angle)*0.4,0,Math.cos(angle)*0.4).add(target);
         camera.lookAt(target);
-        toon.render(scene,camera);
+        comic.render(scene,camera);
         ctx.drawImage(canvas,label + (i * 2 + view) * w,32 + row * h,w,h);
       }
       for (const mesh of body.skins) mesh.material = material;
@@ -377,7 +369,7 @@ window.compareRandom = async (who) => {
       target.y += 0.021;
       camera.position.set(0,0,0.69).add(target);
       camera.lookAt(target);
-      toon.render(scene,camera);
+      comic.render(scene,camera);
       ctx.drawImage(canvas,col*w,y+32,w,h);
     }
   }
@@ -385,7 +377,7 @@ window.compareRandom = async (who) => {
 };
 window.compareSmiles = async (who) => {
   sex = who;
-  setTris(toon.enabled || comic.enabled ? DEFAULT_TRIS : LEVELS.at(-1));
+  setTris(DEFAULT_TRIS);
   const sets = [['30 let', 0], ['30 let', 0.5], ['30 let', 1], ['30 let. Plné rty', 1], ['30 let. Úzké rty. Široká ústa', 1], ['65 let', 1]];
   const w = 330, h = 330;
   const sheet = document.createElement('canvas');
@@ -413,7 +405,7 @@ window.compareSmiles = async (who) => {
       target.z += down;
       camera.position.set(Math.sin(angle)*distance,0,Math.cos(angle)*distance).add(target);
       camera.lookAt(target);
-      toon.render(scene,camera);
+      comic.render(scene,camera);
       ctx.drawImage(canvas,i*w,32+row*h,w,h);
     }
   }
@@ -496,7 +488,7 @@ window.compareDrawings = async (who, mode) => {
     target.y += 0.008;
     camera.position.set(Math.sin(angle)*0.46,0,Math.cos(angle)*0.46).add(target);
     camera.lookAt(target);
-    toon.render(scene,camera);
+    comic.render(scene,camera);
     const x = i % per * w, y = Math.floor(i / per) * (h + 20);
     ctx.fillText(label,x+w/2,y+14);
     ctx.drawImage(canvas,x,y+20,w,h);
@@ -541,7 +533,7 @@ window.compareMoods = async (who, mode) => {
     target.y -= 0.01;
     camera.position.set(Math.sin(angle)*0.5*away,0,Math.cos(angle)*0.5*away).add(target);
     camera.lookAt(target);
-    toon.render(scene,camera);
+    comic.render(scene,camera);
     const x = i % per * w, y = Math.floor(i / per) * (h + 20);
     ctx.fillText(label,x+w/2,y+14);
     ctx.drawImage(canvas,x,y+20,w,h);
@@ -550,13 +542,13 @@ window.compareMoods = async (who, mode) => {
 };
 window.compareFaces = async (who, mode) => {
   sex = who;
-  setTris(toon.enabled || comic.enabled ? DEFAULT_TRIS : LEVELS.at(-1));
+  setTris(DEFAULT_TRIS);
   const motion = mode === 'turn';
   const lids = mode === 'eyes';
   const pixelRatio = renderer.getPixelRatio();
   if (motion) renderer.setPixelRatio(who === 'male' ? 2 : 1);
     const custom = ${JSON.stringify(faces ?? null)};
-  const labels = custom ?? (lids ? ['35 let', 'mandlové oči', 'kulaté oči', 'přivřené oči'] : motion ? ['35 let'] : mode === 'toon' ? ['25 let', '55 let', '85 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
+  const labels = custom ?? (lids ? ['35 let', 'mandlové oči', 'kulaté oči', 'přivřené oči'] : motion ? ['35 let'] : mode === 'character' ? ['výrazně femininní obličej', 'androgynní obličej', 'výrazně maskulinní obličej']
     : ['20 let', '35 let', '50 let', '65 let', '80 let', '90 let']);
   const w = lids ? 360 : 290, h = lids ? 180 : 352;
   const sheet = document.createElement('canvas');
@@ -572,7 +564,7 @@ window.compareFaces = async (who, mode) => {
   camera.aspect = w/h;
   camera.updateProjectionMatrix();
   for (const [i,label] of labels.entries()) {
-    const cut = mode === 'hair' || toon.enabled ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
+    const cut = mode === 'hair' ? 'Sestřih. Hnědé vlasy.' : 'Holá hlava.';
     const read = readDescription((who === 'male' ? 'Muž. ' : 'Žena. ') + label + (custom ? '.' : '. ' + cut), who);
     setCharacter(custom ? completeCharacter(read.character, who, read.ops, i + 1) : read.character);
     await refresh();
@@ -597,7 +589,7 @@ window.compareFaces = async (who, mode) => {
       const distance = lids ? 0.079 : motion ? 0.68 - row * 0.002 : 0.68;
       camera.position.set(Math.sin(angle)*distance,0,Math.cos(angle)*distance).add(target);
       camera.lookAt(target);
-      toon.render(scene,camera);
+      comic.render(scene,camera);
       if (motion) ctx.drawImage(canvas,(row%4)*w,32+Math.floor(row/4)*h,w,h);
       else ctx.drawImage(canvas,i*w,32+row*h,w,h);
     }
@@ -664,7 +656,7 @@ try {
   if (!noses && !smiles && !drawings && !moods && !bodies && !faces && !cuts && !beards) await evaluate(clothes ? 'checkClothes()' : 'checkSliders()');
   if (outer) await evaluate('checkHeadwear()');
   if (drawings) await evaluate('checkDrawing()');
-  const modes = moods ? ['mood', 'drawn', 'stubble'] : drawings ? ['parts', 'people'] : cuts || beards ? [...(cuts ? ['hair'] : []), ...(beards ? ['beard'] : [])] : faces ? [cartoon ? 'toon' : 'hair'] : bodies ? ['body'] : randomFaces ? ['random'] : eyes ? ['eyes'] : outer ? ['low'] : cartoon ? ['toon', 'turn', 'low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : smiles ? ['smile'] : ['age', 'character', 'hair', 'clay'];
+  const modes = moods ? ['mood', 'drawn', 'stubble'] : drawings ? ['parts', 'people'] : cuts || beards ? [...(cuts ? ['hair'] : []), ...(beards ? ['beard'] : [])] : faces ? ['hair'] : bodies ? ['body'] : randomFaces ? ['random'] : eyes ? ['eyes'] : outer ? ['low'] : clothes ? ['detail', 'low'] : noses ? ['nose'] : smiles ? ['smile'] : ['age', 'character', 'hair', 'clay'];
   const only = process.argv.find(arg => arg === '--male' || arg === '--female')?.slice(2);
   for (const sex of only ? [only] : beards && !cuts ? ['male'] : ['female', 'male']) for (const mode of modes) {
     if (['beard', 'stubble'].includes(mode) && sex === 'female') continue;
