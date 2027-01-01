@@ -4,7 +4,7 @@ Aplikace se skládá ze šesti částí. Pět je samostatných balíčků, kter�
 
 | Modul | Obsah | Potřebuje |
 |---|---|---|
-| `@chargen/common` | Společné nástroje, které o postavě nic nevědí: zjednodušování sítí na daný počet trojúhelníků, text bez diakritiky | – |
+| `@chargen/common` | Společné funkce, které za běhu potřebuje víc modulů a které o postavě nic nevědí: zjednodušování sítí na daný počet trojúhelníků, text bez diakritiky, textura povrchu pleti a látek | – |
 | `@chargen/character` | 3D model postavy bez oblečení (tělo, obličej, vlasy, kostra), pohyb, příkazy, nálada a povaha, pózy, slovní popis, JSON, barvy postavy, export GLB, soubory modelů | common |
 | `@chargen/clothes` | Šatník, střihy, simulace látky, barvy a materiály oblečení, jeho popis a JSON | character, common |
 | `@chargen/scene` | 3D scéna s postavami, výběr a chůze klikáním, popis scény v JSON | character |

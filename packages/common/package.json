@@ -2,7 +2,7 @@
   "name": "@chargen/common",
   "version": "0.1.0",
   "private": true,
-  "description": "Společné nástroje modulů: zjednodušování sítí a čtení textu",
+  "description": "Společné funkce modulů: zjednodušování sítí, čtení textu a textura povrchu",
   "type": "module",
   "exports": "./index.js",
   "dependencies": {

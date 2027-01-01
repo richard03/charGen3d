@@ -8,7 +8,14 @@ V adresáři projektu spusťte `npm ci` a pak `npm run dev`. Testy spustíte př
 
 ## Moduly
 
-Postava (i s chováním), oblečení, scéna a jejich společné nástroje jsou samostatné balíčky v `packages/`, které jde použít i v jiných projektech. Náhodné generátory jsou ve složce `generators/`, každý v samostatném souboru. Uživatelské rozhraní je v `app/`. Závislosti a ukázky použití popisuje [packages/README.md](packages/README.md).
+Postava (i s chováním), oblečení, scéna a jejich společné funkce jsou samostatné balíčky v `packages/`, které jde použít i v jiných projektech. Náhodné generátory jsou ve složce `generators/`, každý v samostatném souboru. Uživatelské rozhraní je v `app/`. Závislosti a ukázky použití popisuje [packages/README.md](packages/README.md).
+
+Součástí aplikace nejsou dvě složky, které slouží jen při vývoji:
+
+- `tools/`: nástroje spouštěné na počítači vývojáře, tedy kontrolní snímky z Chromu (`compare_faces.mjs`), výroba předloh z portrétů (`portraits/`) a ukládání hlášených problémů (`reports/`).
+- `tests/`: testy, všechny najednou je pouští `tests/run_all.mjs`.
+
+Funkce, kterou za běhu potřebuje víc balíčků, patří do `packages/common`, ne do `tools/`.
 
 ## Scéna
 
