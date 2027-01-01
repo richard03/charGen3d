@@ -1,11 +1,14 @@
 // Šířka čela, výška lícních kostí a zkušební ženský obličej na obou sítích používaných v prohlížeči.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FACE_TRIAL } from '../packages/character/src/face/face.js';
 import { Rig } from '../packages/character/src/skeleton/rig.js';
 import { appearance } from '../packages/character/src/body/age.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
+import { DRAWN } from '../packages/character/src/face/drawn.js';
+import { LIMIT, noseShade } from '../tools/portraits/nose.mjs';
 import { describe, readDescription } from '../packages/character/src/text/describe.js';
 
 assert.equal(describe(readDescription('Diamantový obličej.', 'female').character), 'Diamantový obličej.');
@@ -97,5 +100,52 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   FACE_TRIAL.codex = false;
   apply('');
   assert.ok(position.array.every((v, i) => v === base[i]));
+}
+
+// Tlustá žena: končetiny a krk zesílí víc než u muže, bedra se vyplní a hýždě z nich příliš nevystupují.
+{
+  const load = async (sex) => {
+    const data = await fs.readFile(new URL(`../packages/character/src/body/models/body_${sex}_lod0.glb`, import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '');
+    const meshes = [];
+    scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
+    return new BodyShape(new Rig(scene, meshes.find((m) => m.geometry.attributes.position.count > 1000)), meshes, sex);
+  };
+  const [man, woman] = [await load('male'), await load('female')];
+  const radius = (body, name) => body.byName.get(name).plan.radius[1];
+  man.apply({ fat: 1 }); woman.apply({ fat: 1 });
+  for (const name of ['upperarm_l', 'lowerarm_l', 'thigh_l', 'calf_l', 'neck_01']) assert.ok(radius(woman, name) > radius(man, name) + 0.05, `tlustá žena má tenké ${name}`);
+  // Hloubka prohnutí: o kolik jsou hýždě dál vzadu než nejhlubší místo beder.
+  const hollow = (fat) => {
+    woman.apply({ fat });
+    const { position } = woman.skin, pelvis = woman.byName.get('pelvis').next.y;
+    const back = (low, high) => { const rows = []; for (let y = low; y < high; y += 0.02) { let z = Infinity; for (let i = 0; i < position.count; i++) if (Math.abs(position.getY(i) - pelvis - y) < 0.015 && Math.abs(position.getX(i)) < 0.1) z = Math.min(z, position.getZ(i)); if (z < Infinity) rows.push(z); } return rows; };
+    return Math.max(...back(0.05, 0.25)) - Math.min(...back(-0.15, 0.05));
+  };
+  const [slim, fat] = [hollow(0), hollow(1)];
+  console.log(`prohnutí zad: štíhlá ${(1000 * slim).toFixed(0)} mm, tlustá ${(1000 * fat).toFixed(0)} mm`);
+  assert.ok(fat < slim + 0.005, `tlustá žena má prohnutá záda (${fat} proti ${slim})`);
+}
+
+// Kresba nosu nemá jednu půlku v plné černi, na jiné tváři by vypadala jako šmouha.
+{
+  const file = await fs.readFile(new URL('../packages/character/src/face/drawn.png', import.meta.url));
+  const [W, H] = [file.readUInt32BE(16), file.readUInt32BE(20)];
+  assert.deepEqual([...file.subarray(24, 29)], [8, 2, 0, 0, 0], 'atlas je osmibitové RGB bez prokládání');
+  const parts = [];
+  for (let at = 8; at < file.length;) { const size = file.readUInt32BE(at); if (file.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(file.subarray(at + 8, at + 8 + size)); at += size + 12; }
+  const raw = inflateSync(Buffer.concat(parts)), line = W * 3, pixels = new Uint8Array(line * H);
+  for (let y = 0; y < H; y++) for (let x = 0, type = raw[y * (line + 1)]; x < line; x++) {
+    const o = y * line + x, a = x > 2 ? pixels[o - 3] : 0, b = y ? pixels[o - line] : 0, c = x > 2 && y ? pixels[o - line - 3] : 0;
+    const p = a + b - c, [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+    pixels[o] = raw[y * (line + 1) + 1 + x] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][type];
+  }
+  const { WIDTH: w, HEIGHT: h, COLUMNS } = DRAWN;
+  for (let n = 0; n < 92; n++) {
+    const c = Math.floor(n / 3), cell = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cell[y * w + x] = pixels[((Math.floor(c / COLUMNS) * h + y) * W + (c % COLUMNS) * w + x) * 3 + n % 3];
+    const [left, right] = noseShade(cell, w);
+    assert.ok(Math.abs(left - right) <= LIMIT, `nos p${n + 1} má šmouhu na jedné straně (${left} a ${right} bodů)`);
+  }
 }
 console.log('Obličej v pořádku');

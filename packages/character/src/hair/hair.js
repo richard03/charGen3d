@@ -476,10 +476,27 @@ export class Hair {
     this.strandMaps.map.value = this.painting.map;
     this.strandMaps.flow.value = this.painting.flowMap;
     this.painting.clear();
-    this.painting.convert(this, source, builder);
+    this.painting.convert(this, source, builder, this.beardRoots(beard));
     this.painting.upload();
     // Objem je už tak hrubý a drží na něm textura, při zjednodušení zůstane stejně jako plášť na hlavě.
     this.under = Uint8Array.from(builder.shell, (shell, i) => (shell === PAINTED ? 1 : under[i] ?? 0));
+  }
+
+  // Objem vousů sahá až tam, kde prameny vyrůstají. Vrátí funkci, která bod nad horním okrajem vousů přitiskne ke kůži,
+  // aby okraj neodstával. Dál od okraje a pod bradou, kde vousy visí, nechá bod být.
+  beardRoots(beard) {
+    const { surface } = this;
+    const areas = beardAreas(beard);
+    const d = vec();
+    return (p) => {
+      d.subVectors(p, surface.center);
+      const [x, y, z] = surface.sample(surface.rest, 3, d, [0, 0, 0]);
+      const skin = surface.sample(surface.radius, 1, d, [0])[0] + 0.0006 * surface.scale;
+      const far = d.length();
+      const free = Math.max(smoothstep(beardDistance(beard, areas, x, y, z), 0.001, 0.013), 1 - smoothstep(y, -0.124, -0.11));
+      if (far > skin) p.copy(surface.center).addScaledVector(d, lerp(skin, far, free) / far);
+      return p;
+    };
   }
 
   // Upraví vrcholy podle toho, kolik pramenů se kreslí: zbylé jsou širší (strands), hranaté provazce tlustší (ropes)

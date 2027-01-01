@@ -1,7 +1,15 @@
 import { separate } from '../packages/character/src/hair/separate.js';
 import { crownFill, sleekness } from '../packages/character/src/hair/strands.js';
 import assert from 'node:assert/strict';
-import { BufferAttribute, Matrix4, Vector3 } from 'three';
+import fs from 'node:fs';
+import { BufferAttribute, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Rig } from '../packages/character/src/skeleton/rig.js';
+import { BodyShape } from '../packages/character/src/body/shape.js';
+import { Hair } from '../packages/character/src/hair/hair.js';
+import { beardDistance } from '../packages/character/src/hair/areas.js';
+import { PAINTED } from '../packages/character/src/hair/painted.js';
+import { readDescription } from '../packages/character/src/text/describe.js';
 import { BodyField } from '../packages/character/src/hair/collide.js';
 
 const attribute = (values) => new BufferAttribute(new Float32Array(values), 3);
@@ -54,4 +62,55 @@ assert.ok(crownFill([0, 0.09, 0.07]) < 0.01 && crownFill([0.08, 0.02, 0]) < 0.01
 // Rovné vlasy leží hladce a mají rovnou hranu, vlnité, rozcuchané a krátké ne.
 assert.ok(sleekness({ curl: 0, messy: 0.2 }, true) > 0.9);
 for (const [hair, loose] of [[{ curl: 0.35, messy: 0.2 }, true], [{ curl: 0, messy: 0.9 }, true], [{ curl: 0, messy: 0.2 }, false]]) assert.equal(sleekness(hair, loose), 0);
-console.log('Kolize vlasů v pořádku');
+
+// Účes a vousy na skutečné hlavě. Kresbu pramenů nahradí plné plátno, objem vousů se tak postaví celý.
+const pen = new Proxy({}, { set: () => true, get: (_, key) => (/ImageData$/.test(key)
+  ? (...args) => { const [width, height] = args.slice(-2); return { width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) }; } : () => pen) });
+globalThis.document = /** @type {any} */ ({ createElement: () => ({ getContext: () => pen }) });
+async function hairOf(sex, text, params = {}) {
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(fs.readFileSync(new URL(`../packages/character/src/body/models/body_${sex}_lod0.glb`, import.meta.url))).buffer, '');
+  const meshes = [];
+  scene.traverse((m) => { if (m.isSkinnedMesh) meshes.push(m); });
+  const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000), rig = new Rig(scene, skin), shape = new BodyShape(rig, meshes, sex);
+  shape.apply(params);
+  const hair = new Hair({ sex, skins: [skin], rig, shape }, new MeshStandardMaterial(), null);
+  hair.build(readDescription(text, sex).character.groom, shape.params);
+  return hair;
+}
+// Prameny od pěšinky padají na svou stranu. Přes střed krku žádný neprojde.
+for (const text of ['Žena. Dlouhé vlnité vlasy s pěšinkou uprostřed.', 'Žena. Dlouhé rozcuchané vlasy.']) {
+  const { full: { parts, position }, mesh: { geometry: { attributes: { shell } } }, surface: { center } } = await hairOf('female', text);
+  let seen = 0;
+  for (const { from, rows, cols, base } of parts) {
+    if (cols !== 2 || base || shell.getX(from) < 0.5 || shell.getX(from) > 3.5) continue;
+    const end = (from + rows * 2 - 1) * 3;
+    if (position[end + 1] > center.y - 0.2) continue;
+    seen++;
+    let side = 0; // strana, na které pramen míjí tvář a krk
+    for (let r = 0; r < rows; r++) {
+      const i = (from + r * 2) * 3;
+      if (position[i + 1] > center.y - 0.03 || position[i + 2] < center.z || Math.abs(position[i] - center.x) < 0.02) continue;
+      const now = Math.sign(position[i] - center.x);
+      assert.ok(!side || now === side, `${text} Pramen přešel krkem na druhou stranu.`);
+      side = now;
+    }
+  }
+  assert.ok(seen > 50, `${text} Jen ${seen} dlouhých pramenů.`);
+}
+// Vousy vyrůstají z brady: horní okraj objemu leží na kůži, i když brada ustupuje.
+for (const params of [{}, { profile: 0.48, chinForward: 0.44, lowerLip: -0.26 }]) {
+  const hair = await hairOf('male', 'Muž. Kozí bradka.', params);
+  const { surface, mesh: { geometry: { attributes: { position, shell } } } } = hair, d = new Vector3();
+  let rim = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (shell.getX(i) !== PAINTED) continue;
+    d.fromBufferAttribute(position, i).sub(surface.center);
+    const [x, u, z] = surface.sample(surface.rest, 3, d, [0, 0, 0]);
+    if (u < -0.108 || beardDistance({ soul: 0.25 }, ['goatee'], x, u, z) > 0.001) continue;
+    const gap = d.length() - surface.sample(surface.radius, 1, d, [0])[0];
+    rim++;
+    assert.ok(gap < 0.0015 * surface.scale, `okraj vousů odstává ${(1000 * gap).toFixed(1)} mm`);
+  }
+  assert.ok(rim > 5, `okraj vousů má jen ${rim} bodů`);
+}
+console.log('Vlasy a vousy v pořádku');

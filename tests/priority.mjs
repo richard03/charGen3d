@@ -62,6 +62,17 @@ for (const sex of ['male', 'female']) {
     };
     assert.ok(Math.min(...wrists('gloves')) > Math.max(...wrists(under)), `${sex}: rukavice má přednost před rukávem (${under})`);
   }
+  // Plášť visí přes ruce v rukavicích, ne pod nimi: na předloktí je před nimi a střihl se až na ně.
+  wardrobe.update([piece('cape'), piece('gloves', undefined, { cuff: 'long' }), piece('shoes')]);
+  {
+    const { lift } = wardrobe.parts.get('gloves').geometry.attributes, outer = wardrobe.parts.get('cape:tube').geometry.attributes.lift;
+    const all = (a, get) => Array.from({ length: a.count }, (_, i) => a[get](i));
+    const hands = Math.max(...all(lift, 'getX').map((x, i) => x + Math.max(0, lift.getW(i) - 1)));
+    assert.ok(Math.max(...all(outer, 'getX')) > hands, `${sex}: rukavice má přednost před pláštěm`);
+    const room = (outfit) => { wardrobe.update(outfit); return Math.max(...wardrobe.parts.get('cape:tube').cloth.body.offset); };
+    const gloves = piece('gloves', undefined, { cuff: 'long' });
+    assert.ok(room([piece('cape'), gloves]) > room([piece('cape')]) + 0.002, `${sex}: plášť o rukavicích neví`);
+  }
   // Opasek v pase má přednost před šosy, které se pod ním nadouvají.
   wardrobe.update([piece('gambeson'), piece('mail'), piece('belt')]);
   const strap = wardrobe.parts.get('belt').geometry, { center } = strap.userData;

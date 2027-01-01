@@ -108,6 +108,8 @@ function bonePlan(name, p, sex) {
   const [fat, muscle] = sex === 'female' ? [lean(p.fat, 0.36), lean(p.muscle, 0.36)] : [p.fat, p.muscle];
   const base = name.replace(/_[lr]$/, '').replace(/_twist_\d+$/, '');
   const waist = Math.min(0, belly);
+  // Ženský základ má končetiny a krk tenčí, se stejným přírůstkem jako u muže by tlusté ženě zůstaly hubené.
+  const full = (male, female) => (sex === 'female' ? female : male);
   const limb = (f, fMinus, m, length = 1) => ({
     // Nejširší část předloktí a lýtka leží blíž lokti a kolenu.
     peak: base === 'calf' || base === 'lowerarm' ? 0.34 : base === 'thigh' ? 0.41 : 0.5,
@@ -124,7 +126,7 @@ function bonePlan(name, p, sex) {
       1 + pick(fat, 0.26, 0.15) + pick(muscle, 0.2, 0.08) + chest * 0.2);
     case 'neck_01': {
       // Delší krk než o pětinu už nevypadá lidsky (dřívějších +60 je teď doraz).
-      const plan = limb([0.3, 0.32, 0.22], [0.14, 0.18, 0.12], [0.32, 0.32, 0.18], 1 + pick(p.neckLength, 0.21, 0.25));
+      const plan = limb(full([0.3, 0.32, 0.22], [0.48, 0.5, 0.3]), [0.14, 0.18, 0.12], [0.32, 0.32, 0.18], 1 + pick(p.neckLength, 0.21, 0.25));
       for (const i of [0, 1, 2]) plan.radius[i] += pick(p.neckWidth, [0.3, 0.42, 0.3][i], [0.1, 0.26, 0.2][i]);
       return plan;
     }
@@ -132,15 +134,15 @@ function bonePlan(name, p, sex) {
     // ±8 % pokrývá zhruba 1. až 99. percentil, tedy skutečně malou i velkou hlavu.
     case 'head': return { uniform: 1 + p.head * 0.08 };
     case 'clavicle': return limb([0.22, 0.28, 0.32], [0.11, 0.15, 0.2], [0.2, 0.3, 0.34], 1 + shoulders * 0.2 + pick(muscle, 0.06, 0.03));
-    case 'upperarm': return limb([0.36, 0.46, 0.24], [0.25, 0.31, 0.14], [0.34, 0.5, 0.18], armLength);
-    case 'lowerarm': return limb([0.24, 0.28, 0.08], [0.14, 0.23, 0.1], [0.2, 0.36, 0.1], armLength);
+    case 'upperarm': return limb(full([0.36, 0.46, 0.24], [0.6, 0.9, 0.52]), [0.25, 0.31, 0.14], [0.34, 0.5, 0.18], armLength);
+    case 'lowerarm': return limb(full([0.24, 0.28, 0.08], [0.5, 0.5, 0.14]), [0.14, 0.23, 0.1], [0.2, 0.36, 0.1], armLength);
     case 'thigh': {
-      const plan = limb([0.36, 0.4, 0.2], [0.2, 0.28, 0.13], [0.24, 0.33, 0.14], legLength);
+      const plan = limb(full([0.36, 0.4, 0.2], [0.42, 0.5, 0.46]), [0.2, 0.28, 0.13], [0.24, 0.33, 0.14], legLength);
       plan.radius[0] += hips * 0.12;
       plan.radius[1] += hips * 0.06;
       return plan;
     }
-    case 'calf': return limb([0.2, 0.28, 0.1], [0.12, 0.23, 0.09], [0.13, 0.32, 0.08], legLength);
+    case 'calf': return limb(full([0.2, 0.28, 0.1], [0.44, 0.54, 0.22]), [0.12, 0.23, 0.09], [0.13, 0.32, 0.08], legLength);
     case 'foot': case 'ball': return { uniform: 1 + p.legs * 0.04 };
     case 'root': return { uniform: 1 };
     default: return { uniform: 1 + pick(fat, 0.07, 0.04) + pick(muscle, 0.09, 0.02) }; // ruka a prsty
@@ -378,6 +380,9 @@ export class BodyShape {
     const belly = Math.max(0, p.belly);
     const bulge = belly * (0.082 - 0.026 * fat) + fat * 0.038;
     const joint = this.byName.get('head').pos;
+    // Tuk na zádech ženy: bedra se vyplní a hýždě porostou dozadu méně než do stran, jinak by záda vypadala prohnutá.
+    const plump = this.sex === 'female' ? fat : 0;
+    const pelvis = this.byName.get('pelvis').pos;
     // Šíje: silný krk je vzadu osvalený (trapézový sval), prohlubeň mezi zády a týlem se vyplní,
     // takže záda přecházejí do hlavy skoro rovně. Nejvíc v nejhlubším místě šíje, kousek nad krční kostí.
     const neck = this.byName.get('neck_01').pos;
@@ -473,6 +478,12 @@ export class BodyShape {
         nz += g;
         ny -= g * 0.07;
         nx += g * side * 0.48;
+      }
+      if (plump && trunk) {
+        const behind = 1 - smoothstep(z - navel.z, -0.02, 0.05);
+        const loin = (y - navel.y - 0.03) / 0.085;
+        const seat = (y - pelvis.y + 0.05) / 0.085;
+        nz += plump * behind * (0.02 * Math.exp(-seat * seat) - 0.03 * trunk * Math.exp(-loin * loin - (x / 0.15) ** 2));
       }
       if (nape) {
         // Dolů k ramenům se sval rozšiřuje a slábne pomaleji, nahoru pod týlem končí rychle.

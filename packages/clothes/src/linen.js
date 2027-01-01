@@ -354,6 +354,9 @@ function layered(outfit) {
     outfit = outfit.filter((g) => g !== gloves);
     outfit.splice(outfit.findIndex((g) => g.item === 'armor'), 0, gloves);
   }
+  // Plášť visí přes ruce i s rukavicemi.
+  const cape = outfit.find((g) => g.item === 'cape');
+  if (cape) outfit = [...outfit.filter((g) => g !== cape), cape];
   // Dlouhá košile by zpod šorcu koukala.
   if (outfit.some((g) => g.item === 'armor' && g.extent !== 'body')) outfit = outfit.map((g) => (g.item === 'shirt' && ['hip', 'above'].includes(g.length) && !g.tucked ? { ...g, length: 'waist' } : g));
   const shoes = outfit.find((g) => g.item === 'shoes');

@@ -116,14 +116,19 @@ function wind(points, curl, random, s) {
   });
 }
 
+const APART = 0.07; // m, o kolik se smí do stran rozcházet konce pramenů, které se slepí
 // Přikloní pramen k nejbližšímu vůdčímu, nebo z něj vůdčí udělá. Kudrny má celá skupina společné.
 function lead(leaders, points, { kind, radius, gather, curl, random, s }) {
   const root = points[0].p;
+  const tip = points.at(-1).p;
   let leader = null;
   let least = radius;
   for (const other of leaders) {
-    const d = other.kind === kind ? other.root.distanceTo(root) : Infinity;
-    if (d < least) [leader, least] = [other, d];
+    if (other.kind !== kind) continue;
+    const d = other.root.distanceTo(root);
+    // U pěšinky rostou těsně vedle sebe prameny, které padají na opačné strany. Přikloněný by prošel hlavou a krkem.
+    const end = other.path.at(-1);
+    if (d < least && Math.hypot(end.x - tip.x, end.z - tip.z) < APART * s) [leader, least] = [other, d];
   }
   if (!leader) {
     const path = points.map(({ p }) => p.clone());
