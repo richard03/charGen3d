@@ -90,7 +90,7 @@ export const drawnUniforms = 'uniform sampler2D drawnMap; uniform float drawnCel
  * Jemné vrásky si nechají svou barvu: styl 2D by z nich udělal černé čárky a tečky. Značku nese alfa pokožky (SOFT = jen barva).
  */
 export const SOFT_MARK = 0.95;
-// Zbytek kreslené tváře: tahy jsou plné, ale zlomy sítě se v ní nekreslí, protože všechny rýhy už má kresba.
+/** Značka v alfě pro zbytek kreslené tváře: tahy jsou plné, ale zlomy sítě se v ní nekreslí, protože všechny rýhy už má kresba. */
 export const DRAWN_MARK = 0.98;
 export const drawnMark = `gl_FragColor.a = mix(gl_FragColor.a, mix(${f(DRAWN_MARK)}, ${f(SOFT_MARK)}, clamp(drawnSoft, 0.0, 1.0)), inked * step(0.5, drawnOn));`;
 export const drawnFace = `
