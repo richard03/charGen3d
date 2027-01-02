@@ -104,7 +104,8 @@ export const drawnFace = `
       float area[6];
       area[4] = 1.0 - smoothstep(212.0, 236.0, Y);
       float left = 1.0 - area[4];
-      area[0] = left * (1.0 - smoothstep(296.0, 316.0, Y)) * (1.0 - smoothstep(200.0, 228.0, X));
+      float seam = 12.0 * (1.0 - smoothstep(95.0, 125.0, X)); // vnitřní konec obočí sahá níž
+      area[0] = left * (1.0 - smoothstep(296.0 + seam, 316.0 + seam, Y)) * (1.0 - smoothstep(200.0, 228.0, X));
       left -= area[0];
       float wing = mix(44.0, 94.0, smoothstep(400.0, 480.0, Y));
       area[2] = left * (1.0 - smoothstep(wing - 5.0, wing + 5.0, X)) * (1.0 - smoothstep(540.0, 560.0, Y));
@@ -116,7 +117,8 @@ export const drawnFace = `
       // Kolik z kresby zůstane: vrásky na čele, pod očima a na lících zesilují s věkem a směrem k uším se vytrácejí.
       // Obočí, řasy, nos a linka rtů nesou výraz, ty jsou vždy plné.
       float grown = smoothstep(0.0, 0.9, skinDetail.y);
-      float lips = (1.0 - smoothstep(100.0, 125.0, X)) * smoothstep(555.0, 570.0, Y) * (1.0 - smoothstep(655.0, 680.0, Y));
+      // Jen linka mezi rty a obrys rtů. Rýhy od nosu ke koutkům a od koutků dolů jsou vrásky.
+      float lips = (1.0 - smoothstep(78.0, 100.0, X)) * smoothstep(572.0, 584.0, Y) * (1.0 - smoothstep(655.0, 680.0, Y));
       float strength[6];
       strength[0] = mix(mix(0.45, 0.8, grown), 1.0, smoothstep(28.0, 60.0, X));
       strength[1] = mix(1.0, mix(0.4, 0.68, grown), smoothstep(382.0, 402.0, Y));
@@ -128,7 +130,7 @@ export const drawnFace = `
       float soft[6];
       soft[0] = 1.0 - smoothstep(28.0, 60.0, X);
       soft[1] = max(smoothstep(360.0, 376.0, Y), 1.0 - smoothstep(62.0, 80.0, X));
-      soft[2] = 1.0 - smoothstep(462.0, 484.0, Y);
+      soft[2] = max(1.0 - smoothstep(462.0, 484.0, Y), smoothstep(70.0, 82.0, X));
       soft[3] = 1.0;
       soft[4] = 1.0;
       soft[5] = 1.0 - lips;

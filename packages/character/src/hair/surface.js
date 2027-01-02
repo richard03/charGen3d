@@ -43,6 +43,7 @@ export class HeadSurface {
     this.point = new Float32Array(COLS * ROWS * 3);
     this.normal = new Float32Array(COLS * ROWS * 3);
     this.radius = new Float32Array(COLS * ROWS);
+    this.shift = new Float32Array(COLS * ROWS * 2);
     this.project();
   }
 
@@ -146,7 +147,48 @@ export class HeadSurface {
       const ear = Math.min(1, 0.079 / Math.max(1e-6, Math.abs(x))); // uši vlasy neodtlačí, jen jimi vykukují
       this.radius[o] = Math.hypot(this.point[o * 3] - this.center.x, this.point[o * 3 + 1] - this.center.y, this.point[o * 3 + 2] - this.center.z) * ear;
     }
+    this.measureShift();
     this.measureTorso();
+  }
+
+  // Sloupec a řádek mapy, na které ukazuje směr d.
+  cellOf(d) {
+    const row = (Math.acos(clamp(d.y / (Math.hypot(d.x, d.y, d.z) || 1), -1, 1)) / THETA) * (ROWS - 1);
+    return [(Math.atan2(d.x, d.z) / (Math.PI * 2)) * COLS, row];
+  }
+
+  // Mapa je uspořádaná podle směrů na klidové hlavě. Tvar postavy ale místa posouvá i do stran: brada protáhlého obličeje
+  // leží o centimetr níž. shift říká pro směr na skutečné hlavě, o kolik sloupců a řádků vedle je jeho místo v mapě.
+  measureShift() {
+    const moved = new Float32Array(this.shift.length);
+    const d = new THREE.Vector3();
+    for (let o = 0; o < this.radius.length; o++) {
+      const [col, row] = this.cellOf(d.fromArray(this.point, o * 3).sub(this.center));
+      const [col0, row0] = this.cellOf(d.fromArray(this.rest, o * 3).setY(this.rest[o * 3 + 1] + this.eyeY).sub(this.center0));
+      const turn = col - col0;
+      const around = smoothstep(Math.min(row, row0), 4, 12); // u temene se sloupce sbíhají
+      moved[o * 2] = clamp(turn - Math.round(turn / COLS) * COLS, -6, 6) * around;
+      moved[o * 2 + 1] = clamp(row - row0, -14, 14);
+    }
+    // Vyhlazení srovná záhyby uší a nozder, kde by se místa předbíhala.
+    for (let pass = 0; pass < 3; pass++) {
+      const from = moved.slice();
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) for (let k = 0; k < 2; k++) {
+        const at = (dr, dc) => from[(clamp(r + dr, 0, ROWS - 1) * COLS + ((c + dc + COLS) % COLS)) * 2 + k];
+        moved[(r * COLS + c) * 2 + k] = (at(0, 0) * 2 + at(-1, 0) + at(1, 0) + at(0, -1) + at(0, 1)) / 6;
+      }
+    }
+    // Hledá se místo, které po posunu padne do daného směru.
+    const out = [0, 0];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      let [x, y] = [0, 0];
+      for (let i = 0; i < 8; i++) {
+        this.sampleAt(moved, 2, (c - x + COLS) % COLS, clamp(r - y, 0, ROWS - 1.001), out);
+        x = (x + out[0]) / 2;
+        y = (y + out[1]) / 2;
+      }
+      this.shift.set([x, y], (r * COLS + c) * 2);
+    }
   }
 
   // Krk, ramena, hrudník a záda zepředu a zezadu.
@@ -206,12 +248,19 @@ export class HeadSurface {
     this.back = back;
   }
 
-  // Bilineární čtení z mapy hlavy podle směru.
+  // Bilineární čtení z mapy hlavy podle směru na skutečné hlavě.
   sample(array, size, d, out) {
-    const len = Math.hypot(d.x, d.y, d.z) || 1;
-    const row = clamp((Math.acos(clamp(d.y / len, -1, 1)) / THETA) * (ROWS - 1), 0, ROWS - 1.001);
-    const col = ((Math.atan2(d.x, d.z) / (Math.PI * 2) + 1) % 1) * COLS;
-    return this.sampleAt(array, size, col, row, out);
+    const [x, y] = this.cellOf(d);
+    const col = (x + COLS) % COLS;
+    const row = clamp(y, 0, ROWS - 1.001);
+    this.sampleAt(this.shift, 2, col, row, two);
+    return this.sampleAt(array, size, (col - two[0] + COLS) % COLS, clamp(row - two[1], 0, ROWS - 1.001), out);
+  }
+
+  // Totéž podle směru na klidové hlavě.
+  sampleRest(array, size, d, out) {
+    const [x, y] = this.cellOf(d);
+    return this.sampleAt(array, size, (x + COLS) % COLS, clamp(y, 0, ROWS - 1.001), out);
   }
 
   sampleAt(array, size, col, row, out) {
@@ -263,6 +312,7 @@ export class HeadSurface {
 
 const scratch = new THREE.Vector3();
 const one = [0];
+const two = [0, 0];
 
 function average(array, k) {
   let sum = 0;

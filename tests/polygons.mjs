@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Rig } from '../packages/character/src/skeleton/rig.js';
+import { BodyShape } from '../packages/character/src/body/shape.js';
 import { simplify } from '../packages/common/src/mesh/simplify.js';
 import { countRegions } from '../packages/common/src/mesh/triangles.js';
 import { findCrossings } from '../packages/common/src/mesh/layers.js';
@@ -36,6 +40,33 @@ const size = (geometry) => geometry.index.count / 3;
     }
     assert.ok([...edges.values()].every((n) => n % 2 === 0), 'Síť zůstala uzavřená');
   }
+}
+
+// Holá lebka zůstane kulatá i s málo trojúhelníky: temeno a týl se nesmí zploštit na velké rovné plochy.
+{
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(fs.readFileSync(new URL('../packages/character/src/body/models/body_male_lod0.glb', import.meta.url))).buffer, '');
+  const meshes = [];
+  scene.traverse((m) => { if (/** @type {any} */ (m).isSkinnedMesh) meshes.push(m); });
+  const skin = meshes.find((m) => m.geometry.attributes.position.count > 1000), shape = new BodyShape(new Rig(scene, skin), meshes, 'male');
+  shape.apply({});
+  const { position0, index, regions = shape.regions } = shape.skin, { y } = shape.face.eye, { uv } = skin.geometry.attributes;
+  const { position, normal } = shape.detailSource(skin, 7000);
+  const all = countRegions(index.array, regions);
+  const [out] = await simplify([{ index: new Uint32Array(index.array), position, attributes: normal, weights: [0.3, 0.3, 0.3], uv: uv.array, region: regions, targets: [all[0], 1500] }]);
+  // Jak hluboko pod původním povrchem leží středy stran a ploch.
+  const center = new THREE.Vector3(0, y + 0.03, 0.045), ray = new THREE.Ray(center), hit = new THREE.Vector3();
+  const top = [];
+  for (let i = 0; i < position0.length; i += 3) if (regions[i / 3] && position0[i + 1] > y + 0.06) top.push(new THREE.Vector3().fromArray(position0, i));
+  const faces = [];
+  for (let i = 0; i < out.length; i += 3) if (regions[out[i]] && [0, 1, 2].some((k) => position0[out[i + k] * 3 + 1] > y + 0.03)) faces.push([0, 1, 2].map((k) => new THREE.Vector3().fromArray(position0, out[i + k] * 3)));
+  let worst = 0;
+  for (let i = 0; i < top.length; i += Math.ceil(top.length / 400)) {
+    ray.direction.copy(top[i]).sub(center).normalize();
+    let far = 0;
+    for (const [a, b, c] of faces) if (ray.intersectTriangle(a, b, c, false, hit)) far = Math.max(far, hit.distanceTo(center));
+    if (far) worst = Math.max(worst, top[i].distanceTo(center) - far);
+  }
+  assert.ok(worst > 0 && worst < 0.005, `lebka je zploštělá o ${(1000 * worst).toFixed(1)} mm`);
 }
 
 // Oděvy sdílejí jeden rozpočet, žádný kus nezmizí a plný počet se dá vrátit.

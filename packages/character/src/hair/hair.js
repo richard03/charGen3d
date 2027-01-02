@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { separate } from './separate.js';
 import { BodyField } from './collide.js';
 import { HeadSurface, curve } from './surface.js';
-import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
+import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, JAWLINE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
 import { addFaces, planBase, planStrands } from './detail.js';
 import { crownFill, crownLift, sleekness, tucked, growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache, growWisps, looseEnds } from './strands.js';
 import { hairMaterial } from './material.js';
@@ -483,7 +483,8 @@ export class Hair {
   }
 
   // Objem vousů sahá až tam, kde prameny vyrůstají. Vrátí funkci, která bod nad horním okrajem vousů přitiskne ke kůži,
-  // aby okraj neodstával. Dál od okraje a pod bradou, kde vousy visí, nechá bod být.
+  // aby okraj neodstával. Dál od okraje a pod bradou, kde vousy visí, nechá bod být. grown říká, jak daleko bod od okraje je:
+  // 0 u kořínků, kde vousy přecházejí do kůže bez obrysu, 1 v plném objemu.
   beardRoots(beard) {
     const { surface } = this;
     const areas = beardAreas(beard);
@@ -493,9 +494,13 @@ export class Hair {
       const [x, y, z] = surface.sample(surface.rest, 3, d, [0, 0, 0]);
       const skin = surface.sample(surface.radius, 1, d, [0])[0] + 0.0006 * surface.scale;
       const far = d.length();
-      const free = Math.max(smoothstep(beardDistance(beard, areas, x, y, z), 0.001, 0.013), 1 - smoothstep(y, -0.124, -0.11));
-      if (far > skin) p.copy(surface.center).addScaledVector(d, lerp(skin, far, free) / far);
-      return p;
+      const inside = beardDistance(beard, areas, x, y, z);
+      const free = Math.max(smoothstep(inside, 0.002, 0.02), 1 - smoothstep(y, -0.124, -0.11));
+      // Síť objemu je hrubá a na vyklenuté bradě by ležela pod kůží, v ploše proto zůstane kousek nad ní.
+      const over = skin + 0.003 * smoothstep(inside, 0.001, 0.008) * surface.scale;
+      p.copy(surface.center).addScaledVector(d, Math.max(over, lerp(skin, far, free)) / far);
+      const grown = Math.max(smoothstep(inside, 0.004, 0.022), 1 - smoothstep(y - curve(JAWLINE, azimuth(x, z)), 0.01, 0.024));
+      return { p, grown };
     };
   }
 
@@ -732,7 +737,7 @@ export class Hair {
         this.drape(column, plan, { level: level + 0.045 + cut[c] * (0.012 + 0.05 * hair.messy) * rough, extra, body: bodyOf, hair, ridge: ridge[c], c });
       } else if (plan.fringe) {
         // Ofina: plášť pokračuje přes čelo až nad oči.
-        const low = lerp(0.064, 0.036, hair.fringe) + cut[c] * 0.006 + (az > 0.55 ? 0.012 : 0);
+        const low = lerp(0.064, 0.036, hair.fringe) + (cut[c] * 0.006 + (az > 0.55 ? 0.012 : 0)) * (1 - sleekness(hair, loose)); // učesaná je zastřižená vodorovně
         for (let i = 1; i <= extra; i++) {
           const k = Math.min(1, i / 2);
           const { p, n } = this.spot(phi, this.rowAt(phi, lerp(plan.to, low, k)));

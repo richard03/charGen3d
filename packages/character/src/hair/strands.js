@@ -233,6 +233,16 @@ function tuck(h, points, level, length) {
   }
 }
 
+// Zastřihne pramen přesně ve výšce level. Bez toho by každý končil o kus jinde, podle toho, kam mu vyšel krok.
+function cutAt(points, level, surface) {
+  const i = points.findIndex(({ u }, k) => k > 0 && u < level);
+  if (i < 0) return;
+  const [a, b] = [points[i - 1], points[i]];
+  b.p.lerpVectors(a.p, b.p, clamp((a.u - level) / (a.u - b.u || 1), 0.02, 1));
+  b.u = (b.p.y - surface.eye.y) / surface.scale;
+  points.length = i + 1;
+}
+
 // Zmenší počet bodů pramene, začátek a konec zůstanou.
 function thin(points, count) {
   if (points.length <= count + 1) return points;
@@ -337,7 +347,7 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
     const jitter = 1 + (random() - 0.5) * (0.25 + 0.6 * hair.messy);
     let reach = knot || ring || short ? lerp(0.05, 0.09, random()) : free ? 1.3 : Math.max(0.005 + 0.004 * left, length * fade * jitter * lerp(0.3, 1, left));
     if (fringe) reach = Math.max(reach, 0.12);
-    const level = fringe ? lerp(0.058, 0.026, hair.fringe) + (random() - 0.5) * (0.008 + 0.02 * hair.messy) + 0.012 * smoothstep(az, 0.45, 0.72)
+    const level = fringe ? lerp(0.058, 0.026, hair.fringe) + (random() - 0.5) * (0.008 + 0.02 * hair.messy) * (1 - 0.9 * sleek) + 0.012 * smoothstep(az, 0.45, 0.72) * (1 - sleek)
       : (loose ? bottom : nape ?? 0) + (random() - 0.35) * (0.02 + 0.08 * hair.messy) * (1 - 0.85 * sleek) + (hair.fringe && loose ? 0.16 * hair.messy * high * random() : 0);
     if (free && !fringe && (q.y < level + 0.012 || (az > 1.7 && q.y < 0.005))) continue; // pod hranou střihu, nebo schované pod padajícími vlasy
     // Kolik smí krátké vlasy přesáhnout přes vlasovou linii.
@@ -369,10 +379,11 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
       stop: (c, u, far, p) => {
         if (knot) return p.distanceTo(knot.p) < 0.016 * s;
         if (ring) return Math.abs(c[1] - 0.078) < 0.012;
-        if (free || fringe) return u < level;
+        if (free || fringe) return u < level - (fringe && sleek > 0.5 ? 0.015 : 0);
         return c[1] < scalpLine(hair, Math.atan2(c[0], c[2] - 0.045)) - over;
       },
     });
+    if (fringe && sleek > 0.5) cutAt(points, level, surface);
     if (points.length < 3) continue;
     if (free) { soften(points); tuck(h, points, level, length); }
     const moving = free && points.some((point) => point.hang);
@@ -382,7 +393,7 @@ export function growStrands(h, hair, { length, part, loose, bottom, body, knots,
     ribbon(h, thin(points, moving ? (curls ? 18 : 11) : knot || short ? 6 : fringe || curls ? 8 : 5), {
       width: (knot || ring || short ? 0.0042 : lerp(0.0028, 0.0062, smoothstep(reach, 0.01, 0.12))) * lerp(0.3, 1, left ** 1.5) * (0.7 + 0.6 * random()) * s,
       tone: lerp(0.72, 1.06, rank) * (0.86 + 0.28 * random()),
-      spine, u: random(), tilt: (random() - 0.5) * (0.5 + hair.messy) * (1 - 0.8 * sleek), blunt: free ? sleek : 0, smooth: sleek, shell: 1 + Math.floor(rank * 2.99), flat: Boolean(knot || ring || short), hug: Boolean(knot || ring || short || sleek > 0.5), coil: curls && !knot && !ring,
+      spine, u: random(), tilt: (random() - 0.5) * (0.5 + hair.messy) * (1 - 0.8 * sleek), blunt: free || fringe ? sleek : 0, smooth: sleek, shell: 1 + Math.floor(rank * 2.99), flat: Boolean(knot || ring || short), hug: Boolean(knot || ring || short || sleek > 0.5), coil: curls && !knot && !ring,
       swayOf: moving ? ({ hang, u }) => (hang ? clamp((edgeOf - u) * 1.8, 0.001, 0.8) : 0) : null,
     });
   }
@@ -773,6 +784,7 @@ export function growBeardStrands(h, beard) {
   beardBase(h, beard, areas, lengths, only, spine);
   // Vedle koutků už vousy rostou dolů a spojí knír s bradou.
   const lip = (x, u) => beard.mustache > 0 && u > -0.0735 && Math.abs(x) < 0.029 && areas.some((a) => a === 'full' || a === 'circle');
+  const bare = !beard.mustache && areas.includes('full'); // bez kníru zůstanou holé i koutky
   for (let i = 0; i < tries; i++) {
     const phi = (random() * 2 - 1) * 1.47;
     const az = Math.abs(phi);
@@ -780,6 +792,7 @@ export function growBeardStrands(h, beard) {
     const inside = beardDistance(beard, areas, q.x, q.y, q.z);
     const seed = random();
     if (inside < -0.002 + 0.006 * seed) continue; // řídký okraj místo ostré hrany
+    if (bare && q.y > -0.088 && Math.abs(q.x) < 0.043) continue;
     const over = lip(q.x, q.y);
     if (over && beard.mustache > 0.1 && random() < 0.65) continue; // tvar kníru dokreslí growMustache
     const side = smoothstep(az, 0.4, 1);
@@ -802,7 +815,7 @@ export function growBeardStrands(h, beard) {
       gap: (k) => 0.0005 + bulk * (0.15 + 0.95 * rank) * smoothstep(k, 0, 0.45) + (over ? 0.0022 * k : 0),
       falls: (c) => reach > 0.012 && azimuth(c[0], c[2]) < 1.05 && c[1] < curve(JAWLINE, azimuth(c[0], c[2])) + 0.016,
       // Ústa zůstávají volná.
-      stop: (c) => c[2] > 0.05 && mouthGap(Math.abs(c[0]), c[1]) < -0.0012,
+      stop: (c) => c[2] > 0.05 && (mouthGap(Math.abs(c[0]), c[1]) < -0.0012 || (bare && c[1] > -0.086 && Math.abs(c[0]) < 0.036)),
     });
     const long = reach > 0.06;
     if (long) for (const [k, point] of points.entries()) point.p.x = lerp(point.p.x, surface.center.x, lerp(0.3, 0.1, round) * (k / points.length) ** 2 * (point.hang ? 1 : 0));
@@ -849,7 +862,7 @@ export function growMustache(h, beard) {
     const size2 = Math.hypot(dx, du) || 1;
     const [ax, au] = [(x - (du / size2) * across * half * bulk) * wide, u + (dx / size2) * across * half * bulk];
     const dir = vec(ax * sign, au - 0.03, Math.sqrt(Math.max(0, 0.107 ** 2 - (ax * 0.75) ** 2)));
-    const skin = vec().fromArray(surface.sample(surface.point, 3, dir, [0, 0, 0]));
+    const skin = vec().fromArray(surface.sampleRest(surface.point, 3, dir, [0, 0, 0]));
     const n = dir.normalize();
     const over = beard.jaw && beard.jaw > 0.1 ? 0.0025 : 0; // nad plnovousem musí knír vystoupit
     return { p: skin.addScaledVector(n, (0.0006 + over + out * bulk * rank * Math.sqrt(Math.max(0.05, 1 - across * across * 0.8))) * s), n: n.clone() };

@@ -122,6 +122,30 @@ for (const params of [{}, { profile: 0.48, chinForward: 0.44, lowerLip: -0.26 }]
   }
   assert.ok(rim > 5, `okraj vousů má jen ${rim} bodů`);
 }
+// Mapa hlavy najde správné místo i na upravené hlavě. Jinak by vousy na protáhlé bradě vyrůstaly o centimetr níž a brada by z nich trčela.
+{
+  const { surface } = await hairOf('male', 'Muž. Plnovous.', { faceLength: 0.66, profile: 0.79, mouthDepth: 0.45, chinLength: 0.31, headWidth: 0.58 }), d = new Vector3();
+  let worst = 0;
+  for (let o = 0; o < surface.radius.length; o++) {
+    const [x, u, z] = surface.rest.slice(o * 3, o * 3 + 3);
+    if (Math.abs(x) > 0.02 || u < -0.11 || u > -0.088 || z < 0.1) continue;
+    const found = surface.sample(surface.rest, 3, d.fromArray(surface.point, o * 3).sub(surface.center), [0, 0, 0]);
+    worst = Math.max(worst, Math.abs(found[1] - u));
+  }
+  assert.ok(worst > 0 && worst < 0.004, `místo na bradě se najde o ${(1000 * worst).toFixed(1)} mm vedle`);
+}
+// Hladká ofina je zastřižená vodorovně, i po stranách.
+{
+  const { full: { parts, position }, mesh: { geometry: { attributes: { shell } } }, surface } = await hairOf('female', 'Žena. Dlouhé rovné vlasy s ofinou.'), ends = [];
+  for (const { from, rows, cols, base } of parts) {
+    if (cols !== 2 || base || shell.getX(from) < 0.5 || shell.getX(from) > 3.5) continue;
+    const i = (from + rows * 2 - 1) * 3, u = (position[i + 1] - surface.eye.y) / surface.scale;
+    if (u > 0 && u < 0.07 && position[i + 2] > surface.center.z + 0.06 && Math.abs(position[i]) < 0.05) ends.push(u);
+  }
+  ends.sort((a, b) => a - b);
+  const [low, high] = [0.05, 0.95].map((k) => ends[Math.floor(ends.length * k)]);
+  assert.ok(ends.length > 20 && high - low < 0.006, `konce ofiny (${ends.length}) jsou od ${(1000 * low).toFixed(0)} do ${(1000 * high).toFixed(0)} mm nad očima`);
+}
 console.log('Vlasy a vousy v pořádku');
 
 // Posuvníky, které na účesu nemají co měnit, panel vypne.

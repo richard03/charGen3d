@@ -8,7 +8,7 @@ import { hairTextures } from './textures.js';
  * Styl 2D: značka vlasů v průhlednosti barevného obrazu (viz app/comic.js). Prameny mají jinou než copy a plášť,
  * u kterých se kreslí i záhyby. Mezi hodnotami musí zůstat odstup kvůli vyhlazeným hranám.
  */
-export const HAIR_MARK = { spike: 0.1, strand: 0.35, rope: 0.6 };
+export const HAIR_MARK = { spike: 0.1, root: 0.25, strand: 0.35, rope: 0.6 }; // root: okraj, kde vousy vyrůstají z kůže, ten obrys nemá
 
 const CUT = 0.6; // od jakého krytí bitmapy kreslí vlasy neprůhledné jádro
 
@@ -114,7 +114,7 @@ export function hairMaterial(kind, { hairAge, sway, strandMaps, headCenter }) {
       }
       diffuseColor.a *= strand.a;`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-      ${soft ? '' : `gl_FragColor.a = mix(gl_FragColor.a, vShell > 4.5 && vShell < 8.5 ? ${HAIR_MARK.spike} : vShell > 0.5 ? ${HAIR_MARK.strand} : ${HAIR_MARK.rope}, inked);`}`)
+      ${soft ? '' : `gl_FragColor.a = mix(gl_FragColor.a, vShell > 4.5 && vShell < 8.5 ? ${HAIR_MARK.spike} : isPainted ? mix(${HAIR_MARK.root}, ${HAIR_MARK.strand}, smoothstep(0.35, 0.9, vCard.y)) : vShell > 0.5 ? ${HAIR_MARK.strand} : ${HAIR_MARK.rope}, inked);`}`)
       // Rub pláště je vidět hlavně v záhybech, kde se plášť přeloží. Svítí se proto jako líc, jinak by záhyby
       // byly tmavé zuby. Vnitřek účesu tmavý zůstane, ten ztmavuje barva vrcholů.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>

@@ -353,6 +353,14 @@ export class FaceShape {
       dy += p.mouthCorners * 0.006 * mouth * step(ax, 0.3 * corner, corner) * fade(ax, corner + 0.002, corner + 0.02);
     }
 
+    // Vystouplá ústa posouvají celou horní čelist, tedy i spodek nosu s křídly a špičkou. Ke kořeni nosu posun vyzní.
+    if (p.mouthDepth > 0 && z > 0.09 && u < 0 && u > lip - 0.005) {
+      const base = step(u, lip, lip + 0.012) * (1 - step(u, tip + 0.004, -0.004)) * fade(ax, 0.02, 0.045);
+      // Plochý nos by v ní jinak zapadl, zmenšuje ho proto jen zčásti.
+      const flat = Math.max(0, -p.noseSize) * 0.009 * step(below, -0.004, 0.032) * fade(below, 0.039, 0.054) * fade(ax, 0.005, 0.024) * step(z, 0.105, 0.125);
+      dz += p.mouthDepth * (0.006 * base + 0.45 * flat);
+    }
+
     // Líce, čelist a brada
     if (u < 0.03 && z > 0) {
       const bone = this.boneLift * bell(ax, 0.056, 0.022) * bell(below, 0.023, this.boneWidth) * step(z, 0.04, 0.085);

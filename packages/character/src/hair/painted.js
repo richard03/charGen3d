@@ -66,7 +66,7 @@ export class BeardPainting {
     return Object.assign(new THREE.CanvasTexture(g.canvas), { flipY: false, colorSpace: THREE.SRGBColorSpace });
   }
 
-  // source: síť s prameny, target: síť, do které přijde objem a okrajové prameny, settle: přitiskne okraj objemu ke kůži.
+  // source: síť s prameny, target: síť, do které přijde objem a okrajové prameny, settle: přitiskne okraj objemu ke kůži, viz beardRoots.
   convert(h, source, target, settle) {
     const { surface } = h;
     const s = surface.scale;
@@ -140,9 +140,9 @@ export class BeardPainting {
       const [x, y] = [Math.cos(phi) * at, Math.sin(phi) * at];
       const angle = at * WIDE;
       const d = w.clone().multiplyScalar(Math.cos(angle)).addScaledVector(right, Math.cos(phi) * Math.sin(angle)).addScaledVector(v, Math.sin(phi) * Math.sin(angle));
-      const p = settle(center.clone().addScaledVector(d, radius(x, y) + 0.0004 * s));
+      const { p, grown } = settle(center.clone().addScaledVector(d, radius(x, y) + 0.0004 * s));
       spots.push([x, y]);
-      target.vertex(p, x * 0.49 + 0.5, y * 0.49 + 0.5, h.hairColor, 1, spine(p), 0, 0, PAINTED, 0);
+      target.vertex(p, x * 0.49 + 0.5, y * 0.49 + 0.5, h.hairColor, 1, spine(p), 0, 0, PAINTED, 0, 0, grown);
     }
     const used = (corners) => {
       for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {

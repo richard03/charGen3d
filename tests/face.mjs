@@ -9,6 +9,7 @@ import { appearance } from '../packages/character/src/body/age.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { DRAWN } from '../packages/character/src/face/drawn.js';
 import { LIMIT, noseShade } from '../tools/portraits/nose.mjs';
+import { browDirt } from '../tools/portraits/brow.mjs';
 import { keepDrawing, randomDrawing } from '../generators/index.js';
 import { DRAWING } from '../packages/character/src/face/drawn.js';
 import { ageOf } from '../packages/character/src/body/age.js';
@@ -112,6 +113,14 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   apply('zapadlá ústa');
   assert.ok(position.getZ(upperLip) < base[upperLip * 3 + 2] - (sex === 'male' ? 0.007 : 0.005), // ženská ústa jsou o něco hlouběji už v klidu
      `${sex}: horní ret zapadlých úst ${base[upperLip * 3 + 2] - position.getZ(upperLip)}`);
+  // Vystouplá ústa vezmou s sebou celou horní čelist, tedy i špičku nosu. Kořen nosu zůstane.
+  for (const noseSize of [0, -1]) {
+    body.apply({ noseSize });
+    const [tipZ, rootZ] = [nose, root].map((i) => position.getZ(i));
+    body.apply({ noseSize, mouthDepth: 1 });
+    assert.ok(position.getZ(nose) > tipZ + 0.003, `${sex}: vystouplá ústa posunula nos o ${(1000 * (position.getZ(nose) - tipZ)).toFixed(1)} mm`);
+    assert.ok(Math.abs(position.getZ(root) - rootZ) < 0.001);
+  }
   apply('široké čelo');
   assert.ok(position.getX(temple) > base[temple * 3] + 0.002);
   assert.ok(Math.abs(position.getX(cheek) - base[cheek * 3]) < 1e-6);
@@ -168,6 +177,8 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   for (let n = 0; n < 92; n++) {
     const c = Math.floor(n / 3), cell = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cell[y * w + x] = pixels[((Math.floor(c / COLUMNS) * h + y) * W + (c % COLUMNS) * w + x) * 3 + n % 3];
+    // U konce obočí a kořene nosu nezbyly kusy vlasů ani plný stín z předlohy. Několik bodů je stín v koutku.
+    assert.ok(Math.max(...browDirt(cell, w)) <= 45, `obočí p${n + 1} má vedle sebe černé skvrny (${browDirt(cell, w)} bodů)`);
     const [left, right] = noseShade(cell, w);
     assert.ok(Math.abs(left - right) <= LIMIT, `nos p${n + 1} má šmouhu na jedné straně (${left} a ${right} bodů)`);
   }

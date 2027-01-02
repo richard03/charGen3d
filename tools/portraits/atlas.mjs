@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { PORTRAITS } from '../../packages/character/src/face/portraits.js';
+import { cleanBrow } from './brow.mjs';
 import { evenNose } from './nose.mjs';
 
 const w = 336, h = 492, C = 8, R = 4, SKIN = 232, S = 0.6;
@@ -143,6 +144,7 @@ for (let n = 0; n < 92; n++) {
   clean(cell, PORTRAITS[n][2].includes('t'), PORTRAITS[n][2].includes('f'));
   if (ERASED[n]) erase(cell, ERASED[n]);
   evenNose(cell, w);
+  cleanBrow(cell, w, n);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     atlas[((Math.floor(c / C) * h + y) * w * C + (c % C) * w + x) * 3 + n % 3] = Math.min(248, Math.round(cell[y * w + x] / 8) * 8);
   }

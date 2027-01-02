@@ -95,7 +95,7 @@ float locks(float z, float hair) {
     float a = float(i) * 0.78539816;
     vec2 uv = vUv + vec2(cos(a), sin(a)) * 0.55 * ink * texel;
     float gap = z - viewZ(uv);
-    line = max(line, hairAt(uv).x * smoothstep(${HAIR_MARK.spike} + 0.05, ${HAIR_MARK.strand} - 0.05, texture2D(tFlat, uv).a) * smoothstep(mix(0.0035, 0.009, hair), mix(0.006, 0.014, hair), gap));
+    line = max(line, hairAt(uv).x * smoothstep(${HAIR_MARK.root} + 0.02, ${HAIR_MARK.strand} - 0.03, texture2D(tFlat, uv).a) * smoothstep(mix(0.0035, 0.009, hair), mix(0.006, 0.014, hair), gap));
   }
   return line;
 }
@@ -187,7 +187,9 @@ void main() {
     line *= (1.0 - 0.45 * small) * (1.0 - 0.8 * hair.x);
     // Jemné vrásky na tváři mají zůstat jemné, plná čerň by z nich udělala přerušované čárky.
     float soft = texture2D(tFlat, vUv).a;
-    line *= 1.0 - smoothstep(1.0, ${SOFT_MARK}, soft) * smoothstep(${(SOFT_MARK - 0.03).toFixed(2)}, ${SOFT_MARK}, soft);
+    float faint = (1.0 - smoothstep(${SOFT_MARK}, 1.0, soft)) * smoothstep(${(SOFT_MARK - 0.03).toFixed(2)}, ${SOFT_MARK}, soft);
+    line *= 1.0 - faint;
+    fold *= 1.0 - 0.8 * faint; // záhyby tam už má kresba tváře, zlom sítě by přidal přerušované černé čárky
     fold *= 1.0 - hair.x * hair.y;
     line = max(line, locks(z, hair.x) * (1.0 - small));
     #ifdef PLATE
