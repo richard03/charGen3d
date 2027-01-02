@@ -394,6 +394,29 @@ export function cutShell(shape, field, gaps, smooth, index, binding, last = fals
     const need = under.r + (thickness + 0.003) * scale, d = Math.hypot(p.x, p.z - under.cz);
     if (d < need) { p.x *= need / d; p.z = under.cz + (p.z - under.cz) * need / d; }
   }
+  // Zespodu převislého břicha vede odsazení od kůže až před sukni a lem by trčel dopředu. Kus tam splývá svisle:
+  // nesmí být dál od osy těla než v průměru látka kousek nad ním. Sukně se pod něj složí sama.
+  if (lift) {
+    const hang = [...points.values()].filter(({ part }) => part !== 'arm').map((node) => ({ node, r: Math.hypot(node.p.x, node.p.z - centerZ), turn: Math.atan2(node.p.x, node.p.z - centerZ) }))
+      .sort((a, b) => b.node.p.y - a.node.p.y);
+    for (const one of hang) {
+      const { p, n } = one.node, facing = smoothstep(-n.y, 0.05, 0.2);
+      if (!facing) continue;
+      let [sum, count] = [0, 0];
+      for (const other of hang) {
+        const up = (other.node.p.y - p.y) / scale;
+        if (up < 0.02) break;
+        const aside = Math.abs(other.turn - one.turn);
+        if (up < 0.06 && Math.min(aside, 2 * Math.PI - aside) < 0.2) { sum += other.r; count++; }
+      }
+      const most = sum / count;
+      if (!count || one.r <= most) continue;
+      const r = lerp(one.r, most, facing);
+      p.x *= r / one.r;
+      p.z = centerZ + (p.z - centerZ) * r / one.r;
+      one.r = r;
+    }
+  }
   // Podrážka neleží na žádném vrcholu kůže a vrstvy nad botou ji nemačkají. Souběžná pole musí ale růst s ní,
   // jinak by se lem přidaný níž posunul o počet vrcholů podrážky a vrcholy by se tlačily ke kůži jinde.
   if (shoe) addSoles(nodes, data, triangles, scale, (src) => {

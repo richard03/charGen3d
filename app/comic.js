@@ -1,7 +1,7 @@
 // Styl 2D: komiksová kresba tuší. Scéna se vykreslí dvakrát: jednou jen barvy bez světla a jednou jen světlo.
 // Z barev vzniknou ploché kolorované plochy, ze světla stíny ve dvou stupních, a plná čerň.
 import * as THREE from 'three';
-import { EYE_MARK, HAIR_MARK, SOFT_MARK } from '@chargen/character';
+import { DRAWN_MARK, EYE_MARK, HAIR_MARK, SOFT_MARK } from '@chargen/character';
 import { blurShader, engravingShader, rasterShader } from './crafts.js';
 import { Drawing, common, noise } from './drawing.js';
 
@@ -187,9 +187,10 @@ void main() {
     line *= (1.0 - 0.45 * small) * (1.0 - 0.8 * hair.x);
     // Jemné vrásky na tváři mají zůstat jemné, plná čerň by z nich udělala přerušované čárky.
     float soft = texture2D(tFlat, vUv).a;
-    float faint = (1.0 - smoothstep(${SOFT_MARK}, 1.0, soft)) * smoothstep(${(SOFT_MARK - 0.03).toFixed(2)}, ${SOFT_MARK}, soft);
+    float faint = (1.0 - smoothstep(${SOFT_MARK}, ${DRAWN_MARK}, soft)) * smoothstep(${(SOFT_MARK - 0.03).toFixed(2)}, ${SOFT_MARK}, soft);
+    float drawn = (1.0 - smoothstep(${DRAWN_MARK}, 0.995, soft)) * smoothstep(${(SOFT_MARK - 0.03).toFixed(2)}, ${SOFT_MARK}, soft);
     line *= 1.0 - faint;
-    fold *= 1.0 - 0.8 * faint; // záhyby tam už má kresba tváře, zlom sítě by přidal přerušované černé čárky
+    fold *= 1.0 - drawn; // záhyby tam už má kresba tváře, zlom sítě by přidal přerušované černé čárky, třeba napříč nosem
     fold *= 1.0 - hair.x * hair.y;
     line = max(line, locks(z, hair.x) * (1.0 - small));
     #ifdef PLATE

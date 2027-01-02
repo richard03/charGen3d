@@ -3,6 +3,7 @@ import { FACE_PARAMS, measureFace } from '../face/face.js';
 
 const { clamp, radToDeg, smoothstep } = THREE.MathUtils;
 const FACE_DETAIL = 1.6; // o kolik je obličej při zjednodušování důležitější než zbytek těla
+const LIPS = 0.006; // totéž pro profil úst: výkroj pod nosem, hrana horního rtu a zaoblení spodního mají jen pár milimetrů
 const SKULL = 2; // totéž pro temeno a týl: na holé hlavě by z velkých trojúhelníků byly rovné useknuté plochy
 const BRIDGE = 0.003; // o kolik se při zjednodušování vyklene hřbet nosu, aby na něm zůstaly body
 
@@ -256,6 +257,10 @@ export class BodyShape {
         // Hřbet nosu je v klidu rovný a zjednodušení by ho nechalo bez bodů. Orlí nos by pak neměl z čeho vystoupit.
         const below = this.face.shift - (position[i + 1] - y);
         if (Math.abs(position[i]) < 0.016 && position[i + 2] > z) position[i + 2] += BRIDGE * Math.exp(-(((below - 0.016) / 0.01) ** 2)) * (1 - smoothstep(Math.abs(position[i]), 0.003, 0.015));
+        if (position[i + 2] > z) {
+          const at = (center, width) => Math.exp(-(((below - center) / width) ** 2));
+          position[i + 2] += LIPS * (at(0.0645, 0.004) - at(0.0555, 0.005) + at(0.079, 0.005) - at(0.0715, 0.0025)) * (1 - smoothstep(Math.abs(position[i]), 0.008, 0.024)) * headWeight[i / 3];
+        }
         const grow = headWeight[i / 3] * Math.max(FACE_DETAIL * smoothstep(position[i + 2] - z, -0.075, 0), SKULL * smoothstep(position[i + 1] - y, -0.01, 0.045));
         if (!grow) continue;
         position[i] *= 1 + grow;
@@ -387,8 +392,8 @@ export class BodyShape {
     // Šíje: silný krk je vzadu osvalený (trapézový sval), prohlubeň mezi zády a týlem se vyplní,
     // takže záda přecházejí do hlavy skoro rovně. Nejvíc v nejhlubším místě šíje, kousek nad krční kostí.
     const neck = this.byName.get('neck_01').pos;
-    const nape = 0.052 * Math.min(1.3, Math.max(0, p.neckWidth) + 0.7 * Math.max(0, p.muscle - 0.3));
-    const napeY = neck.y + 0.075;
+    const nape = 0.05 * Math.min(1, Math.max(0, p.neckWidth) + 0.7 * Math.max(0, p.muscle - 0.3));
+    const napeY = neck.y + 0.062;
     const cheeks = pick(p.fat, 0.010 * (1 - 0.55 * Math.max(0, p.cheeks)), 0.006);
     const lift = this.bones.map((b) => b.next.clone().divideScalar(size));
     const plans = this.bones.map((b) => b.plan);
@@ -461,9 +466,11 @@ export class BodyShape {
           const r = (r0 * (1 - t) + r2 * t) * (1 - bell) + r1 * bell;
           const along = dx * axis.x + dy * axis.y + dz * axis.z;
           const stretch = along * (plan.length - r);
+          // Silný krk je hlavně široký. Do hloubky roste méně, jinak by se hrdlo i šíje vyboulily.
+          const deep = b.name === 'neck_01' && r > 1 ? 1 + (r - 1) * 0.35 : r;
           dx = dx * r + axis.x * stretch;
           dy = dy * r + axis.y * stretch;
-          dz = dz * r + axis.z * stretch;
+          dz = dz * deep + axis.z * stretch;
         }
         nx += w * (lift[id].x + dx);
         ny += w * (lift[id].y + dy);

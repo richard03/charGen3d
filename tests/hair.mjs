@@ -8,7 +8,7 @@ import { Rig } from '../packages/character/src/skeleton/rig.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { Hair } from '../packages/character/src/hair/hair.js';
 import { hairCover } from '../packages/clothes/src/gear.js';
-import { beardDistance } from '../packages/character/src/hair/areas.js';
+import { LIPS, beardDistance, thinLine } from '../packages/character/src/hair/areas.js';
 import { PAINTED } from '../packages/character/src/hair/painted.js';
 import { readDescription } from '../packages/character/src/text/describe.js';
 import { GROOM_ROWS } from '../packages/character/src/text/numbers.js';
@@ -133,6 +133,22 @@ for (const params of [{}, { profile: 0.48, chinForward: 0.44, lowerLip: -0.26 }]
     worst = Math.max(worst, Math.abs(found[1] - u));
   }
   assert.ok(worst > 0 && worst < 0.004, `místo na bradě se najde o ${(1000 * worst).toFixed(1)} mm vedle`);
+}
+// Tenký knírek sleduje horní ret: ke koutkům klesá a drží od něj stejný odstup, i na upraveném obličeji.
+for (const params of [{}, { profile: 0.45, mouthWidth: -0.43, upperLip: -0.3, noseSize: -0.84, headWidth: 0.54 }]) {
+  const { surface, full: { parts, position } } = await hairOf('male', 'Muž. Tenký knírek.', params), d = new Vector3(), gaps = [], at = { in: [], out: [] };
+  for (const { from, rows, cols, base } of parts) {
+    if (cols !== 2 || base) continue;
+    for (let i = from; i < from + rows * 2; i++) {
+      const [x, u, z] = surface.sample(surface.rest, 3, d.fromArray(position, 3 * i).sub(surface.center), [0, 0, 0]), ax = Math.abs(x);
+      if (z < 0.1 || u > -0.05 || u < -0.075) continue;
+      gaps.push(Math.abs(u - thinLine(LIPS.male, ax)));
+      if (ax > 0.005 && ax < 0.01) at.in.push(u); else if (ax > 0.014) at.out.push(u);
+    }
+  }
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  assert.ok(gaps.length > 100 && mean(gaps) < 0.002, `knírek je od rtu v průměru o ${(1000 * mean(gaps)).toFixed(1)} mm vedle`);
+  assert.ok(mean(at.out) < mean(at.in) - 0.0012, `knírek ke koutkům neklesá: ${mean(at.in)} → ${mean(at.out)}, ${at.in.length} a ${at.out.length} bodů`);
 }
 // Hladká ofina je zastřižená vodorovně, i po stranách.
 {

@@ -84,13 +84,15 @@ export function loadDrawn() {
 
 const { WIDTH, HEIGHT, COLUMNS, ROWS, TOP, SCALE, SKIN } = DRAWN;
 const f = (x) => x.toFixed(4);
-export const drawnUniforms = 'uniform sampler2D drawnMap; uniform float drawnCells[6];\nfloat drawnSoft = 0.0;\n';
+export const drawnUniforms = 'uniform sampler2D drawnMap; uniform float drawnCells[6];\nfloat drawnSoft = 0.0;\nfloat drawnOn = 0.0;\n';
 /**
  * Poměr k pleti se násobí do barvy, trochu tepleji než šedě. Díly na sebe měkce navazují, takže tvář z jedné předlohy je vcelku.
  * Jemné vrásky si nechají svou barvu: styl 2D by z nich udělal černé čárky a tečky. Značku nese alfa pokožky (SOFT = jen barva).
  */
 export const SOFT_MARK = 0.95;
-export const drawnMark = `gl_FragColor.a = mix(gl_FragColor.a, ${f(SOFT_MARK)}, inked * clamp(drawnSoft, 0.0, 1.0));`;
+// Zbytek kreslené tváře: tahy jsou plné, ale zlomy sítě se v ní nekreslí, protože všechny rýhy už má kresba.
+export const DRAWN_MARK = 0.98;
+export const drawnMark = `gl_FragColor.a = mix(gl_FragColor.a, mix(${f(DRAWN_MARK)}, ${f(SOFT_MARK)}, clamp(drawnSoft, 0.0, 1.0)), inked * step(0.5, drawnOn));`;
 export const drawnFace = `
   if (inked > 0.0 && vHead.z > 0.0) {
     vec2 at = vec2(atan(vHead.x, vHead.z) * ${f(2048 / (2 * Math.PI))}, (0.14 - vHead.y) * ${f(1344 / 0.34)} - ${f(TOP)});
@@ -129,7 +131,7 @@ export const drawnFace = `
       // Kde má kresba zůstat jemná (viz SOFT_MARK): všude kromě obočí, řas, chřípí a rtů.
       float soft[6];
       soft[0] = 1.0 - smoothstep(28.0, 60.0, X);
-      soft[1] = max(smoothstep(360.0, 376.0, Y), 1.0 - smoothstep(62.0, 80.0, X));
+      soft[1] = max(max(smoothstep(360.0, 376.0, Y), 1.0 - smoothstep(62.0, 80.0, X)), smoothstep(168.0, 186.0, X));
       soft[2] = max(1.0 - smoothstep(462.0, 484.0, Y), smoothstep(70.0, 82.0, X));
       soft[3] = 1.0;
       soft[4] = 1.0;
@@ -146,8 +148,10 @@ export const drawnFace = `
           // Horní řasy a záhyb jsou nakreslené na otevřeném víčku, při mrknutí by zůstaly uprostřed něj.
           if (i == 1) ratio = mix(ratio, 1.0, smoothstep(0.25, 0.8, motion.x) * (1.0 - smoothstep(358.0, 374.0, Y)));
         }
-        tone += area[i] * (ratio < 1.0 ? pow(max(ratio, 0.02), strength[i]) : ratio);
-        if (drawnCells[i] >= 0.0) drawnSoft += area[i] * soft[i];
+        // Vráska je stín v kůži, ne tah tuší: ani nejtmavší nepřekryje pleť úplně.
+        float shade = ratio < 1.0 ? mix(pow(max(ratio, 0.02), strength[i]), 1.0, 0.45 * soft[i]) : ratio;
+        tone += area[i] * shade;
+        if (drawnCells[i] >= 0.0) { drawnSoft += area[i] * soft[i]; drawnOn += area[i]; }
       }
       diffuseColor.rgb *= pow(vec3(tone), vec3(2.0, 2.3, 2.25));
     }

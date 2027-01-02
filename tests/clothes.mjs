@@ -46,6 +46,18 @@ for (const sex of ['male','female']) for (const lod of [0,1]) {
   const wardrobe = new Wardrobe(body);
   const source = skin.geometry;
   const outfit = underwear(sex);
+  // Krátký kabát přes sukni pod převislým břichem splývá dolů, lem netrčí dopředu.
+  if (sex === 'female') {
+    const params = { age: 0.5, fat: 1, belly: 0.8 };
+    shape.apply(params);
+    update(shape.params);
+    body.shapeUsed = params;
+    wardrobe.update([piece('shirt'), piece('skirt', undefined, { length: 'floor' }), piece('coat', undefined, { length: 'hip' })]);
+    const { position } = wardrobe.parts.get('coat').geometry.attributes, { hip } = landmarks(shape, true), rows = [];
+    for (let i = 0; i < position.count; i++) if (Math.abs(position.getX(i)) < 0.06 && position.getZ(i) > 0.15 && position.getY(i) < hip + 0.03) rows.push([position.getY(i), position.getZ(i)]);
+    const low = Math.min(...rows.map(([y]) => y)), front = (from, to) => Math.max(...rows.filter(([y]) => y >= low + from && y <= low + to).map(([, z]) => z));
+    assert.ok(front(0, 0.02) < front(0.04, 0.09) + 0.006, `LOD${lod}: lem kabátu trčí o ${(1000 * (front(0, 0.02) - front(0.04, 0.09))).toFixed(0)} mm`);
+  }
   // U vysoké postavy musí po ořezu zůstat v pase překryv obou dílů tuniky po celém obvodu.
   {
     const params = { age: -0.83, height: 0.9, hips: 0.08, legs: -0.03 };

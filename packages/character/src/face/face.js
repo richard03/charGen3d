@@ -342,15 +342,24 @@ export class FaceShape {
       // Zapadlá ústa (bez zubů) jsou zatažená dovnitř a rty v nich ztenčí.
       const own = lerp(p.lowerLip ?? 0, p.upperLip ?? 0, step(u, lip - 0.002, lip + 0.002));
       const sunk = Math.max(0, -(p.mouthDepth ?? 0));
-      const fullness = clamp(p.lips + own - 0.45 * sunk, -1, 1.4) * bell(u, lip, 0.0115) * fade(ax, 0.014, 0.031);
+      const full = clamp(p.lips + own - 0.45 * sunk, -1, 1.4) * fade(ax, 0.014, 0.031);
+      const fullness = full * bell(u, lip, 0.0115);
       dy += (u - lip) * fullness * (fullness > 0 ? 0.4 : 0.6); // plné rty vystoupí víc dopředu než do výšky
-      dz += fullness * (this.codex ? 0.003 : 0.0058);
+      // Dopředu vystoupí střed každého rtu, ne čára mezi nimi. Jinak by plný spodní ret trčel jako ostrá římsa.
+      const upper = bell(u, lip + 0.0055, 0.007), lower = bell(u, lip - 0.008, 0.009);
+      dz += full * (this.codex ? 0.003 * (upper + lower) : full > 0 ? 0.0045 * upper + 0.003 * lower : 0.003 * (upper + lower));
       // Zapadlá ústa berou s sebou i horní ret a kůži nad ním až k nosu.
       dz += p.mouthDepth > 0 ? p.mouthDepth * 0.004 * bell(u, lip, 0.017) * fade(ax, 0.02, 0.045)
         : -0.0085 * sunk * bell(u, lip + 0.003, 0.018) * fade(ax, 0.02, 0.045);
       // Zdvih koutků končí kousek za koutkem, jinak by se vráska táhla do tváře a ústa vypadala širší.
       const corner = this.corner;
       dy += p.mouthCorners * 0.006 * mouth * step(ax, 0.3 * corner, corner) * fade(ax, corner + 0.002, corner + 0.02);
+    }
+
+    // Pod nosem je obličej vykrojený dovnitř a horní ret z něj vystupuje zřetelnou hranou.
+    if (!this.codex && z > 0.09) {
+      dz -= 0.0032 * bell(u, lip + 0.0165, 0.0065) * fade(ax, 0.012, 0.03);
+      dz += 0.002 * bell(u, lip + 0.0065, 0.0045) * fade(ax, 0.012, 0.026);
     }
 
     // Vystouplá ústa posouvají celou horní čelist, tedy i spodek nosu s křídly a špičkou. Ke kořeni nosu posun vyzní.

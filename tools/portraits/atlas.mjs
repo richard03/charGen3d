@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { PORTRAITS } from '../../packages/character/src/face/portraits.js';
 import { cleanBrow } from './brow.mjs';
+import { cleanJaw } from './jaw.mjs';
 import { evenNose } from './nose.mjs';
 
 const w = 336, h = 492, C = 8, R = 4, SKIN = 232, S = 0.6;
@@ -11,7 +12,9 @@ const SEAM = 540; // tady v shaderu (face/drawn.js) končí nos a začínají ú
 const HATCHED = new Set([23, 30, 69]);
 const DENSE = new Set([6, 9, 10, 14, 22, 27, 41, 49, 67, 77, 89]);
 // Šrafovaný stín srostlý s obrysem chřípí: předloha → mnohoúhelník v bodech políčka, který se vymaže.
-const ERASED = { 81: [[118, 276], [136, 276], [132, 288], [130.5, 296], [131, 305], [135, 311], [142, 314.5], [152, 314.5], [158, 317], [167, 318], [169, 324], [165, 345], [112, 345]] };
+const ERASED = { 81: [[118, 276], [136, 276], [132, 288], [130.5, 296], [131, 305], [135, 311], [142, 314.5], [152, 314.5], [158, 317], [167, 318], [169, 324], [165, 345], [112, 345]],
+  86: [[137, 279], [146, 262], [152, 249], [184, 249], [191, 262], [199, 279], [191, 284], [145, 284]], // obrys špičky vedený napříč hřbetem nosu
+  88: [[157, 257], [181, 257], [181, 266], [157, 266]] };
 
 // Největší (sign 1) nebo nejmenší (sign −1) hodnota v kruhovém okolí.
 function spread(from, radius, sign) {
@@ -145,6 +148,7 @@ for (let n = 0; n < 92; n++) {
   if (ERASED[n]) erase(cell, ERASED[n]);
   evenNose(cell, w);
   cleanBrow(cell, w, n);
+  cleanJaw(cell, w);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     atlas[((Math.floor(c / C) * h + y) * w * C + (c % C) * w + x) * 3 + n % 3] = Math.min(248, Math.round(cell[y * w + x] / 8) * 8);
   }

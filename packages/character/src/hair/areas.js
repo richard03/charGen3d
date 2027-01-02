@@ -57,6 +57,14 @@ export function scalpMask(hair, x, u, z) {
 // Tvar vousů jako vzdálenost od okraje v metrech: kladná uvnitř, záporná na holé kůži. Podle jednoho popisu se
 // maluje kůže i staví objem, takže vousy tvoří jediný souvislý kus.
 export const mouthGap = (ax, u) => (Math.hypot(ax / 0.034, (u + 0.0765) / 0.0135) - 1) * 0.0135;
+// Tenký knírek sleduje horní okraj rtu: uprostřed mělká prohlubeň, pak vrchol a oblouk dolů ke koutku.
+// Od okraje rtu (LIPS v hair.js) je všude stejně daleko. Vrací výšku jeho osy vůči očím.
+export const THIN = { end: 0.0265, half: 0.0017 };
+export const thinLine = (lips, ax) => {
+  const across = Math.min(1, ax / (lips[1] + 0.002)), curve = 1 - across * across;
+  return lips[0] - 0.002 * across * across + lips[2] * curve ** 0.8 * (1 - 0.22 * Math.exp(-((ax / 0.0045) ** 2))) + 0.0034;
+};
+export const LIPS = { male: [-0.0712, 0.029, 0.0077, 0.0095], female: [-0.0673, 0.0265, 0.0093, 0.0098] }; // výška mezi rty, koutek, výška horního a spodního rtu
 export const oval = (ax, u, center, width, height) => (1 - Math.hypot(ax / width, (u - center) / height)) * height;
 export const jawArea = (line, ax, u, az) => Math.min(curve(line, az) - u, u - curve(JAWLINE, az) + 0.006, (1.44 - az) * 0.08);
 export const soulPatch = (ax, u) => Math.min(0.009 - ax, -0.0855 - u, u + 0.105);
@@ -70,7 +78,7 @@ export const BEARD_AREAS = {
   // Vousy po čelisti: úzký pás od kotlet pod bradu, tváře i ret zůstávají holé.
   strap: (b, ax, u, az) => Math.min(curve(JAWLINE, az) + lerp(0.026, 0.02, smoothstep(az, 0.4, 1.1)) + 0.09 * smoothstep(az, 1.12, 1.3) - u, u - curve(JAWLINE, az) + 0.006, (1.44 - az) * 0.08),
   mustache: (b, ax, u, az) => (b.tip === 'horseshoe' ? Math.max(Math.min(0.034 - ax, -0.049 - ax * 0.32 - u, u + 0.066 + ax * 0.15), Math.min(0.003 - Math.abs(ax - 0.03), -0.062 - u, u + 0.106, (0.55 - az) * 0.08))
-    : b.tip === 'thin' ? Math.min(0.027 - ax, 0.0022 - Math.abs(u + 0.0605 + ax * 0.26)) : b.tip === 'none' ? Math.min(0.027 - ax, -0.051 - ax * 0.38 - u, u + 0.065 + ax * 0.2) : Math.min(0.031 - ax, -0.049 - ax * 0.32 - u, u + 0.07 + ax * 0.15)),
+    : b.tip === 'thin' ? Math.min(THIN.end - ax, THIN.half + 0.0004 - Math.abs(u - thinLine(LIPS.male, ax))) : b.tip === 'none' ? Math.min(0.027 - ax, -0.051 - ax * 0.38 - u, u + 0.065 + ax * 0.2) : Math.min(0.031 - ax, -0.049 - ax * 0.32 - u, u + 0.07 + ax * 0.15)),
 };
 // Které části vousů tvoří společný kus.
 export function beardAreas(b) {

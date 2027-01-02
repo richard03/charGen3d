@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { beardLength, hairLength } from './styles.js';
 import { curve } from './surface.js';
 import { TIP, randomizer } from './textures.js';
-import { BALD_EDGE, JAWLINE, TONSURE, TOP_LINE, azimuth, beardAreas, beardDistance, bump, fadeAt, isFade, mouthGap, scalpLine, scalpMask } from './areas.js';
+import { BALD_EDGE, JAWLINE, LIPS, THIN, TONSURE, TOP_LINE, azimuth, beardAreas, beardDistance, bump, fadeAt, isFade, mouthGap, scalpLine, scalpMask, thinLine } from './areas.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -837,7 +837,7 @@ const MUSTACHES = {
     return [[-0.0015, -0.0555, 0.0038, 0.004], [0.01, -0.057, 0.0052, 0.0058], [0.02, -0.0605, 0.0052, 0.0058], [0.029, -0.0655, 0.004, 0.005], [0.036, -0.071 - k * 0.012, 0.0022, 0.004]]
       .map((row, i) => row.map((v, j) => lerp(v, [[-0.0015, -0.0585, 0.0022, 0.0016], [0.011, -0.0588, 0.004, 0.0024], [0.022, -0.0632, 0.0038, 0.0024], [0.033, -0.0715, 0.0026, 0.002], [0.04, -0.082, 0.0008, 0.001]][i][j], trim)));
   },
-  thin: () => [[0.0015, -0.0585, 0.002, 0.0014], [0.012, -0.0608, 0.0022, 0.0016], [0.022, -0.064, 0.0019, 0.0015], [0.031, -0.0685, 0.001, 0.001]],
+  thin: () => [0.0012, 0.0045, 0.008, 0.012, 0.016, 0.02, 0.0235, THIN.end].map((x, i, all) => [x, thinLine(LIPS.male, x), THIN.half * (i < 5 ? 1 : i === all.length - 1 ? 0.35 : 0.75), 0.0014]),
   drooping: (k) => [[-0.0015, -0.0575, 0.007, 0.008], [0.01, -0.0605, 0.0095, 0.0105], [0.021, -0.066, 0.01, 0.0105], [0.032, -0.0755, 0.0095, 0.0095], [0.039, -0.088 - k * 0.014, 0.006, 0.0075], [0.042, -0.1 - k * 0.03, 0.002, 0.005]],
   // Malý nakroucený knír má jen zvednuté špičky, velký se stáčí do kroužku.
   curled: (k) => [[-0.0015, -0.0565, 0.0036, 0.0045], [0.01, -0.0585, 0.0058, 0.0075], [0.022, -0.064, 0.0054, 0.0085], [0.036, -0.071, 0.0036, 0.0085], [0.049, -0.0705, 0.0022, 0.009], [0.058, -0.063, 0.0015, 0.009], [0.06, -0.053, 0.001, 0.009], [0.055, -0.047, 0.0006, 0.009]]
@@ -862,13 +862,19 @@ export function growMustache(h, beard) {
     const size2 = Math.hypot(dx, du) || 1;
     const [ax, au] = [(x - (du / size2) * across * half * bulk) * wide, u + (dx / size2) * across * half * bulk];
     const dir = vec(ax * sign, au - 0.03, Math.sqrt(Math.max(0, 0.107 ** 2 - (ax * 0.75) ** 2)));
+    // Směr je jen odhad. Tenký knírek musí ležet přesně nad rtem, tam se doladí, aby kůže měla žádané místo.
+    if (tip === 'thin') for (let k = 0; k < 5; k++) {
+      const [x0, u0] = surface.sampleRest(surface.rest, 3, dir, [0, 0, 0]);
+      dir.x += ax * sign - x0;
+      dir.y += au - u0;
+    }
     const skin = vec().fromArray(surface.sampleRest(surface.point, 3, dir, [0, 0, 0]));
     const n = dir.normalize();
     const over = beard.jaw && beard.jaw > 0.1 ? 0.0025 : 0; // nad plnovousem musí knír vystoupit
     return { p: skin.addScaledVector(n, (0.0006 + over + out * bulk * rank * Math.sqrt(Math.max(0.05, 1 - across * across * 0.8))) * s), n: n.clone() };
   };
   const end = line.length - 1.001;
-  const spanOf = { none: 1.5, thin: 0.9, drooping: 2.1, curled: 3.2, horseshoe: 1.7 }[tip];
+  const spanOf = { none: 1.5, thin: 2, drooping: 2.1, curled: 3.2, horseshoe: 1.7 }[tip];
   // Základ kníru: tmavý plát pod prameny, okraje se noří do kůže.
   if (beard.density >= 0.3) {
     const from = h.builder.count;

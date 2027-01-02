@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { separate } from './separate.js';
 import { BodyField } from './collide.js';
 import { HeadSurface, curve } from './surface.js';
-import { bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, JAWLINE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
+import { LIPS, bump, azimuth, HAIRLINE, BALD_EDGE, TOP_LINE, TONSURE, PART, TILE_AROUND, FACE, JAWLINE, edge, scalpLine, scalpMask, beardAreas, beardDistance, fadeAt, isFade } from './areas.js';
 import { addFaces, planBase, planStrands } from './detail.js';
 import { crownFill, crownLift, sleekness, tucked, growAfro, growCornrows, growDreads, growMohawk, growStrands, growBeardStrands, growMustache, growWisps, looseEnds } from './strands.js';
 import { hairMaterial } from './material.js';
@@ -264,7 +264,6 @@ class Builder {
 
 // Vlasy a vousy jedné postavy. Síť drží kostra: vršek hlava, dlouhé konce leží na ramenou.
 // Rty v klidovém tvaru: výška linky mezi rty vůči očím, polovina šířky, výška horního a dolního rtu.
-const LIPS = { male: [-0.0712, 0.029, 0.0077, 0.0095], female: [-0.0673, 0.0265, 0.0093, 0.0098] };
 
 // Síla malovaných řas.
 const LASHES = { male: 0.5, female: 1.15 };

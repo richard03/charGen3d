@@ -9,6 +9,7 @@ import { appearance } from '../packages/character/src/body/age.js';
 import { BodyShape } from '../packages/character/src/body/shape.js';
 import { DRAWN } from '../packages/character/src/face/drawn.js';
 import { LIMIT, noseShade } from '../tools/portraits/nose.mjs';
+import { jawShade } from '../tools/portraits/jaw.mjs';
 import { browDirt } from '../tools/portraits/brow.mjs';
 import { keepDrawing, randomDrawing } from '../generators/index.js';
 import { DRAWING } from '../packages/character/src/face/drawn.js';
@@ -70,6 +71,18 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
     return index;
   };
   const cheek = landmark(52, -30, 112);
+  // Silný krk svalnaté postavy: vzadu vede z hlavy do zad bez boule, vpředu se hrdlo nevyklene nad jamku.
+  if (sex === 'male') {
+    body.apply({ neckWidth: 1, muscle: 0.83, fat: 0.42, chest: 0.83, neckLength: -0.35 });
+    const size = body.metrics.size, rows = [];
+    for (let u = -60; u >= -220; u -= 10) {
+      const near = [];
+      for (let i = 0; i < position.count; i++) if (position.getZ(i) < 0 && Math.abs(position.getX(i)) < 0.012 && Math.abs((position.getY(i) - body.skin.position.getY(landmark(0, 0, 135))) * 1000 / size - u) < 7) near.push(position.getZ(i) * 1000);
+      if (near.length) rows.push([u, Math.min(...near)]);
+    }
+    for (let i = 1; i < rows.length; i++) assert.ok(rows[i][1] < Math.min(...rows.slice(0, i).map(([, z]) => z)) + 2.5, `šíje se vyboulí: ${rows.map((r) => r.map(Math.round).join(':')).join(' ')}`);
+    body.apply({});
+  }
   // Vyklenuté čelo, ustupující profil a dlouhý obličej dohromady nesmí lebku zkosit: horní okraj čela zůstane skoro na místě.
   {
     const [brow, top] = [landmark(0, 50, 150), landmark(0, 105, 110)].map((i) => i * 3 + 2);
@@ -113,6 +126,18 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
   apply('zapadlá ústa');
   assert.ok(position.getZ(upperLip) < base[upperLip * 3 + 2] - (sex === 'male' ? 0.007 : 0.005), // ženská ústa jsou o něco hlouběji už v klidu
      `${sex}: horní ret zapadlých úst ${base[upperLip * 3 + 2] - position.getZ(upperLip)}`);
+  // Pod nosem je obličej vykrojený dovnitř a horní ret z něj vystupuje, i když profil ustupuje.
+  // Plný spodní ret je oblý: nejvíc vystupuje jeho střed, ne hrana u linky mezi rty.
+  const depthAt = (u) => { // nejpřednější bod profilu v dané výšce vůči očím (mm)
+    let best = -Infinity;
+    for (let i = 0; i < position.count; i++) if (Math.abs(position0[3 * i]) < 0.004 && Math.abs((position0[3 * i + 1] - y) * 1000 - u) < 1.6) best = Math.max(best, position.getZ(i) * 1000);
+    return best;
+  };
+  for (const shape of [{ brow: 0.1 }, { profile: 0.57, upperLip: -0.5, lips: -0.36 }]) {
+    body.apply(shape);
+    const lip = sex === 'male' ? -64 : -62;
+    assert.ok(depthAt(lip) > depthAt(lip + 9) + 1, `${sex}: pod nosem ${depthAt(lip + 9)}, horní ret ${depthAt(lip)}`);
+  }
   // Vystouplá ústa vezmou s sebou celou horní čelist, tedy i špičku nosu. Kořen nosu zůstane.
   for (const noseSize of [0, -1]) {
     body.apply({ noseSize });
@@ -179,6 +204,13 @@ for (const sex of ['male', 'female']) for (const lod of [0, 1]) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cell[y * w + x] = pixels[((Math.floor(c / COLUMNS) * h + y) * W + (c % COLUMNS) * w + x) * 3 + n % 3];
     // U konce obočí a kořene nosu nezbyly kusy vlasů ani plný stín z předlohy. Několik bodů je stín v koutku.
     assert.ok(Math.max(...browDirt(cell, w)) <= 45, `obočí p${n + 1} má vedle sebe černé skvrny (${browDirt(cell, w)} bodů)`);
+    // Pod čelistí nezbyl stín krku z předlohy, přes hřbet nosu nevede žádná čára.
+    assert.equal(jawShade(cell, w), 0, `p${n + 1} má pod čelistí černou šmouhu`);
+    for (let y = 236; y < 290; y++) {
+      let across = 0;
+      for (let x = w / 2 - 10; x < w / 2 + 10; x++) if ([-1, 0, 1].some((j) => cell[(y + j) * w + x] < 150)) across++;
+      assert.ok(across < 12, `p${n + 1} má čáru přes nos`);
+    }
     const [left, right] = noseShade(cell, w);
     assert.ok(Math.abs(left - right) <= LIMIT, `nos p${n + 1} má šmouhu na jedné straně (${left} a ${right} bodů)`);
   }
